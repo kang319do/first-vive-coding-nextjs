@@ -223,6 +223,9 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
   width: min(470px, 100%);
+  max-height: 224px;
+  overflow-y: auto;
+  padding-right: 4px;
   margin: 0 auto;
 }
 
@@ -254,14 +257,22 @@
 }
 
 .heroIcon {
-  width: 26px;
-  height: 26px;
+  width: 30px;
+  height: 30px;
   grid-row: span 2;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  font-size: 15px;
+  border-radius: 9px;
+  font-size: 16px;
+  border: 1.5px solid rgba(255, 255, 255, 0.36);
+  box-shadow: inset 0 2px 6px rgba(255, 255, 255, 0.32), inset 0 -4px 8px rgba(0, 0, 0, 0.45), 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: transform 140ms ease, box-shadow 140ms ease;
+}
+
+.heroPicker .heroBtn:hover .heroIcon {
+  transform: scale(1.1);
+  box-shadow: inset 0 2px 8px rgba(255, 255, 255, 0.45), 0 0 14px rgba(250, 204, 21, 0.5);
 }
 
 .heroName {
@@ -865,6 +876,26 @@
   color: #fde047;
 }
 
+.gachaChipTranscendent {
+  background: linear-gradient(145deg, rgba(13, 148, 136, 0.36), rgba(15, 23, 42, 0.94));
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.45);
+}
+
+.gachaChipImmortal {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.3), rgba(168, 85, 247, 0.32), rgba(15, 23, 42, 0.95));
+  box-shadow: 0 0 18px rgba(254, 240, 138, 0.6), inset 0 0 10px rgba(254, 240, 138, 0.25);
+}
+
+.petCardTranscendent {
+  background: linear-gradient(145deg, rgba(17, 94, 89, 0.32), rgba(15, 23, 42, 0.9));
+  box-shadow: 0 0 14px rgba(45, 212, 191, 0.24);
+}
+
+.petCardImmortal {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.22), rgba(147, 51, 234, 0.22), rgba(15, 23, 42, 0.92));
+  box-shadow: 0 0 18px rgba(254, 240, 138, 0.34);
+}
+
 .petFilterRow {
   display: flex;
   flex-wrap: wrap;
@@ -999,27 +1030,114 @@
   box-shadow: 0 0 24px rgba(236, 72, 153, 0.65);
 }
 
+.sacrificePanelBtn {
+  width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 2px solid rgba(148, 163, 184, 0.32);
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.88);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 900;
+  cursor: not-allowed;
+  text-align: center;
+  transition: transform 120ms ease, box-shadow 140ms ease;
+}
+
+.sacrificePanelBtnReady {
+  border-color: #f87171;
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 52%, #f59e0b 100%);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 0 18px rgba(239, 68, 68, 0.5);
+}
+
+.sacrificePanelBtnReady:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 0 24px rgba(248, 113, 113, 0.72);
+}
+
+.arenaSacrificeBtn {
+  min-width: 108px;
+  min-height: 46px;
+  padding: 0 13px;
+  border: 2px solid rgba(148, 163, 184, 0.4);
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.84);
+  color: #94a3b8;
+  font-size: 12px;
+  font-weight: 900;
+  backdrop-filter: blur(8px);
+  cursor: not-allowed;
+}
+
+.arenaSacrificeBtnReady {
+  border-color: #fca5a5;
+  background: linear-gradient(135deg, #b91c1c, #ef4444, #f59e0b);
+  color: #ffffff;
+  cursor: pointer;
+  box-shadow: 0 0 20px rgba(239, 68, 68, 0.6);
+}
+
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .arenaActionDock {
-    right: 14px;
-    bottom: 142px;
+    right: 10px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+  }
+
+  .aimToggleBtn {
+    min-height: 32px;
+    padding: 0 10px;
+    font-size: 11px;
   }
 
   .arenaUltBtn {
+    min-width: 104px;
+    min-height: 48px;
+    padding: 0 14px;
+    font-size: 13px;
+  }
+
+  .arenaSacrificeBtn {
     min-width: 96px;
-    min-height: 44px;
-    padding: 0 12px;
-    font-size: 12px;
+    min-height: 40px;
+    padding: 0 11px;
+    font-size: 11px;
   }
 }
 
 @media (max-width: 720px) {
   .lobbyOverlay {
-    padding: 8px 8px 94px;
+    padding: 6px;
+    align-items: stretch;
   }
 
   .lobbyWindow {
-    padding: 12px;
+    padding: 10px;
+    max-height: 100%;
+    border-radius: 12px;
+  }
+
+  .lobbyTopBar {
+    gap: 6px;
+  }
+
+  .lobbyTitleWrap h2 {
+    font-size: 15px;
+  }
+
+  .lobbyTitleWrap p {
+    font-size: 11px;
+  }
+
+  .lobbyTabs button {
+    min-height: 38px;
+    font-size: 12px;
+    padding: 0 8px;
   }
 
   .lobbyStageRow {
@@ -1032,31 +1150,39 @@
   }
 
   .lobbyFooter {
+    position: sticky;
+    bottom: 0;
     flex-direction: column;
     align-items: stretch;
+    gap: 6px;
+    padding-top: 8px;
+    background: rgba(15, 23, 42, 0.96);
   }
 
   .launchBtn {
     width: 100%;
+    min-height: 46px;
+    font-size: 15px;
   }
 }
 
 @media (max-width: 900px), (hover: none) and (pointer: coarse) {
   .heroPicker {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    width: min(340px, 100%);
+    width: 100%;
+    max-height: 208px;
   }
 
   .bossBarWrap {
-    top: 52px;
-    padding: 7px 10px;
+    top: 68px;
+    padding: 6px 10px;
   }
 
   .bossBarName {
-    font-size: 12px;
+    font-size: 11px;
   }
 
   .bossBarHp {
-    font-size: 11px;
+    font-size: 10px;
   }
 }

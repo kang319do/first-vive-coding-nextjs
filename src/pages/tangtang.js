@@ -1,21 +1,29 @@
 import { useEffect, useRef, useState } from 'react';
+import Head from 'next/head';
 import bmStyles from '@/styles/TangtangBlackMarket.module.css';
 import { PETS, PET_RARITIES, PET_RARITY_ORDER, rollSinglePet } from '@/data/tangtangPets';
 
 const world = { width: 2600, height: 1700 };
 const stageSeconds = 70;
+const ULT_COOLDOWN_SECONDS = 30;
 const SECRET_CODE = '123456789';
 const BLACK_MARKET_KEY = 'tangtang-black-market-v1';
 const LOBBY_META_KEY = 'tangtang-lobby-meta-v1';
 
 const DEFAULT_LOBBY_META = {
-  coins: 120,
+  coins: 0,
   ownedPets: { corgi: true },
   petLevels: { corgi: 1 },
   equippedPet: 'corgi',
   upgrades: { atk: 0, hp: 0, armor: 0, speed: 0, haste: 0, greed: 0 },
   unlockStats: { totalKills: 0, bossClears: 0, eliteKills: 0, sansDeaths: 0, asrielClears: 0 },
 };
+
+function isLocalOwnerHost() {
+  if (typeof window === 'undefined') return false;
+  const host = window.location.hostname;
+  return host === 'localhost' || host === '127.0.0.1' || host === '::1';
+}
 
 function isHeroUnlocked(hero, bmOwned = {}, unlockStats = {}) {
   if (!hero) return false;
@@ -47,11 +55,15 @@ function getHeroQuestLabel(hero, unlockStats = {}) {
   if (hero.id === 'asriel') return `🔒 샌즈 사망 ${Math.min(3, unlockStats?.sansDeaths ?? 0)}/3`;
   if (hero.id === 'chara') return `🔒 드리무어 클리어 ${Math.min(5, unlockStats?.asrielClears ?? 0)}/5`;
   if (hero.id === 'omegaFlowey') return `🔒 엘리트 처치 ${Math.min(15, unlockStats?.eliteKills ?? 0)}/15`;
+  if (hero.blackMarketUnlockId) {
+    const bmItem = BLACK_MARKET_ITEMS.find((it) => it.id === hero.blackMarketUnlockId);
+    return bmItem ? `🔒 암시장 ${bmItem.price.toLocaleString()}G` : '🔒 암시장 해금';
+  }
   return hero.role;
 }
 
-const GACHA_SINGLE_COST = 40;
-const GACHA_TEN_COST = 360;
+const GACHA_SINGLE_COST = 120;
+const GACHA_TEN_COST = 1080;
 
 const META_UPGRADES = [
   {
@@ -119,7 +131,7 @@ function getPetUpgradeCost(level) {
 }
 
 const DEFAULT_BLACK_MARKET = {
-  gold: 5,
+  gold: 0,
   owned: {},
   equipped: {},
 };
@@ -243,6 +255,208 @@ const BLACK_MARKET_ITEMS = [
     isHeroUnlock: true,
     unlockHeroId: 'omegaFlowey',
   },
+  // === 🃏 DELTARUNE CHAPTER 1~4 BOSSES & HIDDEN BOSSES (BLACK MARKET EXCLUSIVES) ===
+  {
+    id: 'unlockLancer',
+    name: '랜서 (델타룬 CH.1 보스)',
+    icon: '♠️',
+    price: 2500,
+    tag: '델타룬 CH.1 보스',
+    description: '카드 왕국의 유쾌한 나쁜 녀석 [랜서] & 전용 무기 [스페이드 바이크 포]를 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'lancer',
+  },
+  {
+    id: 'unlockChaosKing',
+    name: '카오스 킹 (델타룬 CH.1 최종 보스)',
+    icon: '👑',
+    price: 3500,
+    tag: '델타룬 CH.1 최종 보스',
+    description: '스페이드 왕국의 폭군 [카오스 킹] & 전용 무기 [스페이드 사슬 창]을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'chaosKing',
+  },
+  {
+    id: 'unlockJevil',
+    name: '제빌 (델타룬 CH.1 히든 보스)',
+    icon: '🃏',
+    price: 5000,
+    tag: '델타룬 CH.1 히든 보스 ★',
+    description: '"난 뭐든지 할 수 있어!" 지하 감옥의 광대 [제빌] & [데빌즈나이프] + 2차 초각성 + THE WORLD REVOLVING BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'jevil',
+  },
+  {
+    id: 'unlockBerdly',
+    name: '버들리 (델타룬 CH.2 보스)',
+    icon: '🐦',
+    price: 2800,
+    tag: '델타룬 CH.2 보스',
+    description: '사이버 월드의 천재 게이머 [버들리] & 전용 무기 [할버드 토네이도]를 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'berdly',
+  },
+  {
+    id: 'unlockQueen',
+    name: '퀸 (델타룬 CH.2 최종 보스)',
+    icon: '🍷',
+    price: 4000,
+    tag: '델타룬 CH.2 최종 보스',
+    description: '사이버 월드의 지배자 [퀸] & [산성 와인 · 기가 레이저] + 2차 GIGA QUEEN 초각성을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'queen',
+  },
+  {
+    id: 'unlockSpamtonNeo',
+    name: '스팸톤 NEO (델타룬 CH.2 히든 보스)',
+    icon: '🕶️',
+    price: 5000,
+    tag: '델타룬 CH.2 히든 보스 ★',
+    description: '지금이 바로 [[빅 샷]]이 될 기회! [스팸톤 NEO] & [[[빅 샷]] 캐논] + 2차 초각성 + BIG SHOT BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'spamtonNeo',
+  },
+  {
+    id: 'unlockTenna',
+    name: '텐나 (델타룬 CH.3 메인 보스)',
+    icon: '📺',
+    price: 4200,
+    tag: '델타룬 CH.3 메인 보스',
+    description: 'TV 월드의 쇼 호스트 [텐나] & 전용 무기 [TV 브로드캐스트 빔]을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'tenna',
+  },
+  {
+    id: 'unlockEram',
+    name: '에람 · 섀도우 맨틀 (델타룬 CH.3 히든 보스)',
+    icon: '🌑',
+    price: 5500,
+    tag: '델타룬 CH.3 히든 보스 ★',
+    description: '어둠의 망토를 두른 숨겨진 존재 [에람] & [섀도우 맨틀 화염] + 2차 초각성을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'eram',
+  },
+  {
+    id: 'unlockRoaringKnight',
+    name: '포효하는 기사 (델타룬 초히든 흑막 보스)',
+    icon: '⚔️',
+    price: 6500,
+    tag: '델타룬 CH.3~4 초히든 보스 ★★',
+    description: '어둠의 분수를 여는 최강 흑막 [포효하는 기사] & [흑빛 대검 · 포효의 칼날] + 2차 초각성 + 전용 BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'roaringKnight',
+  },
+  {
+    id: 'unlockJackenstein',
+    name: '재켄스타인 (델타룬 CH.4 보스)',
+    icon: '🎃',
+    price: 3500,
+    tag: '델타룬 CH.4 보스',
+    description: '"YOUR TAKING TOO LONG!!" 어둠의 성역 [재켄스타인] & 전용 무기 [호박 유령 등불]을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'jackenstein',
+  },
+  {
+    id: 'unlockTitanBoss',
+    name: '성역의 타이탄 (델타룬 CH.4 최종 보스)',
+    icon: '🗿',
+    price: 5500,
+    tag: '델타룬 CH.4 최종 보스',
+    description: '포효가 낳은 재앙의 거인 [성역의 타이탄] & [타이탄 어둠의 포효] + 2차 초각성을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'titanBoss',
+  },
+  {
+    id: 'unlockGerson',
+    name: '거슨 붐 · 정의의 망치 (델타룬 CH.4 히든 보스)',
+    icon: '🔨',
+    price: 6000,
+    tag: '델타룬 CH.4 히든 보스 ★',
+    description: '전설의 영웅 [거슨 붐 · 정의의 망치] & [정의의 망치] + 2차 초각성 + HAMMER OF JUSTICE BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'gerson',
+  },
+  // === ❤️ UNDERTALE ALL BOSSES (BLACK MARKET + ERROR PANEL) ===
+  {
+    id: 'unlockToriel',
+    name: '토리엘 (언더테일 폐허 보스)',
+    icon: '🔥',
+    price: 2500,
+    tag: '언더테일 폐허 보스',
+    description: '폐허의 수호자 [토리엘] (원작 HP 440) & [토리엘의 화염 마법] + Heartache BGM을 해금합니다!',
+    isHeroUnlock: true,
+    unlockHeroId: 'toriel',
+  },
+  {
+    id: 'unlockNapstablook',
+    name: '냅스타블룩 (언더테일 미니보스)',
+    icon: '👻',
+    price: 2200,
+    tag: '언더테일 폐허 미니보스',
+    description: '물리 회피 유령 [냅스타블룩] (원작 HP 88 · 회피 55%) & [유령의 눈물 탄막] + Ghost Fight BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'napstablookBoss',
+  },
+  {
+    id: 'unlockPapyrus',
+    name: '파피루스 (언더테일 스노우딘 보스)',
+    icon: '🦴',
+    price: 3000,
+    tag: '언더테일 스노우딘 보스',
+    description: '위대한 [파피루스] (원작 HP 680) & [푸른 뼈 공격] + 2차 각성 + Bonetrousle BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'papyrus',
+  },
+  {
+    id: 'unlockMadDummy',
+    name: '매드 더미 (언더테일 워터폴 미니보스)',
+    icon: '😡',
+    price: 2600,
+    tag: '언더테일 워터폴 미니보스',
+    description: '분노의 솜인형 [매드 더미] (원작 HP 300 · 회피 45%) & [분노의 유도 미사일] + Dummy! BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'madDummy',
+  },
+  {
+    id: 'unlockUndyneNormal',
+    name: '언다인 · 왕실 근위대장 (언더테일 보스)',
+    icon: '🔱',
+    price: 3200,
+    tag: '언더테일 워터폴 보스',
+    description: '왕실 근위대장 [언다인] (원작 HP 1,500) & [왕실 근위대의 창] + Spear of Justice BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'undyneNormal',
+  },
+  {
+    id: 'unlockMuffet',
+    name: '머펫 (언더테일 핫랜드 보스)',
+    icon: '🕷️',
+    price: 3200,
+    tag: '언더테일 핫랜드 보스',
+    description: '거미 제과점 주인 [머펫] (원작 HP 1,250) & [거미줄 & 크루아상] + Spider Dance BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'muffet',
+  },
+  {
+    id: 'unlockAsgore',
+    name: '아스고어 (언더테일 뉴 홈 최종 보스)',
+    icon: '👑',
+    price: 5000,
+    tag: '언더테일 최종 보스 ★',
+    description: '지하세계의 왕 [아스고어] (원작 HP 3,500) & [진홍 삼지창] + 2차 초각성 + ASGORE BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'asgore',
+  },
+  {
+    id: 'unlockAmalgamate',
+    name: '융합체 · 아말감 (언더테일 진실 연구소 히든)',
+    icon: '🧪',
+    price: 4000,
+    tag: '언더테일 진실 연구소 히든 ★',
+    description: '진실 연구소의 [융합체 · 아말감] (원작 HP 2,200 · 회피 35%) & [기억 탄막] + Amalgam BGM 해금!',
+    isHeroUnlock: true,
+    unlockHeroId: 'amalgamate',
+  },
 ];
 
 const HEROES = [
@@ -359,11 +573,11 @@ const HEROES = [
     ultQuote: '* 참 아름다운 날이야. 새들은 지저귀고, 꽃들은 피어나고...\n* 이런 날엔 너 같은 녀석은... 지옥에서 불타야 해.',
     ultColor: '#38bdf8',
     ultBg: '#020617',
-    perk: '[40% 너프] HP 1 · 99.5% 회피(MISS) · 공격력 35% · 공속 1.5초 · 2번 각성 · 가스터 블래스터 & 업보(KR)!',
+    perk: '[추가 너프] HP 1 · 99.5% 회피(MISS) · 공격력 24% · 공속 1.5초 · 2번 각성 · 가스터 블래스터 & 업보(KR)!',
     body: '#f8fafc',
     stroke: '#38bdf8',
     accent: '#2563eb',
-    stats: { maxHp: 1, speed: 232, damage: 0.35, fireRate: 1, armor: 0, critChance: 0.05, sansHero: true },
+    stats: { maxHp: 1, speed: 218, damage: 0.24, fireRate: 1, armor: 0, critChance: 0.03, sansHero: true },
     signatureWeaponId: 'gaster',
   },
   {
@@ -377,20 +591,20 @@ const HEROES = [
     ultQuote: '모든 빛은 결국 어둠에 잠식된다...',
     ultColor: '#ef4444',
     ultBg: '#180207',
-    perk: '[40% 너프] HP 85 · 공격력 44% · 공속 1.5초 · 1번 각성 · 부패의 검 전용 · 28처치마다 흡혈!',
+    perk: '[추가 너프] HP 70 · 공격력 30% · 공속 1.5초 · 1번 각성 · 부패의 검 전용 · 35처치마다 흡혈!',
     body: '#09090b',
     stroke: '#ef4444',
     accent: '#ef4444',
     stats: {
-      maxHp: 85,
-      speed: 226,
-      damage: 0.44,
+      maxHp: 70,
+      speed: 214,
+      damage: 0.3,
       fireRate: 1,
       armor: 0,
-      critChance: 0.05,
-      critDamage: 1.65,
-      area: 0.96,
-      lifestealKills: 28,
+      critChance: 0.03,
+      critDamage: 1.45,
+      area: 0.92,
+      lifestealKills: 35,
       forsakenHero: true,
     },
     signatureWeaponId: 'voidBlade',
@@ -399,27 +613,27 @@ const HEROES = [
     id: 'asriel',
     name: '아스리엘 드리무어',
     icon: '🌈',
-    role: '하이퍼데스·부활',
+    role: '하이퍼데스·버프',
     ultIcon: '🌈',
     ultName: '하이퍼 데스',
     ultSub: 'GOD OF HYPERDEATH',
     ultQuote: '* 드디어... 진짜 모습으로 싸울 때가 왔군.\n* 이제 이 타임라인을 영원히 끝장내주마!',
     ultColor: '#ec4899',
     ultBg: '#2e1065',
-    perk: '[40% 너프] HP 105 · 공격력 44% · 공속 1.5초 · 2번 각성 · 카오스 세이버 전용 · ⚠️ 챕터 종료마다 10% 확률로 즉시 소멸(사망)!',
+    perk: '[버프!] HP 185 · 방어 +4 · 재생 +2.4/s · 공격력 128% · 연사 +35% · 치명 24% · 2번 각성 · 카오스 세이버 전용 · ⚠️ 챕터 종료마다 10% 사망!',
     body: '#f8fafc',
     stroke: '#a855f7',
     accent: '#ec4899',
     stats: {
-      maxHp: 105,
-      speed: 230,
-      damage: 0.44,
-      fireRate: 1,
-      armor: 0,
-      regen: 0.2,
-      critChance: 0.06,
-      critDamage: 1.65,
-      area: 0.96,
+      maxHp: 185,
+      speed: 280,
+      damage: 1.28,
+      fireRate: 1.35,
+      armor: 4,
+      regen: 2.4,
+      critChance: 0.24,
+      critDamage: 2.35,
+      area: 1.22,
       asrielHero: true,
     },
     signatureWeaponId: 'chaosSaber',
@@ -435,20 +649,20 @@ const HEROES = [
     ultQuote: '* 반가워. 나는 차라야.\n* 자, 함께 이 무의미한 세계를 지우고 다음으로 나아가자.',
     ultColor: '#ef4444',
     ultBg: '#2b040a',
-    perk: '[40% 너프] LV.20 · HP 99 고정 · 방어 +1 · 공격력 48% · 공속 1.5초 · 치명타 9% · 2번 각성 · 진정한 칼 전용!',
+    perk: '[추가 너프] LV.20 · HP 99 고정 · 공격력 32% · 공속 1.5초 · 치명타 5% · 2번 각성 · 진정한 칼 전용!',
     body: '#fef3c7',
     stroke: '#ef4444',
     accent: '#22c55e',
     stats: {
       maxHp: 99,
-      speed: 238,
-      damage: 0.48,
+      speed: 222,
+      damage: 0.32,
       fireRate: 1,
-      armor: 1,
-      critChance: 0.09,
-      critDamage: 1.75,
+      armor: 0,
+      critChance: 0.05,
+      critDamage: 1.5,
       xpGain: 1.0,
-      lifestealKills: 26,
+      lifestealKills: 35,
       charaHero: true,
     },
     signatureWeaponId: 'realKnife',
@@ -464,20 +678,20 @@ const HEROES = [
     ultQuote: '* 이 바보야! 이 세상은 죽이거나, 죽임을 당하는 거야!\n* 하하하하하!! 넌 절대 날 이길 수 없어!',
     ultColor: '#facc15',
     ultBg: '#14532d',
-    perk: '[40% 너프] HP 9,950(거대 피격 ×48) · 공격력 43% · 공속 1.5초 · 2번 각성 · 악몽의 덩굴포 전용!',
+    perk: '[추가 너프] HP 9,950(거대 피격 ×48) · 공격력 29% · 공속 1.5초 · 2번 각성 · 악몽의 덩굴포 전용!',
     body: '#166534',
     stroke: '#facc15',
     accent: '#ef4444',
     stats: {
       maxHp: 9950,
-      speed: 215,
-      damage: 0.43,
+      speed: 205,
+      damage: 0.29,
       fireRate: 1,
-      armor: 1,
-      regen: 1,
-      critChance: 0.05,
-      critDamage: 1.65,
-      area: 0.96,
+      armor: 0,
+      regen: 0.4,
+      critChance: 0.03,
+      critDamage: 1.45,
+      area: 0.92,
       floweyHero: true,
     },
     signatureWeaponId: 'floweyArsenal',
@@ -493,51 +707,726 @@ const HEROES = [
     ultQuote: '* 안 돼... 난 여기서 쓰러질 수 없어!\n* 넌 지금... 진정한 영웅과 맞서고 있는 거야!',
     ultColor: '#38bdf8',
     ultBg: '#0c2748',
-    perk: '[40% 너프] 자유 기동(이속 234) · HP 23,000(피격 ×130) · 공격력 46% · 공속 1.5초 · 정의의 창(피해 4,920) · 2번 각성!',
+    perk: '[추가 너프] 자유 기동(이속 220) · HP 23,000(피격 ×130) · 공격력 31% · 공속 1.5초 · 정의의 창(피해 3,400) · 2번 각성!',
     body: '#0284c7',
     stroke: '#38bdf8',
     accent: '#dc2626',
     stats: {
       maxHp: 23000,
-      speed: 234,
-      damage: 0.46,
+      speed: 220,
+      damage: 0.31,
       fireRate: 1,
-      armor: 1,
-      critChance: 0.06,
-      critDamage: 1.7,
-      magnet: 700,
-      area: 0.96,
+      armor: 0,
+      critChance: 0.04,
+      critDamage: 1.45,
+      magnet: 640,
+      area: 0.92,
       undyingHero: true,
     },
     signatureWeaponId: 'justiceSpear',
   },
   {
     id: 'mettatonNeo',
-    name: '메타톤 NEO',
+    name: '메타톤',
     icon: '🌟',
-    role: 'HP 30,000 · 유리대포',
+    role: '1P 박스→2P EX→3P NEO',
     ultIcon: '🌟',
-    ultName: '파워 오브 NEO · 쇼타임',
-    ultSub: 'POWER OF "NEO" · GLAMOUR OVERDRIVE',
-    ultQuote: '* 나의 진정한 모습을 보고 싶었던 거지?\n* 자, 이제 쇼타임이다! 파워 오브 NEO를 보여주지! OH YES!!',
+    ultName: '데스 바이 글래머 · NEO',
+    ultSub: 'DEATH BY GLAMOUR · POWER OF "NEO"',
+    ultQuote: '* 오 마이...! 나의 진정한 쇼를 보고 싶었던 거지?\n* 1P 메타톤 → 2P EX → 3P NEO! 쇼타임이다!! OH YES!!',
     ultColor: '#ec4899',
     ultBg: '#3b0764',
-    perk: '[40% 너프] HP 30,000 · 유리대포(피격 ×250) · 공격력 46% · 공속 1.5초 · 1번 각성 · NEO 암 캐논 전용!',
+    perk: '[3페이즈 진화] 1P 메타톤(박스) → 2P 메타톤 EX → 3P 메타톤 NEO · HP 30,000(피격 ×250) · 공격력 31% · 공속 1.5초!',
     body: '#ec4899',
     stroke: '#f472b6',
     accent: '#facc15',
     stats: {
       maxHp: 30000,
-      speed: 232,
-      damage: 0.46,
+      speed: 218,
+      damage: 0.31,
       fireRate: 1,
       armor: 0,
-      critChance: 0.07,
-      critDamage: 1.7,
-      area: 0.96,
+      critChance: 0.04,
+      critDamage: 1.45,
+      area: 0.92,
       neoHero: true,
     },
     signatureWeaponId: 'neoCannon',
+  },
+  {
+    id: 'frisk',
+    name: '프리스크',
+    icon: '❤️',
+    role: 'LV.1 · 결의·버프',
+    ultIcon: '❤️',
+    ultName: '진정한 결의 · SAVE THE WORLD',
+    ultSub: 'DETERMINATION · BUT IT REFUSED',
+    ultQuote: '* 그럼에도 불구하고, 너는 여전히 너다.\n* 진정한 결의(DETERMINATION)로 가득 찬다!!',
+    ultColor: '#ef4444',
+    ultBg: '#2b0612',
+    perk: '[언텔 주인공 · 버프!] LV.1 · HP 20 고정(피격 최대 5 경감) · 공격력 132% · 연사 +32% · 치명 24% · 2번 각성(♥ 하지만 거부했다!) · UNDERTALE BGM!',
+    body: '#3b82f6',
+    stroke: '#f472b6',
+    accent: '#ef4444',
+    stats: {
+      maxHp: 20,
+      speed: 276,
+      damage: 1.32,
+      fireRate: 1.32,
+      armor: 3,
+      regen: 1.8,
+      critChance: 0.24,
+      critDamage: 2.35,
+      area: 1.2,
+      friskHero: true,
+    },
+    signatureWeaponId: 'determinationBlade',
+  },
+  // === 🃏 DELTARUNE CHAPTER 1~4 BOSSES & HIDDEN BOSSES (CANON HP + UNDERTALE-LEVEL NERF!) ===
+  {
+    id: 'lancer',
+    name: '랜서',
+    icon: '♠️',
+    role: 'DR CH.1 · HP 800',
+    ultIcon: '♠️',
+    ultName: '나쁜 녀석 스페이드 폭주',
+    ultSub: 'LANCER · BAD GUY BARRAGE',
+    ultQuote: '* 호호호! 나쁜 녀석 등장이다!\n* 스페이드 바이크로 싹 다 밀어버릴 테다!!',
+    ultColor: '#38bdf8',
+    ultBg: '#0c2748',
+    perk: '[언텔급 너프] 델타룬 CH.1 · HP 800 고정 · 공격력 28% · 공속 1.5초 · 스페이드 바이크 포 · 1번 각성!',
+    body: '#2563eb',
+    stroke: '#f8fafc',
+    accent: '#38bdf8',
+    stats: { maxHp: 800, speed: 222, damage: 0.28, fireRate: 1, armor: 0, critChance: 0.04, area: 0.92, canonHitScale: 4 },
+    signatureWeaponId: 'lancerSpade',
+    blackMarketUnlockId: 'unlockLancer',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'chaosKing',
+    name: '카오스 킹',
+    icon: '👑',
+    role: 'DR CH.1 · HP 2,800',
+    ultIcon: '👑',
+    ultName: '스페이드 사슬 대심판',
+    ultSub: 'CHAOS KING · DARK FOUNTAIN',
+    ultQuote: '* 라이트너들에게 자비는 없다!\n* 나의 스페이드 사슬 앞에 무릎 꿇어라!!',
+    ultColor: '#60a5fa',
+    ultBg: '#0f172a',
+    perk: '[언텔급 너프] 델타룬 CH.1 최종보스 · HP 2,800 고정 · 공격력 30% · 공속 1.5초 · 스페이드 사슬 창 · 1번 각성!',
+    body: '#1e3a8a',
+    stroke: '#f8fafc',
+    accent: '#60a5fa',
+    stats: { maxHp: 2800, speed: 210, damage: 0.3, fireRate: 1, armor: 1, critChance: 0.04, area: 0.92, canonHitScale: 14 },
+    signatureWeaponId: 'spadeChain',
+    blackMarketUnlockId: 'unlockChaosKing',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'jevil',
+    name: '제빌',
+    icon: '🃏',
+    role: 'DR CH.1 히든 · HP 3,500',
+    ultIcon: '🃏',
+    ultName: '파이널 카오스 · 데빌즈나이프',
+    ultSub: 'THE WORLD REVOLVING · CHAOS!',
+    ultQuote: '* 카오스, 카오스! 난 뭐든지 할 수 있어!!\n* 자, 진짜 게임을 시작해볼까? 메타모르포시스!!',
+    ultColor: '#a855f7',
+    ultBg: '#2e1065',
+    perk: '[언텔급 너프] CH.1 히든보스 · HP 3,500 고정 · 카오스 회피 20% · 공격력 32% · 공속 1.5초 · 데빌즈나이프 · 2번 각성!',
+    body: '#7c3aed',
+    stroke: '#facc15',
+    accent: '#facc15',
+    stats: { maxHp: 3500, speed: 228, damage: 0.32, fireRate: 1, armor: 0, critChance: 0.05, critDamage: 1.5, area: 0.92, canonHitScale: 18, canonDodgeChance: 0.2, canonDodgeText: '🃏 MISS! 카오스!' },
+    signatureWeaponId: 'devilsknife',
+    blackMarketUnlockId: 'unlockJevil',
+    deltaruneBoss: true,
+    deltaruneHidden: true,
+  },
+  {
+    id: 'berdly',
+    name: '버들리',
+    icon: '🐦',
+    role: 'DR CH.2 · HP 1,985',
+    ultIcon: '🐦',
+    ultName: '스마트 레이스 · 할버드 폭풍',
+    ultSub: 'SMART RACE · HALBERD STORM',
+    ultQuote: '* 천재 게이머 버들리의 지성과 할버드를 감당할 수 있을까?!\n* A+의 위력을 똑똑히 보여주마!',
+    ultColor: '#22d3ee',
+    ultBg: '#083344',
+    perk: '[언텔급 너프] 델타룬 CH.2 · HP 1,985 고정 · 공격력 28% · 공속 1.5초 · 할버드 토네이도 · 1번 각성!',
+    body: '#0284c7',
+    stroke: '#4ade80',
+    accent: '#22d3ee',
+    stats: { maxHp: 1985, speed: 224, damage: 0.28, fireRate: 1, armor: 0, critChance: 0.04, area: 0.92, canonHitScale: 10 },
+    signatureWeaponId: 'smartHalberd',
+    blackMarketUnlockId: 'unlockBerdly',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'queen',
+    name: '퀸',
+    icon: '🍷',
+    role: 'DR CH.2 · HP 1,510→4,500',
+    ultIcon: '🍷',
+    ultName: '기가 퀸 · 메가 배터리 버스트',
+    ultSub: 'ATTACK OF THE KILLER QUEEN',
+    ultQuote: '* 오호호호! 바나나를 먹어라 크리스!\n* 배터리 산성 쉴드 전개 — 기가 퀸 출격!!',
+    ultColor: '#22c55e',
+    ultBg: '#052e16',
+    perk: '[언텔급 너프] CH.2 최종보스 · HP 1,510(2차 GIGA 4,500) · 공격력 30% · 공속 1.5초 · 산성 와인 · 2번 각성!',
+    body: '#e2e8f0',
+    stroke: '#22d3ee',
+    accent: '#4ade80',
+    stats: { maxHp: 1510, speed: 218, damage: 0.3, fireRate: 1, armor: 1, critChance: 0.04, area: 0.92, canonHitScale: 10 },
+    signatureWeaponId: 'acidGlass',
+    blackMarketUnlockId: 'unlockQueen',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'spamtonNeo',
+    name: '스팸톤 NEO',
+    icon: '🕶️',
+    role: 'DR CH.2 히든 · HP 4,809',
+    ultIcon: '🕶️',
+    ultName: '[[빅 샷]] 하이퍼링크 오버드라이브',
+    ultSub: 'NOW IS YOUR CHANCE TO BE A [[BIG SHOT]]',
+    ultQuote: '* 지금이 바로 [[빅 샷]]이 될 기회다!! [[하이퍼링크 차단됨]]!!\n* 내 [[크로머]]와 [[NEO]]의 힘을 보여주지!!',
+    ultColor: '#f472b6',
+    ultBg: '#3b0764',
+    perk: '[언텔급 너프] CH.2 히든보스 · HP 4,809 고정 · 공격력 32% · 공속 1.5초 · [[빅 샷]] 캐논 · 2번 각성!',
+    body: '#f8fafc',
+    stroke: '#facc15',
+    accent: '#ec4899',
+    stats: { maxHp: 4809, speed: 222, damage: 0.32, fireRate: 1, armor: 1, critChance: 0.05, critDamage: 1.5, area: 0.92, canonHitScale: 24 },
+    signatureWeaponId: 'bigShotCannon',
+    blackMarketUnlockId: 'unlockSpamtonNeo',
+    deltaruneBoss: true,
+    deltaruneHidden: true,
+  },
+  {
+    id: 'tenna',
+    name: '텐나',
+    icon: '📺',
+    role: 'DR CH.3 · HP 5,500',
+    ultIcon: '📺',
+    ultName: 'IT\'S TV TIME! · 프라임 타임 빔',
+    ultSub: 'TV WORLD · PRIME TIME BROADCAST',
+    ultQuote: '* 시청자 여러분, IT\'S TV TIME입니다!!\n* 절대 채널 돌리지 마세요 — 생방송 풀파워 개시!!',
+    ultColor: '#fb7185',
+    ultBg: '#31102f',
+    perk: '[언텔급 너프] CH.3 메인보스 · HP 5,500 고정 · 공격력 30% · 공속 1.5초 · TV 브로드캐스트 빔 · 1번 각성!',
+    body: '#e11d48',
+    stroke: '#facc15',
+    accent: '#38bdf8',
+    stats: { maxHp: 5500, speed: 218, damage: 0.3, fireRate: 1, armor: 0, critChance: 0.04, area: 0.92, canonHitScale: 28 },
+    signatureWeaponId: 'tvBroadcast',
+    blackMarketUnlockId: 'unlockTenna',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'eram',
+    name: '에람 · 섀도우 맨틀',
+    icon: '🌑',
+    role: 'DR CH.3 히든 · HP 1,600',
+    ultIcon: '🌑',
+    ultName: '섀도우 맨틀 · 어둠의 불꽃',
+    ultSub: 'SHADOW MANTLE · BURNING EYES',
+    ultQuote: '* 어둠의 망토 아래 숨겨진 진실을 감당할 수 있겠나?\n* 불타는 그림자의 심판을 받아라!!',
+    ultColor: '#f97316',
+    ultBg: '#1c0a00',
+    perk: '[언텔급 너프] CH.3 히든보스 · HP 1,600 고정 · 그림자 회피 25% · 공격력 31% · 공속 1.5초 · 2번 각성!',
+    body: '#18181b',
+    stroke: '#f97316',
+    accent: '#ef4444',
+    stats: { maxHp: 1600, speed: 226, damage: 0.31, fireRate: 1, armor: 0, critChance: 0.05, critDamage: 1.5, area: 0.92, lifestealKills: 35, canonHitScale: 9, canonDodgeChance: 0.25, canonDodgeText: '🌑 MISS! 그림자!' },
+    signatureWeaponId: 'shadowMantle',
+    blackMarketUnlockId: 'unlockEram',
+    deltaruneBoss: true,
+    deltaruneHidden: true,
+  },
+  {
+    id: 'roaringKnight',
+    name: '포효하는 기사',
+    icon: '⚔️',
+    role: 'DR 초히든 · HP 7,300',
+    ultIcon: '⚔️',
+    ultName: '더 로어링 · 흑빛 분수 절단',
+    ultSub: 'THE ROARING KNIGHT · BLACK KNIFE',
+    ultQuote: '* ...어둠의 분수가 하늘을 가른다.\n* 포효(The Roaring)가 이 세계를 뒤덮는다.',
+    ultColor: '#f8fafc',
+    ultBg: '#020617',
+    perk: '[언텔급 너프] 초히든 흑막 보스 · HP 7,300 고정 · 어둠 회피 18% · 공격력 34% · 공속 1.5초 · 흑빛 대검 · 2번 각성!',
+    body: '#09090b',
+    stroke: '#f8fafc',
+    accent: '#ef4444',
+    stats: { maxHp: 7300, speed: 230, damage: 0.34, fireRate: 1, armor: 1, critChance: 0.06, critDamage: 1.55, area: 0.92, canonHitScale: 32, canonDodgeChance: 0.18, canonDodgeText: '⚔️ EVADE!' },
+    signatureWeaponId: 'blackKnife',
+    blackMarketUnlockId: 'unlockRoaringKnight',
+    deltaruneBoss: true,
+    deltaruneHidden: true,
+  },
+  {
+    id: 'jackenstein',
+    name: '재켄스타인',
+    icon: '🎃',
+    role: 'DR CH.4 · HP 2,400',
+    ultIcon: '🎃',
+    ultName: 'YOUR TAKING TOO LONG!!',
+    ultSub: 'JACKENSTEIN · HAUNTED LANTERN',
+    ultQuote: '* 네가 너무 오래 걸렸어!! (YOUR TAKING TOO LONG!!)\n* 어둠 속 호박 유령들이 몰려온다!!',
+    ultColor: '#fb923c',
+    ultBg: '#2b0f04',
+    perk: '[언텔급 너프] 델타룬 CH.4 · HP 2,400 고정 · 공격력 29% · 공속 1.5초 · 호박 유령 등불 · 1번 각성!',
+    body: '#ea580c',
+    stroke: '#facc15',
+    accent: '#facc15',
+    stats: { maxHp: 2400, speed: 216, damage: 0.29, fireRate: 1, armor: 0, critChance: 0.04, area: 0.92, canonHitScale: 13 },
+    signatureWeaponId: 'pumpkinLantern',
+    blackMarketUnlockId: 'unlockJackenstein',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'titanBoss',
+    name: '성역의 타이탄',
+    icon: '🗿',
+    role: 'DR CH.4 · HP 21,000',
+    ultIcon: '🗿',
+    ultName: '이클립스 · 타이탄 어둠의 포효',
+    ultSub: 'SANCTUARY TITAN · ROARING ECLIPSE',
+    ultQuote: '* 어둠이 응축되어 거대한 신이 눈을 뜬다...\n* 모든 빛을 삼키는 타이탄의 포효를 받아라!',
+    ultColor: '#c084fc',
+    ultBg: '#090418',
+    perk: '[언텔급 너프] CH.4 최종보스 · HP 21,000 고정 · 공격력 31% · 공속 1.5초 · 타이탄 어둠의 포효 · 2번 각성!',
+    body: '#1e1b4b',
+    stroke: '#c084fc',
+    accent: '#e879f9',
+    stats: { maxHp: 21000, speed: 205, damage: 0.31, fireRate: 1, armor: 1, regen: 2, critChance: 0.04, area: 0.92, canonHitScale: 92 },
+    signatureWeaponId: 'titanBeam',
+    blackMarketUnlockId: 'unlockTitanBoss',
+    deltaruneBoss: true,
+  },
+  {
+    id: 'gerson',
+    name: '거슨 붐 · 정의의 망치',
+    icon: '🔨',
+    role: 'DR CH.4 히든 · HP 1,350',
+    ultIcon: '🔨',
+    ultName: '해머 오브 저스티스 · 진정한 정의',
+    ultSub: 'HAMMER OF JUSTICE · OLD HERO',
+    ultQuote: '* 갸하하하! 늙은 거북이라고 얕보지 말라고!\n* 자, 전설의 [정의의 망치] 맛을 보여줄 시간이군!!',
+    ultColor: '#4ade80',
+    ultBg: '#052e16',
+    perk: '[언텔급 너프] CH.4 히든보스 · HP 1,350 고정 · 원작 회피 65% · 공격력 33% · 공속 1.5초 · 정의의 망치 · 2번 각성!',
+    body: '#15803d',
+    stroke: '#facc15',
+    accent: '#4ade80',
+    stats: { maxHp: 1350, speed: 222, damage: 0.33, fireRate: 1, armor: 1, regen: 1, critChance: 0.05, critDamage: 1.5, area: 0.92, canonHitScale: 8, canonDodgeChance: 0.65, canonDodgeText: '🔨 MISS! 갸하하!' },
+    signatureWeaponId: 'hammerOfJustice',
+    blackMarketUnlockId: 'unlockGerson',
+    deltaruneBoss: true,
+    deltaruneHidden: true,
+  },
+  // === ❤️ UNDERTALE ALL BOSSES (CANON HP + POWER BUFF + BLACK MARKET / ERROR!) ===
+  {
+    id: 'toriel',
+    name: '토리엘',
+    icon: '🔥',
+    role: 'UT 폐허 · 버프',
+    ultIcon: '🔥',
+    ultName: '하트에이크 · 수호의 불꽃',
+    ultSub: 'HEARTACHE · GUARDIAN OF THE RUINS',
+    ultQuote: '* 나의 아이야, 여기를 떠나려면\n* 네가 충분히 강하다는 걸 내게 증명하렴.',
+    ultColor: '#c084fc',
+    ultBg: '#2e1065',
+    perk: '[언텔 보스 · 버프!] 원작 HP 440 고정 · 공격력 112% · 연사 +22% · 재생 +4.5/s · 수호 화염 5연발 · 1번 각성 · Heartache BGM!',
+    body: '#6b21a8',
+    stroke: '#f8fafc',
+    accent: '#fb923c',
+    stats: { maxHp: 440, speed: 258, damage: 1.12, fireRate: 1.22, armor: 4, regen: 4.5, critChance: 0.16, critDamage: 2.0, area: 1.16, canonHitScale: 3 },
+    signatureWeaponId: 'torielFire',
+    blackMarketUnlockId: 'unlockToriel',
+    undertaleBoss: true,
+  },
+  {
+    id: 'napstablookBoss',
+    name: '냅스타블룩',
+    icon: '👻',
+    role: 'UT 유령 · 버프',
+    ultIcon: '👻',
+    ultName: '고스트 파이트 · 눈물 폭우',
+    ultSub: 'GHOST FIGHT · SPOOKTUNE',
+    ultQuote: '* 아... 진짜 싸워야 하는 거야...?\n* 방해해서 미안해... 정말 눈물이 나네...',
+    ultColor: '#93c5fd',
+    ultBg: '#0f172a',
+    perk: '[언텔 보스 · 버프!] 원작 HP 88 고정 · 유령 회피 55% · 공격력 108% · 연사 +26% · 둔화 눈물 6연발 · 1번 각성 · Ghost Fight BGM!',
+    body: '#e2e8f0',
+    stroke: '#93c5fd',
+    accent: '#38bdf8',
+    stats: { maxHp: 88, speed: 266, damage: 1.08, fireRate: 1.26, armor: 2, regen: 2.0, critChance: 0.18, critDamage: 2.05, area: 1.15, canonHitScale: 1, canonDodgeChance: 0.55, canonDodgeText: '👻 MISS! 유령!' },
+    signatureWeaponId: 'ghostTears',
+    blackMarketUnlockId: 'unlockNapstablook',
+    undertaleBoss: true,
+  },
+  {
+    id: 'papyrus',
+    name: '파피루스',
+    icon: '🦴',
+    role: 'UT 스노우딘 · 버프',
+    ultIcon: '🦴',
+    ultName: '위대한 파피루스의 푸른 공격',
+    ultSub: 'BONETROUSLE · BLUE ATTACK!',
+    ultQuote: '* 녜헤헤헤!! 위대한 파피루스 님이\n* 푸른 공격으로 너를 멋지게 사로잡아주마!!',
+    ultColor: '#ef4444',
+    ultBg: '#2b0909',
+    perk: '[언텔 보스 · 버프!] 원작 HP 680 고정 · 공격력 118% · 연사 +28% · 치명 20% · 푸른 뼈 5연발 · 2번 각성 · Bonetrousle BGM!',
+    body: '#f8fafc',
+    stroke: '#ef4444',
+    accent: '#38bdf8',
+    stats: { maxHp: 680, speed: 274, damage: 1.18, fireRate: 1.28, armor: 4, regen: 3.0, critChance: 0.2, critDamage: 2.15, area: 1.18, canonHitScale: 4 },
+    signatureWeaponId: 'papyrusBone',
+    blackMarketUnlockId: 'unlockPapyrus',
+    undertaleBoss: true,
+  },
+  {
+    id: 'madDummy',
+    name: '매드 더미',
+    icon: '😡',
+    role: 'UT 워터폴 · 버프',
+    ultIcon: '😡',
+    ultName: '바보! 바보! 바보!! 유도 폭격',
+    ultSub: 'DUMMY! · COTTON RAGE',
+    ultQuote: '* 바보! 바보! 바보!! 감히 내 사촌을 괴롭혀?!\n* 솜인형 부하들아, 유도 미사일 전원 발사!!',
+    ultColor: '#facc15',
+    ultBg: '#422006',
+    perk: '[언텔 보스 · 버프!] 원작 HP 300 고정 · 유령 빙의 회피 45% · 공격력 116% · 연사 +24% · 유도 미사일 폭격 · 1번 각성 · Dummy! BGM!',
+    body: '#ca8a04',
+    stroke: '#fef08a',
+    accent: '#ef4444',
+    stats: { maxHp: 300, speed: 262, damage: 1.16, fireRate: 1.24, armor: 2, regen: 2.0, critChance: 0.18, critDamage: 2.1, area: 1.18, canonHitScale: 2, canonDodgeChance: 0.45, canonDodgeText: '😡 바보! MISS!' },
+    signatureWeaponId: 'dummyMissiles',
+    blackMarketUnlockId: 'unlockMadDummy',
+    undertaleBoss: true,
+  },
+  {
+    id: 'undyneNormal',
+    name: '언다인 (근위대장)',
+    icon: '🔱',
+    role: 'UT 워터폴 · 버프',
+    ultIcon: '🔱',
+    ultName: '스피어 오브 저스티스 · 돌격',
+    ultSub: 'SPEAR OF JUSTICE · ROYAL GUARD',
+    ultQuote: '* 응가아아!! 일곱 개의 영혼만 모이면...\n* 인간이여, 네 모험은 여기서 끝이다!!',
+    ultColor: '#38bdf8',
+    ultBg: '#0c2748',
+    perk: '[언텔 보스 · 버프!] 원작 HP 1,500 고정 · 공격력 124% · 연사 +32% · 치명 22% · 고속 관통 창 5연발 · 1번 각성 · Spear of Justice BGM!',
+    body: '#475569',
+    stroke: '#38bdf8',
+    accent: '#ef4444',
+    stats: { maxHp: 1500, speed: 272, damage: 1.24, fireRate: 1.32, armor: 5, regen: 3.5, critChance: 0.22, critDamage: 2.2, area: 1.2, canonHitScale: 8 },
+    signatureWeaponId: 'royalSpear',
+    blackMarketUnlockId: 'unlockUndyneNormal',
+    undertaleBoss: true,
+  },
+  {
+    id: 'muffet',
+    name: '머펫',
+    icon: '🕷️',
+    role: 'UT 핫랜드 · 버프',
+    ultIcon: '🕷️',
+    ultName: '스파이더 댄스 · 애완거미 습격',
+    ultSub: 'SPIDER DANCE · AHUHUHU~',
+    ultQuote: '* 아후후후~ 거미 도넛을 안 샀다면서?\n* 마침 우리 애완거미가 배고파하던 참인데~?',
+    ultColor: '#c084fc',
+    ultBg: '#3b0764',
+    perk: '[언텔 보스 · 버프!] 원작 HP 1,250 고정 · 공격력 120% · 연사 +30% · 치명 22% · 거미줄 부메랑 5연발 · 1번 각성 · Spider Dance BGM!',
+    body: '#7e22ce',
+    stroke: '#f472b6',
+    accent: '#e879f9',
+    stats: { maxHp: 1250, speed: 276, damage: 1.2, fireRate: 1.3, armor: 3, regen: 3.0, critChance: 0.22, critDamage: 2.2, area: 1.18, canonHitScale: 7 },
+    signatureWeaponId: 'spiderWeb',
+    blackMarketUnlockId: 'unlockMuffet',
+    undertaleBoss: true,
+  },
+  {
+    id: 'asgore',
+    name: '아스고어',
+    icon: '👑',
+    role: 'UT 최종보스 · 버프',
+    ultIcon: '👑',
+    ultName: '아스고어 · 진홍 삼지창의 심판',
+    ultSub: 'ASGORE · KING OF THE UNDERGROUND',
+    ultQuote: '* ...인간이여, 만나서 반가웠다.\n* 지하세계의 미래를 위해... 잘 가거라.',
+    ultColor: '#ef4444',
+    ultBg: '#450a0a',
+    perk: '[언텔 최종보스 · 버프!] 원작 HP 3,500 고정 · 공격력 136% · 연사 +34% · 치명 25% · 진홍 삼지창 대참격 · 2번 각성 · ASGORE BGM!',
+    body: '#7e22ce',
+    stroke: '#facc15',
+    accent: '#ef4444',
+    stats: { maxHp: 3500, speed: 268, damage: 1.36, fireRate: 1.34, armor: 6, regen: 5.0, critChance: 0.25, critDamage: 2.4, area: 1.26, canonHitScale: 18 },
+    signatureWeaponId: 'asgoreTrident',
+    blackMarketUnlockId: 'unlockAsgore',
+    undertaleBoss: true,
+  },
+  {
+    id: 'amalgamate',
+    name: '융합체 · 아말감',
+    icon: '🧪',
+    role: 'UT 히든 · 버프',
+    ultIcon: '🧪',
+    ultName: '아말감 · 녹아내리는 결의',
+    ultSub: 'AMALGAM · TRUE LAB EXPERIMENT',
+    ultQuote: '* ...결의가 너무 많아... 형태가 녹아내려...\n* 같이... 하나가 되자...',
+    ultColor: '#e2e8f0',
+    ultBg: '#09090b',
+    perk: '[언텔 히든 · 버프!] 원작 HP 2,200 고정 · 융합 회피 35% · 고속 흡혈 · 공격력 126% · 연사 +28% · 2번 각성 · Amalgam BGM!',
+    body: '#f8fafc',
+    stroke: '#94a3b8',
+    accent: '#e2e8f0',
+    stats: { maxHp: 2200, speed: 260, damage: 1.26, fireRate: 1.28, armor: 4, regen: 6.0, critChance: 0.2, critDamage: 2.15, area: 1.22, lifestealKills: 14, canonHitScale: 12, canonDodgeChance: 0.35, canonDodgeText: '🧪 ...녹아내림' },
+    signatureWeaponId: 'dtMemory',
+    blackMarketUnlockId: 'unlockAmalgamate',
+    undertaleBoss: true,
+  },
+  // === ⚔️ EXPANDED NORMAL HEROES (14 NEW PLAYABLE HEROES · TOTAL 20 NORMAL HEROES!) ===
+  {
+    id: 'paladin',
+    name: '성기사 팔라딘',
+    icon: '⚜️',
+    role: '수호·재생',
+    ultIcon: '✨',
+    ultName: '성광의 심판',
+    ultSub: 'HOLY AEGIS JUDGMENT',
+    ultQuote: '성스러운 빛이여, 모든 어둠을 정화하라!',
+    ultColor: '#fde047',
+    ultBg: '#422006',
+    perk: 'HP 145 · 방어 +4 · 체력 재생 +2.2/s · 공격력 +8% · 범위 +10%',
+    body: '#eab308',
+    stroke: '#fef9c3',
+    accent: '#facc15',
+    stats: { maxHp: 145, speed: 235, damage: 1.08, armor: 4, regen: 2.2, area: 1.1 },
+  },
+  {
+    id: 'sniper',
+    name: '고스트 스나이퍼',
+    icon: '🎯',
+    role: '극치명·관통',
+    ultIcon: '🎯',
+    ultName: '헤드샷 제로',
+    ultSub: 'PHANTOM RAIL SNIPE',
+    ultQuote: '표적 포착 완료. 단 한 발로 끝내지.',
+    ultColor: '#34d399',
+    ultBg: '#064e3b',
+    perk: '치명타 +32% · 치명 피해 2.6배 · 기본 관통 +3 · 이속 +8%',
+    body: '#065f46',
+    stroke: '#6ee7b7',
+    accent: '#34d399',
+    stats: { maxHp: 85, speed: 265, critChance: 0.37, critDamage: 2.6, pierce: 4 },
+  },
+  {
+    id: 'frostMage',
+    name: '빙결 대마도사',
+    icon: '❄️',
+    role: '광역·빙결',
+    ultIcon: '❄️',
+    ultName: '절대영도 폭풍',
+    ultSub: 'ABSOLUTE ZERO BLIZZARD',
+    ultQuote: '영원의 서리가 전장을 얼어붙게 하리라!',
+    ultColor: '#38bdf8',
+    ultBg: '#0c4a6e',
+    perk: '공격 범위 +28% · 탄환 크기 +22% · 공격력 +14% · 방어 +2',
+    body: '#0284c7',
+    stroke: '#e0f2fe',
+    accent: '#7dd3fc',
+    stats: { maxHp: 100, speed: 242, damage: 1.14, armor: 2, area: 1.28, bulletSize: 1.22 },
+  },
+  {
+    id: 'berserker',
+    name: '광전사 버서커',
+    icon: '🪓',
+    role: '초화력·흡혈',
+    ultIcon: '💢',
+    ultName: '피의 광란',
+    ultSub: 'BLOODLUST RAMPAGE',
+    ultQuote: '크아아아!! 전부 다 박살 내주마!!',
+    ultColor: '#ef4444',
+    ultBg: '#450a0a',
+    perk: 'HP 130 · 공격력 +32% · 이속 +14% · 12처치마다 HP +5 흡혈',
+    body: '#991b1b',
+    stroke: '#fca5a5',
+    accent: '#ef4444',
+    stats: { maxHp: 130, speed: 280, damage: 1.32, lifestealKills: 12 },
+  },
+  {
+    id: 'voltKnight',
+    name: '뇌전 기사',
+    icon: '⚡',
+    role: '초속사·기동',
+    ultIcon: '⚡',
+    ultName: '뇌신 강림',
+    ultSub: 'THUNDERBOLT OVERDRIVE',
+    ultQuote: '번개보다 빠르게 전장을 꿰뚫는다!!',
+    ultColor: '#facc15',
+    ultBg: '#1e1b4b',
+    perk: '이속 +22% · 연사력 +28% · 치명타 +15% · 자석 +140',
+    body: '#4338ca',
+    stroke: '#fef08a',
+    accent: '#facc15',
+    stats: { maxHp: 95, speed: 298, fireRate: 1.28, critChance: 0.2, magnet: 140 },
+  },
+  {
+    id: 'samurai',
+    name: '검성 사무라이',
+    icon: '⚔️',
+    role: '치명·연격',
+    ultIcon: '🌸',
+    ultName: '비연 일섬',
+    ultSub: 'CRIMSON SAKURA SLASH',
+    ultQuote: '칼날이 흩날리는 순간, 승부는 이미 끝났다.',
+    ultColor: '#fb7185',
+    ultBg: '#4c0519',
+    perk: '공격력 +18% · 치명타 +24% · 치명 피해 2.4배 · 연사 +15%',
+    body: '#be123c',
+    stroke: '#fecdd3',
+    accent: '#fda4af',
+    stats: { maxHp: 105, speed: 262, damage: 1.18, fireRate: 1.15, critChance: 0.29, critDamage: 2.4 },
+  },
+  {
+    id: 'alchemist',
+    name: '연금술사',
+    icon: '⚗️',
+    role: '폭풍성장·자석',
+    ultIcon: '🧪',
+    ultName: '현자의 비약 폭발',
+    ultSub: 'PHILOSOPHER ELIXIR',
+    ultQuote: '완벽한 조합이다! 자, 실험 결과를 볼까?',
+    ultColor: '#4ade80',
+    ultBg: '#052e16',
+    perk: 'XP 획득 +40% · 자석 +240 · 공격 범위 +18% · 재생 +1.2/s',
+    body: '#15803d',
+    stroke: '#bbf7d0',
+    accent: '#4ade80',
+    stats: { maxHp: 105, speed: 250, xpGain: 1.4, magnet: 240, area: 1.18, regen: 1.2 },
+  },
+  {
+    id: 'ranger',
+    name: '엘프 레인저',
+    icon: '🏹',
+    role: '기동·관통',
+    ultIcon: '🍃',
+    ultName: '천궁 화살비',
+    ultSub: 'SYLVAN ARROW STORM',
+    ultQuote: '바람을 타고 날아간 화살은 절대 빗나가지 않아!',
+    ultColor: '#22c55e',
+    ultBg: '#064e3b',
+    perk: '이속 +24% · 연사력 +22% · 기본 관통 +2 · 치명타 +14%',
+    body: '#047857',
+    stroke: '#a7f3d0',
+    accent: '#34d399',
+    stats: { maxHp: 90, speed: 304, fireRate: 1.22, pierce: 3, critChance: 0.19 },
+  },
+  {
+    id: 'mecha',
+    name: '메카 파일럿',
+    icon: '🦾',
+    role: '중장갑·화력',
+    ultIcon: '🚀',
+    ultName: '풀 버스트 캐논',
+    ultSub: 'FULL BURST BARRAGE',
+    ultQuote: '전 병장 리미터 해제 — 풀 버스트 발사!!',
+    ultColor: '#f97316',
+    ultBg: '#1e293b',
+    perk: 'HP 155 · 방어 +6 · 연사력 +18% · 탄환 크기 +18% · 자석 +130',
+    body: '#334155',
+    stroke: '#fb923c',
+    accent: '#f97316',
+    stats: { maxHp: 155, speed: 224, armor: 6, fireRate: 1.18, bulletSize: 1.18, magnet: 130 },
+  },
+  {
+    id: 'necromancer',
+    name: '네크로맨서',
+    icon: '☠️',
+    role: '흡혈·광역',
+    ultIcon: '👻',
+    ultName: '망자의 군단',
+    ultSub: 'SOUL HARVEST NOVA',
+    ultQuote: '어둠 속 영혼들이여, 나의 부름에 응답하라...',
+    ultColor: '#c084fc',
+    ultBg: '#2e1065',
+    perk: '공격력 +20% · 범위 +24% · 7처치마다 HP +4 흡혈 · XP +15%',
+    body: '#581c87',
+    stroke: '#e9d5ff',
+    accent: '#c084fc',
+    stats: { maxHp: 95, speed: 245, damage: 1.2, area: 1.24, lifestealKills: 7, xpGain: 1.15 },
+  },
+  {
+    id: 'pirate',
+    name: '해적 선장',
+    icon: '🏴‍☠️',
+    role: '포격·파밍',
+    ultIcon: '💣',
+    ultName: '대함대 일제 포격',
+    ultSub: 'BROADSIDE CANNONADE',
+    ultQuote: '하하하!! 보물도 전장도 전부 내 차지다!!',
+    ultColor: '#f59e0b',
+    ultBg: '#451a03',
+    perk: 'HP 115 · 공격력 +20% · 탄환 크기 +24% · XP +22% · 자석 +190',
+    body: '#92400e',
+    stroke: '#fde68a',
+    accent: '#f59e0b',
+    stats: { maxHp: 115, speed: 252, damage: 1.2, bulletSize: 1.24, xpGain: 1.22, magnet: 190 },
+  },
+  {
+    id: 'angel',
+    name: '천공의 세라핌',
+    icon: '👼',
+    role: '재생·회피',
+    ultIcon: '🕊️',
+    ultName: '천상의 축복',
+    ultSub: 'CELESTIAL RADIANCE',
+    ultQuote: '천공의 날개로 모든 어둠을 몰아내겠습니다!',
+    ultColor: '#fef08a',
+    ultBg: '#1e3a8a',
+    perk: 'HP 120 · 체력 재생 +3.0/s · 회피 20% · 이속 +16% · 범위 +15%',
+    body: '#38bdf8',
+    stroke: '#fef9c3',
+    accent: '#fef08a',
+    stats: { maxHp: 120, speed: 284, regen: 3.0, area: 1.15, canonDodgeChance: 0.2, canonDodgeText: '👼 MISS!' },
+  },
+  {
+    id: 'astro',
+    name: '우주 비행사',
+    icon: '👩‍🚀',
+    role: '관통·자석',
+    ultIcon: '🪐',
+    ultName: '슈퍼노바 궤도포',
+    ultSub: 'COSMIC GRAVITY WELL',
+    ultQuote: '무중력 전개 완료! 성간 에너지 발사!',
+    ultColor: '#60a5fa',
+    ultBg: '#0f172a',
+    perk: 'HP 115 · 기본 관통 +2 · 탄환 크기 +20% · 자석 +220 · 방어 +3',
+    body: '#1e3a8a',
+    stroke: '#e2e8f0',
+    accent: '#60a5fa',
+    stats: { maxHp: 115, speed: 255, pierce: 3, bulletSize: 1.2, magnet: 220, armor: 3, area: 1.16 },
+  },
+  {
+    id: 'chrono',
+    name: '시공간 마도사',
+    icon: '⏳',
+    role: '초연사·회피',
+    ultIcon: '🕰️',
+    ultName: '타임 스톱 브레이크',
+    ultSub: 'CHRONO OVERDRIVE',
+    ultQuote: '시간은 이미 내 손바닥 위에 있다.',
+    ultColor: '#2dd4bf',
+    ultBg: '#134e4a',
+    perk: '연사력 +34% · 이속 +18% · 회피 18% · 치명타 +16%',
+    body: '#0f766e',
+    stroke: '#99f6e4',
+    accent: '#2dd4bf',
+    stats: { maxHp: 95, speed: 290, fireRate: 1.34, critChance: 0.21, canonDodgeChance: 0.18, canonDodgeText: '⏳ TIME DODGE!' },
   },
 ];
 
@@ -844,7 +1733,7 @@ const weapons = [
     detail: '쌍둥이 해골 레이저 & KR 업보! 각성 시 샌즈 서클·뼈다귀·푸른 영혼 폭격!',
     color: '#38bdf8',
     cooldown: 1.5,
-    damage: 50,
+    damage: 34,
     radius: 34,
     life: 0.64,
     chargeTime: 0.24,
@@ -859,7 +1748,7 @@ const weapons = [
     detail: '초고속 3연 관통 투척·회수 + 낙뢰 해일 폭파! 각성 시 7연 황금 포세이돈 폭풍!',
     color: '#2dd4bf',
     cooldown: 1.5,
-    damage: 58,
+    damage: 40,
     speed: 850,
     radius: 22,
     life: 1.2,
@@ -870,16 +1759,16 @@ const weapons = [
   {
     id: 'chaosSaber',
     displayName: '카오스 세이버',
-    displayDetail: '무지개 쌍검 참격 & 유도 별똥별! 각성 시 카오스 버스터·스타 블레이징·쇼커 브레이커 발동!',
+    displayDetail: '[버프!] 무지개 쌍검 고속 참격 & 유도 별똥별! 각성 시 카오스 버스터·스타 블레이징·쇼커 브레이커 발동!',
     name: '카오스 세이버',
-    detail: '무지개 쌍검 참격 & 유도 별똥별! 각성 시 카오스 버스터·스타 블레이징·쇼커 브레이커 발동!',
+    detail: '[버프!] 무지개 쌍검 고속 참격 & 유도 별똥별! 각성 시 카오스 버스터·스타 블레이징·쇼커 브레이커 발동!',
     color: '#e879f9',
-    cooldown: 1.5,
-    damage: 30,
-    radius: 102,
-    life: 0.21,
-    arc: Math.PI * 0.74,
-    knockback: 45,
+    cooldown: 0.72,
+    damage: 72,
+    radius: 130,
+    life: 0.24,
+    arc: Math.PI * 0.86,
+    knockback: 58,
     exclusiveHeroId: 'asriel',
   },
   {
@@ -890,7 +1779,7 @@ const weapons = [
     detail: '진홍 참격 & 결의의 칼날 발사! 각성 시 360° 999999 처형 일격!',
     color: '#ef4444',
     cooldown: 1.5,
-    damage: 34,
+    damage: 22,
     radius: 105,
     life: 0.2,
     arc: Math.PI * 0.65,
@@ -905,7 +1794,7 @@ const weapons = [
     detail: '포세이큰 전용 어둠의 대검! 부패 검기 3연발 + 공허 충격파!',
     color: '#22c55e',
     cooldown: 1.5,
-    damage: 36,
+    damage: 24,
     radius: 108,
     life: 0.21,
     arc: Math.PI * 0.74,
@@ -920,7 +1809,7 @@ const weapons = [
     detail: '친절한 알갱이 5연발 + 유도 핵폭탄! 각성 시 포위 알갱이·핵폭격·TV 메가 레이저!',
     color: '#facc15',
     cooldown: 1.5,
-    damage: 30,
+    damage: 20,
     speed: 680,
     radius: 10,
     life: 1.0,
@@ -930,12 +1819,12 @@ const weapons = [
   {
     id: 'justiceSpear',
     displayName: '정의의 창',
-    displayDetail: '불사의 언다인 전용! 기본 피해 4,920 · 5연장 정의의 창 + 넉백 결계! 각성 시 7연 창 & 8연 포위 창!',
+    displayDetail: '불사의 언다인 전용! 기본 피해 3,400 · 5연장 정의의 창 + 넉백 결계! 각성 시 7연 창 & 8연 포위 창!',
     name: '정의의 창',
-    detail: '불사의 언다인 전용! 기본 피해 4,920 · 5연장 정의의 창 + 넉백 결계! 각성 시 7연 창 & 8연 포위 창!',
+    detail: '불사의 언다인 전용! 기본 피해 3,400 · 5연장 정의의 창 + 넉백 결계! 각성 시 7연 창 & 8연 포위 창!',
     color: '#38bdf8',
     cooldown: 1.5,
-    damage: 4920,
+    damage: 3400,
     speed: 880,
     radius: 13,
     life: 1.1,
@@ -950,12 +1839,333 @@ const weapons = [
     detail: '메타톤 NEO 전용! 3연발 핫핑크 플라즈마 캐논! 각성 시 5연 스타버스트 & 유도 폭탄!',
     color: '#ec4899',
     cooldown: 1.5,
-    damage: 34,
+    damage: 22,
     speed: 800,
     radius: 12,
     life: 1.05,
     pierce: 2,
     exclusiveHeroId: 'mettatonNeo',
+  },
+  {
+    id: 'determinationBlade',
+    displayName: '결의의 영혼 검',
+    displayDetail: '프리스크 전용! [버프!] 고속 붉은 결의 대참격 + 유도 영혼 하트 & 황금 SAVE 별빛 5연발 (각성 7연발)!',
+    name: '결의의 영혼 검',
+    detail: '프리스크 전용! [버프!] 고속 붉은 결의 대참격 + 유도 영혼 하트 & 황금 SAVE 별빛 5연발 (각성 7연발)!',
+    color: '#ef4444',
+    cooldown: 0.54,
+    damage: 76,
+    radius: 132,
+    life: 0.24,
+    arc: Math.PI * 0.92,
+    knockback: 68,
+    exclusiveHeroId: 'frisk',
+  },
+  // === 🃏 DELTARUNE CHAPTER 1~4 BOSS SIGNATURE WEAPONS (UNDERTALE-LEVEL NERF · 1.5s CD!) ===
+  {
+    id: 'lancerSpade',
+    displayName: '스페이드 바이크 포',
+    displayDetail: '랜서 전용! 공속 1.5초 · 3연발 스페이드 탄막 + 각성 시 6연 바이크 충격파!',
+    name: '스페이드 바이크 포',
+    detail: '랜서 전용! 공속 1.5초 · 3연발 스페이드 탄막 + 각성 시 6연 바이크 충격파!',
+    color: '#38bdf8',
+    cooldown: 1.5,
+    damage: 22,
+    speed: 780,
+    radius: 12,
+    life: 1.0,
+    pierce: 4,
+    exclusiveHeroId: 'lancer',
+  },
+  {
+    id: 'spadeChain',
+    displayName: '스페이드 사슬 창',
+    displayDetail: '카오스 킹 전용! 공속 1.5초 · 관통 스페이드 창 3연발!',
+    name: '스페이드 사슬 창',
+    detail: '카오스 킹 전용! 공속 1.5초 · 관통 스페이드 창 3연발!',
+    color: '#60a5fa',
+    cooldown: 1.5,
+    damage: 28,
+    speed: 740,
+    radius: 16,
+    life: 1.15,
+    pierce: 6,
+    exclusiveHeroId: 'chaosKing',
+  },
+  {
+    id: 'devilsknife',
+    displayName: '데빌즈나이프',
+    displayDetail: '제빌 전용! 공속 1.5초 · 회전 부메랑 대낫 + 4문양 혼돈 탄막!',
+    name: '데빌즈나이프',
+    detail: '제빌 전용! 공속 1.5초 · 회전 부메랑 대낫 + 4문양 혼돈 탄막!',
+    color: '#a855f7',
+    cooldown: 1.5,
+    damage: 28,
+    speed: 760,
+    radius: 18,
+    life: 1.2,
+    pierce: 8,
+    exclusiveHeroId: 'jevil',
+  },
+  {
+    id: 'smartHalberd',
+    displayName: '할버드 토네이도',
+    displayDetail: '버들리 전용! 공속 1.5초 · 유도 전격 A+ 회오리 탄막!',
+    name: '할버드 토네이도',
+    detail: '버들리 전용! 공속 1.5초 · 유도 전격 A+ 회오리 탄막!',
+    color: '#22d3ee',
+    cooldown: 1.5,
+    damage: 22,
+    speed: 820,
+    radius: 13,
+    life: 1.05,
+    pierce: 4,
+    exclusiveHeroId: 'berdly',
+  },
+  {
+    id: 'acidGlass',
+    displayName: '산성 와인 & 기가 레이저',
+    displayDetail: '퀸 전용! 공속 1.5초 · 부식 산성탄 4연발 + 둔화!',
+    name: '산성 와인 & 기가 레이저',
+    detail: '퀸 전용! 공속 1.5초 · 부식 산성탄 4연발 + 둔화!',
+    color: '#4ade80',
+    cooldown: 1.5,
+    damage: 25,
+    speed: 760,
+    radius: 15,
+    life: 1.1,
+    pierce: 5,
+    slow: 1.0,
+    exclusiveHeroId: 'queen',
+  },
+  {
+    id: 'bigShotCannon',
+    displayName: '[[빅 샷]] 캐논',
+    displayDetail: '스팸톤 NEO 전용! 공속 1.5초 · 황금 [[BIG SHOT]] 에너지포 + 피피스 폭탄!',
+    name: '[[빅 샷]] 캐논',
+    detail: '스팸톤 NEO 전용! 공속 1.5초 · 황금 [[BIG SHOT]] 에너지포 + 피피스 폭탄!',
+    color: '#facc15',
+    cooldown: 1.5,
+    damage: 27,
+    speed: 860,
+    radius: 16,
+    life: 1.15,
+    pierce: 6,
+    exclusiveHeroId: 'spamtonNeo',
+  },
+  {
+    id: 'tvBroadcast',
+    displayName: 'TV 브로드캐스트 빔',
+    displayDetail: '텐나 전용! 공속 1.5초 · RGB 3색 방송 레이저!',
+    name: 'TV 브로드캐스트 빔',
+    detail: '텐나 전용! 공속 1.5초 · RGB 3색 방송 레이저!',
+    color: '#fb7185',
+    cooldown: 1.5,
+    damage: 24,
+    speed: 900,
+    radius: 14,
+    life: 1.05,
+    pierce: 6,
+    exclusiveHeroId: 'tenna',
+  },
+  {
+    id: 'shadowMantle',
+    displayName: '섀도우 맨틀 화염',
+    displayDetail: '에람 전용! 공속 1.5초 · 불타는 그림자 화염 5연발!',
+    name: '섀도우 맨틀 화염',
+    detail: '에람 전용! 공속 1.5초 · 불타는 그림자 화염 5연발!',
+    color: '#f97316',
+    cooldown: 1.5,
+    damage: 24,
+    speed: 780,
+    radius: 15,
+    life: 1.1,
+    pierce: 5,
+    exclusiveHeroId: 'eram',
+  },
+  {
+    id: 'blackKnife',
+    displayName: '흑빛 대검 · 포효의 칼날',
+    displayDetail: '포효하는 기사 전용! 공속 1.5초 · 공간 절단 흑검 대참격 + 검기!',
+    name: '흑빛 대검 · 포효의 칼날',
+    detail: '포효하는 기사 전용! 공속 1.5초 · 공간 절단 흑검 대참격 + 검기!',
+    color: '#f8fafc',
+    cooldown: 1.5,
+    damage: 34,
+    radius: 120,
+    life: 0.22,
+    arc: Math.PI * 0.8,
+    knockback: 55,
+    exclusiveHeroId: 'roaringKnight',
+  },
+  {
+    id: 'pumpkinLantern',
+    displayName: '호박 유령 등불',
+    displayDetail: '재켄스타인 전용! 공속 1.5초 · 유도 호박 유령탄!',
+    name: '호박 유령 등불',
+    detail: '재켄스타인 전용! 공속 1.5초 · 유도 호박 유령탄!',
+    color: '#fb923c',
+    cooldown: 1.5,
+    damage: 23,
+    speed: 680,
+    radius: 15,
+    life: 1.25,
+    pierce: 4,
+    exclusiveHeroId: 'jackenstein',
+  },
+  {
+    id: 'titanBeam',
+    displayName: '타이탄 어둠의 포효',
+    displayDetail: '성역의 타이탄 전용! 공속 1.5초 · 암흑 관통 광선!',
+    name: '타이탄 어둠의 포효',
+    detail: '성역의 타이탄 전용! 공속 1.5초 · 암흑 관통 광선!',
+    color: '#c084fc',
+    cooldown: 1.5,
+    damage: 34,
+    speed: 880,
+    radius: 20,
+    life: 1.15,
+    pierce: 10,
+    exclusiveHeroId: 'titanBoss',
+  },
+  {
+    id: 'hammerOfJustice',
+    displayName: '정의의 망치',
+    displayDetail: '거슨 붐 전용! 공속 1.5초 · 황금·녹색 망치 강타 + 정의 파동탄!',
+    name: '정의의 망치',
+    detail: '거슨 붐 전용! 공속 1.5초 · 황금·녹색 망치 강타 + 정의 파동탄!',
+    color: '#4ade80',
+    cooldown: 1.5,
+    damage: 32,
+    radius: 124,
+    life: 0.23,
+    arc: Math.PI * 0.88,
+    knockback: 85,
+    exclusiveHeroId: 'gerson',
+  },
+  // === ❤️ UNDERTALE ALL BOSS SIGNATURE WEAPONS (BUFFED!) ===
+  {
+    id: 'torielFire',
+    displayName: '토리엘의 화염 마법',
+    displayDetail: '토리엘 전용! [버프!] 유도 수호 불꽃 탄막 5연발(각성 8연발) + 화염 폭발 로켓!',
+    name: '토리엘의 화염 마법',
+    detail: '토리엘 전용! [버프!] 유도 수호 불꽃 탄막 5연발(각성 8연발) + 화염 폭발 로켓!',
+    color: '#fb923c',
+    cooldown: 0.78,
+    damage: 62,
+    speed: 800,
+    radius: 16,
+    life: 1.25,
+    pierce: 7,
+    exclusiveHeroId: 'toriel',
+  },
+  {
+    id: 'ghostTears',
+    displayName: '유령의 눈물 탄막',
+    displayDetail: '냅스타블룩 전용! [버프!] 강력 둔화 유령 눈물 6연발(각성 9연발)!',
+    name: '유령의 눈물 탄막',
+    detail: '냅스타블룩 전용! [버프!] 강력 둔화 유령 눈물 6연발(각성 9연발)!',
+    color: '#93c5fd',
+    cooldown: 0.72,
+    damage: 54,
+    speed: 760,
+    radius: 14,
+    life: 1.3,
+    pierce: 8,
+    slow: 1.8,
+    exclusiveHeroId: 'napstablookBoss',
+  },
+  {
+    id: 'papyrusBone',
+    displayName: '위대한 파피루스의 뼈 공격',
+    displayDetail: '파피루스 전용! [버프!] 고속 관통 푸른 뼈 5연발(각성 8연발 + 로켓) + 둔화!',
+    name: '위대한 파피루스의 뼈 공격',
+    detail: '파피루스 전용! [버프!] 고속 관통 푸른 뼈 5연발(각성 8연발 + 로켓) + 둔화!',
+    color: '#38bdf8',
+    cooldown: 0.72,
+    damage: 66,
+    speed: 860,
+    radius: 16,
+    life: 1.2,
+    pierce: 9,
+    slow: 1.6,
+    exclusiveHeroId: 'papyrus',
+  },
+  {
+    id: 'dummyMissiles',
+    displayName: '분노의 유도 미사일',
+    displayDetail: '매드 더미 전용! [버프!] 유도 솜인형 탄막 4연발 + 대폭발 유도 미사일 3~5연발!',
+    name: '분노의 유도 미사일',
+    detail: '매드 더미 전용! [버프!] 유도 솜인형 탄막 4연발 + 대폭발 유도 미사일 3~5연발!',
+    color: '#facc15',
+    cooldown: 0.8,
+    damage: 64,
+    speed: 820,
+    radius: 15,
+    life: 1.25,
+    pierce: 6,
+    exclusiveHeroId: 'madDummy',
+  },
+  {
+    id: 'royalSpear',
+    displayName: '왕실 근위대의 창',
+    displayDetail: '일반 언다인 전용! [버프!] 초고속 관통 에너지 창 5연발(각성 8연발 + 폭발창)!',
+    name: '왕실 근위대의 창',
+    detail: '일반 언다인 전용! [버프!] 초고속 관통 에너지 창 5연발(각성 8연발 + 폭발창)!',
+    color: '#38bdf8',
+    cooldown: 0.68,
+    damage: 70,
+    speed: 980,
+    radius: 16,
+    life: 1.2,
+    pierce: 11,
+    exclusiveHeroId: 'undyneNormal',
+  },
+  {
+    id: 'spiderWeb',
+    displayName: '거미줄 & 크루아상 부메랑',
+    displayDetail: '머펫 전용! [버프!] 보라 거미줄 둔화 탄막 & 회전 크루아상 5연발(각성 8연발)!',
+    name: '거미줄 & 크루아상 부메랑',
+    detail: '머펫 전용! [버프!] 보라 거미줄 둔화 탄막 & 회전 크루아상 5연발(각성 8연발)!',
+    color: '#c084fc',
+    cooldown: 0.72,
+    damage: 64,
+    speed: 820,
+    radius: 17,
+    life: 1.35,
+    pierce: 9,
+    slow: 1.7,
+    exclusiveHeroId: 'muffet',
+  },
+  {
+    id: 'asgoreTrident',
+    displayName: '아스고어의 진홍 삼지창',
+    displayDetail: '아스고어 전용! [버프!] 거대 푸른·주황 삼지창 대참격 + 왕의 불꽃 5연 파동(각성 7연)!',
+    name: '아스고어의 진홍 삼지창',
+    detail: '아스고어 전용! [버프!] 거대 푸른·주황 삼지창 대참격 + 왕의 불꽃 5연 파동(각성 7연)!',
+    color: '#ef4444',
+    cooldown: 0.7,
+    damage: 84,
+    radius: 148,
+    life: 0.25,
+    arc: Math.PI * 1.05,
+    knockback: 84,
+    exclusiveHeroId: 'asgore',
+  },
+  {
+    id: 'dtMemory',
+    displayName: '융합체의 기억 탄막',
+    displayDetail: '융합체 · 아말감 전용! [버프!] 유도 백색 글리치 탄막 6연발(각성 9연발) + 폭발 코어!',
+    name: '융합체의 기억 탄막',
+    detail: '융합체 · 아말감 전용! [버프!] 유도 백색 글리치 탄막 6연발(각성 9연발) + 폭발 코어!',
+    color: '#e2e8f0',
+    cooldown: 0.74,
+    damage: 66,
+    speed: 840,
+    radius: 16,
+    life: 1.25,
+    pierce: 10,
+    exclusiveHeroId: 'amalgamate',
   },
 ];
 
@@ -1141,6 +2351,195 @@ const WEAPON_ULTIMATES = {
     accent: '#ec4899',
     bg: '#3b0764',
   },
+  determinationBlade: {
+    icon: '❤️',
+    name: '진정한 결의 · SAVE THE WORLD',
+    sub: 'DETERMINATION · BUT IT REFUSED',
+    quote: '* 그럼에도 불구하고, 너는 여전히 너다. 결의로 가득 찬다!!',
+    detail: '20연 360° 붉은 결의 하트 & 황금 SAVE 별빛 + HP 100% 완전 회복 + 500px 결의 대폭발',
+    accent: '#ef4444',
+    bg: '#2b0612',
+  },
+  lancerSpade: {
+    icon: '♠️',
+    name: '나쁜 녀석 스페이드 폭주',
+    sub: 'LANCER · BAD GUY BARRAGE',
+    quote: '* 호호호! 나쁜 녀석 등장이다! 스페이드 한 방 먹어봐라!!',
+    detail: '360° 16연 고속 스페이드 탄막 + 바이크 충격파 폭발',
+    accent: '#38bdf8',
+    bg: '#0c2748',
+  },
+  spadeChain: {
+    icon: '👑',
+    name: '스페이드 사슬 대심판',
+    sub: 'CHAOS KING · DARK FOUNTAIN',
+    quote: '* 라이트너들에게 자비는 없다! 나의 사슬 앞에 무릎 꿇어라!!',
+    detail: '18연 초대형 관통 스페이드 창 + 460px 어둠의 왕 충격파 + HP 25% 회복',
+    accent: '#60a5fa',
+    bg: '#0f172a',
+  },
+  devilsknife: {
+    icon: '🃏',
+    name: '파이널 카오스 · 데빌즈나이프',
+    sub: 'THE WORLD REVOLVING · CHAOS!',
+    quote: '* 카오스, 카오스! 난 뭐든지 할 수 있어!! 메타모르포시스!!',
+    detail: '16연 회전 데빌즈나이프 대낫 + 8연 유도 카오스 폭탄 + 500px 혼돈의 소용돌이',
+    accent: '#a855f7',
+    bg: '#2e1065',
+  },
+  smartHalberd: {
+    icon: '🐦',
+    name: '스마트 레이스 · 할버드 폭풍',
+    sub: 'SMART RACE · HALBERD STORM',
+    quote: '* 천재 게이머 버들리의 A+ 할버드 폭풍을 받아라!!',
+    detail: '18연 유도 전격 A+ 회오리 탄막 + 420px 사이버 토네이도 충격파',
+    accent: '#22d3ee',
+    bg: '#083344',
+  },
+  acidGlass: {
+    icon: '🍷',
+    name: '기가 퀸 · 메가 배터리 버스트',
+    sub: 'ATTACK OF THE KILLER QUEEN',
+    quote: '* 오호호호! 배터리 산성 쉴드 전개 — 기가 퀸 출격!!',
+    detail: '20연 산성 레이저 링 + 6연 기가 로켓 + 480px 산성 폭발 + HP 30% 회복',
+    accent: '#4ade80',
+    bg: '#052e16',
+  },
+  bigShotCannon: {
+    icon: '🕶️',
+    name: '[[빅 샷]] 하이퍼링크 오버드라이브',
+    sub: 'NOW IS YOUR CHANCE TO BE A [[BIG SHOT]]',
+    quote: '* 지금이 바로 [[빅 샷]]이 될 기회다!! [[하이퍼링크 차단됨]]!!',
+    detail: '20연 황금·핑크 [[BIG SHOT]] 포격 + 8연 유도 피피스 폭탄 + 500px 크로머 대폭발',
+    accent: '#facc15',
+    bg: '#3b0764',
+  },
+  tvBroadcast: {
+    icon: '📺',
+    name: 'IT\'S TV TIME! · 프라임 타임 빔',
+    sub: 'TV WORLD · PRIME TIME BROADCAST',
+    quote: '* 시청자 여러분, IT\'S TV TIME입니다!! 채널 고정하세요!!',
+    detail: '24연 RGB 3색 초고속 방송 레이저 + 460px 생방송 전파 충격파',
+    accent: '#fb7185',
+    bg: '#31102f',
+  },
+  shadowMantle: {
+    icon: '🌑',
+    name: '섀도우 맨틀 · 어둠의 불꽃',
+    sub: 'SHADOW MANTLE · BURNING EYES',
+    quote: '* 어둠의 망토 아래... 불타는 그림자의 심판을 받아라!!',
+    detail: '20연 암흑 화염탄 + 6연 유도 화염 유성 + 480px 그림자 대폭발',
+    accent: '#f97316',
+    bg: '#1c0a00',
+  },
+  blackKnife: {
+    icon: '⚔️',
+    name: '더 로어링 · 흑빛 분수 절단',
+    sub: 'THE ROARING KNIGHT · BLACK KNIFE',
+    quote: '* ...어둠의 분수가 하늘을 가른다. 포효가 시작된다.',
+    detail: '360° 24연 공간 절단 흑빛 검기 + 8연 유도 어둠의 창 + 560px 포효 대폭발 + HP 30% 회복',
+    accent: '#f8fafc',
+    bg: '#020617',
+  },
+  pumpkinLantern: {
+    icon: '🎃',
+    name: 'YOUR TAKING TOO LONG!!',
+    sub: 'JACKENSTEIN · HAUNTED LANTERN',
+    quote: '* 네가 너무 오래 걸렸어!! (YOUR TAKING TOO LONG!!)',
+    detail: '16연 유도 호박 유령탄 + 6연 공포 폭탄 + 460px 할로윈 충격파',
+    accent: '#fb923c',
+    bg: '#2b0f04',
+  },
+  titanBeam: {
+    icon: '🗿',
+    name: '이클립스 · 타이탄 어둠의 포효',
+    sub: 'SANCTUARY TITAN · ROARING ECLIPSE',
+    quote: '* 어둠이 응축되어 거대한 신이 눈을 뜬다... 모든 빛을 삼킨다!',
+    detail: '22연 초대형 타이탄 암흑 광선 + 540px 이클립스 대폭발 + HP 35% 회복',
+    accent: '#c084fc',
+    bg: '#090418',
+  },
+  hammerOfJustice: {
+    icon: '🔨',
+    name: '해머 오브 저스티스 · 진정한 정의',
+    sub: 'HAMMER OF JUSTICE · OLD HERO',
+    quote: '* 갸하하하! 늙은 거북이 실력 좀 보여줄까? 정의의 망치를 받아라!!',
+    detail: '360° 24연 황금·녹색 정의의 망치 파동 + 540px 녹색 영혼 결계 대강타 + HP 35% 회복',
+    accent: '#4ade80',
+    bg: '#052e16',
+  },
+  torielFire: {
+    icon: '🔥',
+    name: '하트에이크 · 수호의 불꽃',
+    sub: 'HEARTACHE · GUARDIAN OF THE RUINS',
+    quote: '* 나의 아이야, 네가 얼마나 강한지 보여주렴.',
+    detail: '18연 360° 유도 수호 불꽃 탄막 + 460px 폐허의 불꽃 파동 + HP 30% 회복',
+    accent: '#fb923c',
+    bg: '#2e1065',
+  },
+  ghostTears: {
+    icon: '👻',
+    name: '고스트 파이트 · 눈물 폭우',
+    sub: 'GHOST FIGHT · SPOOKTUNE',
+    quote: '* 아... 방해해서 미안해... 정말 눈물이 나네...',
+    detail: '20연 둔화 유령 눈물 폭우 + 420px 유령 파동',
+    accent: '#93c5fd',
+    bg: '#0f172a',
+  },
+  papyrusBone: {
+    icon: '🦴',
+    name: '위대한 파피루스의 푸른 공격',
+    sub: 'BONETROUSLE · BLUE ATTACK!',
+    quote: '* 녜헤헤헤!! 위대한 파피루스 님의 푸른 공격을 받아라!!',
+    detail: '20연 푸른 뼈다귀 대폭격 + 480px 스노우딘 결계 충격파',
+    accent: '#38bdf8',
+    bg: '#2b0909',
+  },
+  dummyMissiles: {
+    icon: '😡',
+    name: '바보! 바보! 바보!! 유도 폭격',
+    sub: 'DUMMY! · COTTON RAGE',
+    quote: '* 바보! 바보! 바보!! 솜인형 미사일 전원 발사!!',
+    detail: '14연 솜인형 탄막 + 8연 유도 폭발 미사일 + 450px 분노 대폭발',
+    accent: '#facc15',
+    bg: '#422006',
+  },
+  royalSpear: {
+    icon: '🔱',
+    name: '스피어 오브 저스티스 · 돌격',
+    sub: 'SPEAR OF JUSTICE · ROYAL GUARD',
+    quote: '* 응가아아!! 네 모험은 여기서 끝이다!!',
+    detail: '22연 고속 관통 왕실 에너지 창 + 480px 워터폴 충격파',
+    accent: '#38bdf8',
+    bg: '#0c2748',
+  },
+  spiderWeb: {
+    icon: '🕷️',
+    name: '스파이더 댄스 · 애완거미 습격',
+    sub: 'SPIDER DANCE · AHUHUHU~',
+    quote: '* 아후후후~ 우리 애완거미가 배고프다는데~?',
+    detail: '20연 보라 거미줄·크루아상 회전 탄막 + 460px 거미줄 속박 폭발',
+    accent: '#c084fc',
+    bg: '#3b0764',
+  },
+  asgoreTrident: {
+    icon: '👑',
+    name: '아스고어 · 진홍 삼지창의 심판',
+    sub: 'ASGORE · KING OF THE UNDERGROUND',
+    quote: '* ...인간이여, 만나서 반가웠다. 잘 가거라.',
+    detail: '24연 푸른·주황·진홍 왕의 불꽃 & 삼지창 파동 + 540px 지하세계 왕의 대심판 + HP 30% 회복',
+    accent: '#ef4444',
+    bg: '#450a0a',
+  },
+  dtMemory: {
+    icon: '🧪',
+    name: '아말감 · 녹아내리는 결의',
+    sub: 'AMALGAM · TRUE LAB EXPERIMENT',
+    quote: '* ...결의가 너무 많아... 같이 하나가 되자...',
+    detail: '20연 백색 글리치 기억 탄막 + 480px 진실 연구소 융합 파동 + HP 25% 회복',
+    accent: '#e2e8f0',
+    bg: '#09090b',
+  },
 };
 
 // 5종 강화 (패시브 스탯 업그레이드, 각 1~5레벨)
@@ -1252,17 +2651,17 @@ const HERO_DEATH_AWAKENINGS = {
       title: '💀 LAST BREATH · 1차 각성 (PHASE 2)',
       quote: '* 헉... 아직 한 번은 더 버틸 수 있어.',
       color: '#38bdf8',
-      dmgMult: 1.1,
-      fireMult: 1.05,
-      speedAdd: 8,
+      dmgMult: 1.05,
+      fireMult: 1.02,
+      speedAdd: 4,
     },
     {
       title: '💀 ENIGMATIC ENCOUNTER · 2차 초각성 (PHASE 3)',
       quote: '* 기억해 둬, 꼬맹이. 여기서 쓰러지는 건 게으른 짓이야.',
       color: '#facc15',
-      dmgMult: 1.16,
-      fireMult: 1.08,
-      speedAdd: 10,
+      dmgMult: 1.08,
+      fireMult: 1.04,
+      speedAdd: 6,
     },
   ],
   forsaken: [
@@ -1270,9 +2669,9 @@ const HERO_DEATH_AWAKENINGS = {
       title: '👁️ 완전 공허 침식 · 각성',
       quote: '어둠은 쓰러지지 않는다... 모든 빛을 삼키는 공허가 깨어났다!',
       color: '#ef4444',
-      dmgMult: 1.12,
-      fireMult: 1.06,
-      speedAdd: 8,
+      dmgMult: 1.06,
+      fireMult: 1.03,
+      speedAdd: 4,
     },
   ],
   asriel: [
@@ -1280,17 +2679,17 @@ const HERO_DEATH_AWAKENINGS = {
       title: '🌈 GOD OF HYPERDEATH · 1차 각성',
       quote: '* ♥ But it refused. — 아직 끝나지 않았어!',
       color: '#e879f9',
-      dmgMult: 1.1,
-      fireMult: 1.05,
-      speedAdd: 8,
+      dmgMult: 1.28,
+      fireMult: 1.15,
+      speedAdd: 18,
     },
     {
       title: '🌈 ANGEL OF DEATH · 2차 초각성 (FINAL FORM)',
       quote: '* 이제 나의 진정한 최종 형태를 보여주지!!',
       color: '#facc15',
-      dmgMult: 1.16,
-      fireMult: 1.08,
-      speedAdd: 10,
+      dmgMult: 1.42,
+      fireMult: 1.22,
+      speedAdd: 24,
     },
   ],
   chara: [
@@ -1298,17 +2697,17 @@ const HERO_DEATH_AWAKENINGS = {
       title: '🔪 DETERMINATION LV.20 · 1차 각성',
       quote: '* 아직 끝나지 않았어... 결의가 나를 일으켜 세운다.',
       color: '#ef4444',
-      dmgMult: 1.12,
-      fireMult: 1.06,
-      speedAdd: 8,
+      dmgMult: 1.06,
+      fireMult: 1.03,
+      speedAdd: 4,
     },
     {
       title: '🔪 ABSOLUTE ERASE · 2차 초각성 (9999999)',
       quote: '* 9999999... 이 세계째로 완전히 지워버리겠어!!',
       color: '#dc2626',
-      dmgMult: 1.18,
-      fireMult: 1.08,
-      speedAdd: 10,
+      dmgMult: 1.1,
+      fireMult: 1.04,
+      speedAdd: 6,
     },
   ],
   omegaFlowey: [
@@ -1316,17 +2715,17 @@ const HERO_DEATH_AWAKENINGS = {
       title: '🌻 FILE 2 LOADED · 1차 각성',
       quote: '* 하하하! 내가 세이브 파일을 불러왔지!!',
       color: '#facc15',
-      dmgMult: 1.1,
-      fireMult: 1.05,
-      speedAdd: 8,
+      dmgMult: 1.05,
+      fireMult: 1.02,
+      speedAdd: 4,
     },
     {
       title: '🌻 YOUR BEST NIGHTMARE · 2차 초각성',
       quote: '* 이 타임라인은 내 거야! 절대 끝내지 못해!!',
       color: '#ef4444',
-      dmgMult: 1.16,
-      fireMult: 1.08,
-      speedAdd: 10,
+      dmgMult: 1.08,
+      fireMult: 1.04,
+      speedAdd: 6,
     },
   ],
   undying: [
@@ -1334,33 +2733,355 @@ const HERO_DEATH_AWAKENINGS = {
       title: '🛡️ 결의의 영웅 · 1차 각성',
       quote: '* 안 돼... 난 여기서 쓰러질 수 없어!!',
       color: '#38bdf8',
-      dmgMult: 1.1,
-      fireMult: 1.05,
-      speedAdd: 8,
+      dmgMult: 1.05,
+      fireMult: 1.02,
+      speedAdd: 4,
     },
     {
       title: '🛡️ 진정한 불사의 영웅 · 2차 초각성',
       quote: '* 내 몸이 먼지가 되어도... 정의의 창은 멈추지 않는다!!',
       color: '#22c55e',
-      dmgMult: 1.16,
-      fireMult: 1.08,
-      speedAdd: 10,
+      dmgMult: 1.08,
+      fireMult: 1.04,
+      speedAdd: 6,
     },
   ],
   mettatonNeo: [
     {
-      title: '🌟 HYPER NEO ENCORE · 각성',
-      quote: '* 앙코르 요청인가? 쇼는 아직 안 끝났어! OH YES!!',
-      color: '#ec4899',
-      dmgMult: 1.12,
-      fireMult: 1.06,
+      title: '🌟 METTATON EX · 2페이즈 각성 (DEATH BY GLAMOUR)',
+      quote: '* 오 마이...! 스위치를 눌러버렸군! 자, 진짜 쇼타임 — 메타톤 EX 등장!! OH YES!!',
+      color: '#f472b6',
+      dmgMult: 1.08,
+      fireMult: 1.04,
       speedAdd: 8,
     },
+    {
+      title: '🌟 METTATON NEO · 3페이즈 초각성 (POWER OF "NEO")',
+      quote: '* 나의 진정한 최종 형태... 파워 오브 NEO를 보여주지!!',
+      color: '#ec4899',
+      dmgMult: 1.14,
+      fireMult: 1.06,
+      speedAdd: 12,
+    },
+  ],
+  frisk: [
+    {
+      title: '❤️ ♥ BUT IT REFUSED · 1차 각성',
+      quote: '* ♥ ...하지만 거부했다. (But it refused.) 결의가 너를 다시 일으켜 세운다!',
+      color: '#ef4444',
+      dmgMult: 1.35,
+      fireMult: 1.2,
+      speedAdd: 22,
+    },
+    {
+      title: '⭐ TRUE DETERMINATION · 2차 초각성 (SAVE)',
+      quote: '* 모든 친구들의 목소리가 들린다... 너는 진정한 결의로 가득 찼다!!',
+      color: '#facc15',
+      dmgMult: 1.52,
+      fireMult: 1.28,
+      speedAdd: 28,
+    },
+  ],
+  // === 🃏 DELTARUNE CHAPTER 1~4 BOSS DEATH AWAKENINGS (UNDERTALE-LEVEL NERF!) ===
+  lancer: [
+    { title: '♠️ 바이크 오버드라이브 · 각성', quote: '* 호호호! 나쁜 녀석은 두 번 쓰러지지 않아!!', color: '#38bdf8', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+  ],
+  chaosKing: [
+    { title: '👑 어둠의 분수 폭주 · 각성', quote: '* 나의 왕국을 위해... 결코 무릎 꿇지 않는다!!', color: '#60a5fa', dmgMult: 1.06, fireMult: 1.03, speedAdd: 4 },
+  ],
+  jevil: [
+    { title: '🃏 CHAOS, CHAOS! · 1차 각성', quote: '* 우히히! 이제 겨우 몸이 풀렸어!!', color: '#a855f7', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+    { title: '🃏 METAMORPHOSIS · 2차 초각성 (FINAL CHAOS)', quote: '* 난 뭐든지 할 수 있어!! 데빌즈나이프 전개!!', color: '#facc15', dmgMult: 1.09, fireMult: 1.04, speedAdd: 6 },
+  ],
+  berdly: [
+    { title: '🐦 웨이브 대시 각성 · A+ 모드', quote: '* 진정한 게이머는 세이브 없이도 승리한다!!', color: '#22d3ee', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+  ],
+  queen: [
+    { title: '🍷 BATTERY ACID · 1차 각성', quote: '* 오호호호! 산성 방패 풀충전 완료!', color: '#4ade80', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+    { title: '🤖 GIGA QUEEN · 2차 초각성', quote: '* 기가 퀸 가동!! 전원 박살 내주마!!', color: '#22d3ee', dmgMult: 1.08, fireMult: 1.04, speedAdd: 6 },
+  ],
+  spamtonNeo: [
+    { title: '🕶️ [[BIG SHOT]] · 1차 각성', quote: '* [[크로머]]가 폭발한다!! 아직 끝이 아니야!!', color: '#facc15', dmgMult: 1.06, fireMult: 1.03, speedAdd: 4 },
+    { title: '🕶️ [[NEO]] EX · 2차 초각성', quote: '* 나는 이제 진짜 [[빅 샷]]이다!! [[하이퍼링크 차단됨]]!!', color: '#ec4899', dmgMult: 1.1, fireMult: 1.04, speedAdd: 6 },
+  ],
+  tenna: [
+    { title: '📺 프라임 타임 폭주 · 각성', quote: '* 시청률 1000% 돌파!! 생방송 풀파워!!', color: '#fb7185', dmgMult: 1.06, fireMult: 1.03, speedAdd: 4 },
+  ],
+  eram: [
+    { title: '🌑 SHADOW MANTLE · 1차 각성', quote: '* 어둠의 망토가 불타오른다...', color: '#f97316', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+    { title: '🔥 NIGHTMARE BURN · 2차 초각성', quote: '* 불타는 눈빛 앞에 모든 것이 재가 되리라!!', color: '#ef4444', dmgMult: 1.09, fireMult: 1.04, speedAdd: 6 },
+  ],
+  roaringKnight: [
+    { title: '⚔️ DARK FOUNTAIN · 1차 각성', quote: '* 어둠의 분수가 열렸다... 검이 포효한다.', color: '#f8fafc', dmgMult: 1.06, fireMult: 1.03, speedAdd: 4 },
+    { title: '🌑 THE ROARING · 2차 초각성', quote: '* 포효(THE ROARING)가 강림한다!!', color: '#ef4444', dmgMult: 1.1, fireMult: 1.04, speedAdd: 6 },
+  ],
+  jackenstein: [
+    { title: '🎃 YOUR TAKING TOO LONG!! · 각성', quote: '* 너무 오래 걸렸어!! 호박 유령 대폭주!!', color: '#fb923c', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+  ],
+  titanBoss: [
+    { title: '🗿 TITAN AWAKENS · 1차 각성', quote: '* 어둠의 거인이 완전한 눈을 뜬다...', color: '#c084fc', dmgMult: 1.05, fireMult: 1.02, speedAdd: 4 },
+    { title: '🌑 ECLIPSE TITAN · 2차 초각성', quote: '* 모든 빛을 삼키는 완전한 일식(ECLIPSE)!!', color: '#e879f9', dmgMult: 1.09, fireMult: 1.04, speedAdd: 6 },
+  ],
+  gerson: [
+    { title: '🔨 늙은 영웅의 투지 · 1차 각성', quote: '* 갸하하! 이 늙은 거북이 아직 쌩쌩하다고!!', color: '#4ade80', dmgMult: 1.06, fireMult: 1.03, speedAdd: 4 },
+    { title: '🔨 HAMMER OF JUSTICE · 2차 초각성', quote: '* 이것이 전설의 [정의의 망치]다!! 받아라!!', color: '#facc15', dmgMult: 1.1, fireMult: 1.04, speedAdd: 6 },
+  ],
+  // === ❤️ UNDERTALE ALL BOSS DEATH AWAKENINGS (POWER BUFFED!) ===
+  toriel: [
+    { title: '🔥 수호자의 결심 · 각성', quote: '* 나의 아이야... 너를 지키기 위해 물러설 수 없단다.', color: '#fb923c', dmgMult: 1.32, fireMult: 1.18, speedAdd: 18 },
+  ],
+  napstablookBoss: [
+    { title: '👻 SPOOKTUNE · 각성', quote: '* 어... 유령은 사실 죽지 않아... 일단 기분만 맞춰줄게...', color: '#93c5fd', dmgMult: 1.3, fireMult: 1.2, speedAdd: 20 },
+  ],
+  papyrus: [
+    { title: '🦴 푸른 공격 · 1차 각성', quote: '* 녜헤헤!! 위대한 파피루스 님은 포기하지 않는다!!', color: '#38bdf8', dmgMult: 1.3, fireMult: 1.18, speedAdd: 18 },
+    { title: '🦴 스페셜 어택 · 2차 초각성', quote: '* 이제 진짜 스페셜 어택을 보여주마!! (개한테 뺏기기 전에!)', color: '#ef4444', dmgMult: 1.48, fireMult: 1.26, speedAdd: 26 },
+  ],
+  madDummy: [
+    { title: '😡 GLAD DUMMY · 각성', quote: '* 바보! 바보! 바보!! 내 분노는 아직 끝나지 않았다!!', color: '#facc15', dmgMult: 1.34, fireMult: 1.2, speedAdd: 18 },
+  ],
+  undyneNormal: [
+    { title: '🔱 근위대장의 투지 · 각성', quote: '* 응가아아!! 이 정도로는 날 멈출 수 없다!!', color: '#38bdf8', dmgMult: 1.38, fireMult: 1.24, speedAdd: 22 },
+  ],
+  muffet: [
+    { title: '🕷️ 애완거미 소환 · 각성', quote: '* 아후후후~ 이제 정말 우리 애완거미와 인사할 시간이야~', color: '#c084fc', dmgMult: 1.35, fireMult: 1.22, speedAdd: 22 },
+  ],
+  asgore: [
+    { title: '👑 지하세계의 왕 · 1차 각성', quote: '* ...백성들의 희망을 짊어진 이상, 쓰러질 수 없다.', color: '#facc15', dmgMult: 1.36, fireMult: 1.2, speedAdd: 20 },
+    { title: '🔥 진홍 삼지창 폭주 · 2차 초각성', quote: '* 자비 버튼은 이미 부서졌다... 온 힘을 다해 싸우마!!', color: '#ef4444', dmgMult: 1.56, fireMult: 1.3, speedAdd: 30 },
+  ],
+  amalgamate: [
+    { title: '🧪 TRUE LAB · 1차 각성', quote: '* ...결의가... 다시 몸을 붙여주고 있어...', color: '#e2e8f0', dmgMult: 1.32, fireMult: 1.18, speedAdd: 18 },
+    { title: '🧪 DETERMINATION MELT · 2차 초각성', quote: '* 우 리 는   하 나 다 ...', color: '#94a3b8', dmgMult: 1.5, fireMult: 1.28, speedAdd: 26 },
   ],
 };
 
 function getHeroAwakeningList(heroId) {
   return HERO_DEATH_AWAKENINGS[heroId] || [];
+}
+
+function executeDeathAwakenSkill(game, cs) {
+  const player = game.player;
+  const heroId = cs?.heroId || 'sans';
+  const stage = cs?.stage || 1;
+  const color = cs?.color || '#facc15';
+  const mult = stage >= 2 ? 1.55 : 1.05;
+
+  // Clear nearby enemy projectiles & unleash huge character-unique Awakening Skill!
+  game.enemyBullets = (game.enemyBullets ?? []).filter((eb) => distance(player, eb) > 620);
+  game.ultImpactFlash = 0.38;
+  game.shake = stage >= 2 ? 28 : 22;
+
+  const aim = player.aimAngle ?? 0;
+  const isBlasterHero = heroId === 'sans';
+  const isRainbowHero = heroId === 'asriel';
+  const isSlashHero = heroId === 'chara' || heroId === 'roaringKnight' || heroId === 'forsaken';
+  const isJevil = heroId === 'jevil';
+  const isSpamtonOrNeo = heroId === 'spamtonNeo' || heroId === 'mettatonNeo';
+  const isUndyingOrGerson = heroId === 'undying' || heroId === 'gerson';
+
+  if (isBlasterHero) {
+    // 💀 SANS AWAKENING SKILL: 8-Way Gaster Blaster Ring + 16 Blue/White Karma Bones!
+    for (let i = 0; i < 8; i += 1) {
+      const a = aim + (Math.PI * 2 * i) / 8;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 110,
+        y: player.y + Math.sin(a) * 110,
+        vx: 0,
+        vy: 0,
+        angle: a,
+        beamLength: 880 * player.area,
+        radius: 44 * player.area,
+        damage: getPlayerDamage(player, 180 * mult),
+        charge: 0.14,
+        maxCharge: 0.14,
+        fired: false,
+        life: 0.72,
+        maxLife: 0.72,
+        pierce: 999,
+        color: i % 2 === 0 ? '#38bdf8' : '#facc15',
+        spin: 0,
+        type: 'gaster',
+        awakened: true,
+        hitCooldowns: new Map(),
+      });
+    }
+    for (let b = 0; b < 16; b += 1) {
+      const ba = (Math.PI * 2 * b) / 16;
+      game.bullets.push({
+        x: player.x + Math.cos(ba) * 26,
+        y: player.y + Math.sin(ba) * 26,
+        vx: Math.cos(ba) * 820,
+        vy: Math.sin(ba) * 820,
+        radius: 16 * player.area,
+        damage: getPlayerDamage(player, 110 * mult),
+        life: 1.25,
+        pierce: 99,
+        slow: 1.2,
+        color: b % 2 === 0 ? '#38bdf8' : '#f8fafc',
+        blueBone: b % 2 === 0,
+        spin: 0,
+        type: 'sansBone',
+        awakened: true,
+        hitIds: new Set(),
+      });
+    }
+  } else if (isRainbowHero) {
+    // 🌈 ASRIEL AWAKENING SKILL: 18-Way Rainbow Star Blazing + Hyper Goner Pull!
+    const rainbow = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7', '#ec4899'];
+    for (let i = 0; i < 18; i += 1) {
+      const a = (Math.PI * 2 * i) / 18;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 28,
+        y: player.y + Math.sin(a) * 28,
+        vx: Math.cos(a) * 860,
+        vy: Math.sin(a) * 860,
+        radius: 18 * player.area,
+        damage: getPlayerDamage(player, 210 * mult),
+        life: 1.4,
+        pierce: 14,
+        homing: true,
+        blast: 95 * player.area,
+        color: rainbow[i % rainbow.length],
+        spin: i * 0.4,
+        type: 'asrielStar',
+        awakened: true,
+        hitIds: new Set(),
+      });
+    }
+  } else {
+    // Bespoke Radial Awakening Barrage tailored per character!
+    const count = stage >= 2 ? 20 : 14;
+    const secondary =
+      heroId === 'chara' ? '#dc2626' :
+      heroId === 'roaringKnight' ? '#ef4444' :
+      heroId === 'jevil' ? '#facc15' :
+      heroId === 'spamtonNeo' ? '#ec4899' :
+      heroId === 'gerson' ? '#facc15' :
+      heroId === 'mettatonNeo' ? '#38bdf8' :
+      heroId === 'forsaken' ? '#22c55e' : '#ffffff';
+    const bType = isJevil
+      ? 'boomer'
+      : isSpamtonOrNeo || isSlashHero
+        ? 'neoStar'
+        : isUndyingOrGerson
+          ? 'justiceSpear'
+          : 'blaster';
+    for (let i = 0; i < count; i += 1) {
+      const a = aim + (Math.PI * 2 * i) / count;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 28,
+        y: player.y + Math.sin(a) * 28,
+        vx: Math.cos(a) * 900,
+        vy: Math.sin(a) * 900,
+        radius: (isSlashHero || isJevil ? 21 : 17) * player.area,
+        damage: getPlayerDamage(player, (heroId === 'undying' ? 3400 : 220) * mult),
+        life: 1.35,
+        pierce: 18,
+        slow: isUndyingOrGerson ? 1.5 : 0.6,
+        color: i % 2 === 0 ? color : secondary,
+        spin: i * 0.5,
+        type: bType,
+        awakened: true,
+      });
+    }
+    const rocketCount = stage >= 2 ? 6 : 4;
+    for (let r = 0; r < rocketCount; r += 1) {
+      const ra = (Math.PI * 2 * r) / rocketCount;
+      game.skillProjectiles.push({
+        kind: 'rocket',
+        x: player.x + Math.cos(ra) * 30,
+        y: player.y + Math.sin(ra) * 30,
+        vx: Math.cos(ra) * 520,
+        vy: Math.sin(ra) * 520,
+        radius: 15,
+        blast: 175 * player.area,
+        damage: getPlayerDamage(player, 210 * mult),
+        life: 2.1,
+        homing: true,
+        color: r % 2 === 0 ? color : secondary,
+        awakened: true,
+      });
+    }
+  }
+
+  // Grand Awakening Detonation Shockwave Ring!
+  game.bullets.push({
+    x: player.x,
+    y: player.y,
+    vx: 0,
+    vy: 0,
+    radius: 85,
+    damage: getPlayerDamage(player, (stage >= 2 ? 380 : 240) * mult),
+    life: 0.52,
+    maxLife: 0.52,
+    pierce: 999,
+    color,
+    spin: 0,
+    type: 'shockwave',
+    blast: (stage >= 2 ? 580 : 460) * player.area,
+    hitIds: new Set(),
+  });
+  addParticles(game, player.x, player.y, color, stage >= 2 ? 72 : 48);
+  queueSound(game, 'ultimate');
+}
+
+const HERO_FINAL_DEATH_QUOTES = {
+  sans: '* 그럼... 그릴비네나 가야겠다. 파피루스, 뭐 먹을래...?',
+  asriel: '* 이제... 정말 꽃으로 돌아갈 시간이야. 모두 잘 있어...',
+  chara: '* 흥... 다음 타임라인에서 다시 만나자. 9999999...',
+  omegaFlowey: '* 안 돼!! 내 세이브 파일이... 영혼들이 나를 거부하고 있어!!',
+  undying: '* 몸이 녹아내려도... 난 끝까지 진정한 영웅이었다...!',
+  mettatonNeo: '* 아... 내 마지막 쇼가... 막을 내리는군... 바이바이, 달링...',
+  frisk: '* ...결의를 잃지 마, 프리스크! 다시 일어날 수 있어...',
+  forsaken: '* 공허가... 결국 나 자신마저 집어삼켰다...',
+  jevil: '* 히히... 지쳐버렸어... 다시 100년만 자고 올게, 카오스...!',
+  spamtonNeo: '* 내 [[줄]]이... 전부 끊어졌어... [[연결 종료]]...',
+  roaringKnight: '* ...어둠의 분수가 닫힌다. 아직 포효는 끝나지 않았다.',
+  gerson: '* 갸하하... 좋은 싸움이었다. 이제 젊은이들에게 맡기마!',
+  queen: '* 배터리 0%... 오호호... 시스템 셧다운... (바나나 부족)',
+  tenna: '* 방송 사고입니다... 잠시 후 다시 찾아뵙겠습니다... 치지직...',
+  eram: '* 그림자가 흩어진다... 하지만 어둠은 사라지지 않아.',
+  jackenstein: '* 너무... 오래... 걸렸... 어...',
+  titanBoss: '* 거대한 어둠의 신이 빛 속으로 무너져 내린다...',
+  lancer: '* 호호... 나쁜 녀석, 전술적 후퇴다...!',
+  chaosKing: '* 나의 왕국이... 이렇게 무너지다니...!',
+  berdly: '* 말도 안 돼... 천재 게이머가 게임오버라니...!',
+  toriel: '* 나의 아이야... 부디 바깥세상에서도 몸조심하렴...',
+  napstablookBoss: '* 아... 그냥 바닥에 누워서 쓰레기 같은 기분이나 느껴야겠다...',
+  papyrus: '* 괜찮아, 인간! 넌 조금만 더 노력하면... 더 멋져질 수 있어...!',
+  madDummy: '* 말도 안 돼!! 바보! 바보!! 바...보...',
+  undyneNormal: '* 젠장... 내가... 쓰러지다니... 모두... 미안해...',
+  muffet: '* 아후... 거미들에게... 전해주렴... 아후후...',
+  asgore: '* ...아스리엘... 토리엘... 이제 곧 만나러 가겠소...',
+  amalgamate: '* ...기억이... 하얀 빛 속으로 녹아내린다...',
+};
+
+function triggerFinalDeathAnim(game, customQuote = '') {
+  if (!game || game.over || game.deathCutscene?.mode === 'finalDeath') return;
+  const hero = HEROES[game.heroIndex ?? 0] ?? HEROES[0];
+  game.player.hp = 0;
+  game.ultCutscene = null;
+  game.shake = 22;
+  addParticles(game, game.player.x, game.player.y, hero.ultColor || '#ef4444', 52);
+  queueSound(game, 'hurt');
+  game.deathCutscene = {
+    mode: 'finalDeath',
+    timer: 1.85,
+    maxTimer: 1.85,
+    impactAt: 0.9,
+    executed: true,
+    heroId: hero.id,
+    heroName: hero.name,
+    heroIcon: hero.icon,
+    stage: 0,
+    title: `${hero.icon} ${hero.name} · SOUL SHATTERED`,
+    quote: customQuote || HERO_FINAL_DEATH_QUOTES[hero.id] || `* ${hero.name}의 영혼이 산산조각 났다...`,
+    color: hero.ultColor || '#ef4444',
+    bg: hero.ultBg || '#09090b',
+    accent: hero.accent || '#ef4444',
+    deltaruneBoss: Boolean(hero.deltaruneBoss),
+  };
 }
 
 function tryHeroDeathAwakening(game) {
@@ -1374,32 +3095,20 @@ function tryHeroDeathAwakening(game) {
   const spec = stagesList[currentStage];
   player.awakeningStage = nextStage;
   player.maxAwakenings = stagesList.length;
+  // Queen Canon Phase 3 Twist: GIGA QUEEN Mecha upgrades Max HP from 1,510 -> 4,500!
+  if (hero.id === 'queen' && nextStage >= 2) {
+    player.maxHp = 4500;
+    player.canonHitScale = 22;
+  }
   player.hp = player.sansHero ? 1 : player.maxHp;
-  player.invincible = nextStage >= 2 ? 2.8 : 2.3;
+  player.invincible = nextStage >= 2 ? 3.6 : 3.1;
   player.damage *= spec.dmgMult ?? 1.32;
   player.fireRate *= spec.fireMult ?? 1.18;
   player.speed += spec.speedAdd ?? 20;
   player.critChance = Math.min(0.9, (player.critChance ?? 0.1) + (nextStage >= 2 ? 0.12 : 0.06));
-  player.ultCharge = nextStage >= 2 ? 100 : Math.min(100, (player.ultCharge ?? 0) + 55);
 
-  // Clear threatening enemy bullets around the player & unleash awakening shockwave!
-  game.enemyBullets = (game.enemyBullets ?? []).filter((eb) => distance(player, eb) > 520);
-  game.bullets.push({
-    x: player.x,
-    y: player.y,
-    vx: 0,
-    vy: 0,
-    radius: 70,
-    damage: getPlayerDamage(player, nextStage >= 2 ? 320 : 180),
-    life: 0.46,
-    maxLife: 0.46,
-    pierce: 999,
-    color: spec.color,
-    spin: 0,
-    type: 'shockwave',
-    blast: (nextStage >= 2 ? 520 : 420) * player.area,
-    hitIds: new Set(),
-  });
+  // Clear threatening enemy bullets around the player immediately
+  game.enemyBullets = (game.enemyBullets ?? []).filter((eb) => distance(player, eb) > 560);
 
   // On 2nd Super-Awakening, also immediately awaken the equipped weapon!
   if (nextStage >= 2) {
@@ -1411,7 +3120,26 @@ function tryHeroDeathAwakening(game) {
     }
   }
 
-  game.deathAwakenFlash = 2.6;
+  // Launch High-Quality Character-Unique Death Awakening Anime Cutscene!
+  game.deathCutscene = {
+    mode: 'awaken',
+    timer: 2.35,
+    maxTimer: 2.35,
+    impactAt: 0.58,
+    executed: false,
+    heroId: hero.id,
+    heroName: hero.name,
+    heroIcon: hero.icon,
+    stage: nextStage,
+    title: spec.title,
+    quote: spec.quote,
+    color: spec.color,
+    bg: hero.ultBg || '#020617',
+    accent: hero.accent || spec.color,
+    deltaruneBoss: Boolean(hero.deltaruneBoss),
+  };
+
+  game.deathAwakenFlash = 1.6;
   game.deathAwakenStage = nextStage;
   game.deathAwakenTitle = spec.title;
   game.deathAwakenQuote = spec.quote;
@@ -1426,8 +3154,24 @@ function tryHeroDeathAwakening(game) {
     spec.color,
     24,
   );
-  queueSound(game, 'bossClear');
+  queueSound(game, 'cutscene');
   return true;
+}
+
+function triggerSelfKillAwakening(game) {
+  if (!game || !game.running || game.pausedForUpgrade || game.over) return false;
+  const player = game.player;
+  const hero = HEROES[game.heroIndex ?? 0] ?? HEROES[0];
+  const stagesList = getHeroAwakeningList(hero.id);
+  const currentStage = player.awakeningStage ?? 0;
+  if (currentStage >= stagesList.length) return false;
+
+  // Kill the character while keeping all current run progress intact, then immediately awaken!
+  player.hp = 0;
+  addParticles(game, player.x, player.y, '#ef4444', 32);
+  addFloatingText(game, player.x, player.y - 68, '💀 자진 사망 → 진행 유지 · 각성!', '#fca5a5', 20);
+  queueSound(game, 'hurt');
+  return tryHeroDeathAwakening(game);
 }
 
 function createGame(startStage = 0, bmEquipped = {}, heroIndex = 0, lobbyMeta = DEFAULT_LOBBY_META) {
@@ -1437,7 +3181,15 @@ function createGame(startStage = 0, bmEquipped = {}, heroIndex = 0, lobbyMeta = 
   const hero = HEROES[clamp(heroIndex, 0, HEROES.length - 1)] ?? HEROES[0];
   const hs = hero.stats ?? {};
   const isCanonFixedHp = Boolean(
-    hs.sansHero || hs.asrielHero || hs.charaHero || hs.floweyHero || hs.undyingHero || hs.neoHero,
+    hs.sansHero ||
+      hs.asrielHero ||
+      hs.charaHero ||
+      hs.floweyHero ||
+      hs.undyingHero ||
+      hs.neoHero ||
+      hs.friskHero ||
+      hero.deltaruneBoss ||
+      hero.undertaleBoss,
   );
   const baseMaxHp = isCanonFixedHp
     ? hs.maxHp
@@ -1490,6 +3242,7 @@ function createGame(startStage = 0, bmEquipped = {}, heroIndex = 0, lobbyMeta = 
     ultImpactFlash: 0,
     ultBannerName: '',
     ultCutscene: null,
+    deathCutscene: null,
     sansPatternIndex: 0,
     aimMode: 'manual',
     bm,
@@ -1552,6 +3305,7 @@ function createGame(startStage = 0, bmEquipped = {}, heroIndex = 0, lobbyMeta = 
       slowTimer: 0,
       aimAngle: 0,
       ultCharge: 100,
+      ultCooldown: 0,
       sansHero: Boolean(hs.sansHero),
       sansMode: Boolean(hs.sansHero),
       sansDodgeCd: 0,
@@ -1575,6 +3329,10 @@ function createGame(startStage = 0, bmEquipped = {}, heroIndex = 0, lobbyMeta = 
       undyingSpearTimer: 3.2,
       neoHero: Boolean(hs.neoHero),
       neoShowTimer: 3.4,
+      friskHero: Boolean(hs.friskHero),
+      canonHitScale: hs.canonHitScale ?? 1,
+      canonDodgeChance: hs.canonDodgeChance ?? 0,
+      canonDodgeText: hs.canonDodgeText || 'MISS!',
       canonFixedHp: isCanonFixedHp,
       awakeningStage: 0,
       maxAwakenings: getHeroAwakeningList(hero.id).length,
@@ -1650,7 +3408,7 @@ function spawnChapterBoss(game, camera) {
 }
 
 function getWeaponUpgrade(game) {
-  const weapon = weapons[game.player.weaponIndex];
+  const weapon = weapons[game.player.weaponIndex] ?? weapons[0];
   const level = game.weaponLevels[weapon.id] ?? 0;
   const isAwakened = Boolean(game.awakenedWeapons[weapon.id]);
   const nextLv = Math.min(level + 1, 5);
@@ -1708,7 +3466,7 @@ function pickUpgrades(game) {
   };
 
   const picks = [];
-  const mainWeapon = weapons[game.player.weaponIndex];
+  const mainWeapon = weapons[game.player.weaponIndex] ?? weapons[0];
   const weaponAlreadyAwakened = Boolean(game.awakenedWeapons[mainWeapon.id]);
 
   // Card 1: Main weapon upgrade (or a 2nd Active Skill once main weapon is already awakened 60% of the time)
@@ -2033,11 +3791,24 @@ function applySansAwakening(game) {
 
 function trySansDodge(game) {
   const player = game.player;
-  const activeWeapon = weapons[player.weaponIndex];
+  if (player.invincible > 0) return false;
+  const activeWeapon = weapons[player.weaponIndex] ?? weapons[0];
   const hasGasterSans = Boolean(player.sansMode && activeWeapon?.id === 'gaster');
   const hasHeroSans = Boolean(player.sansHero);
-  if (!hasHeroSans && !hasGasterSans) return false;
-  if (player.invincible > 0) return false;
+  const hasCanonDodge = (player.canonDodgeChance ?? 0) > 0;
+  if (!hasHeroSans && !hasGasterSans && !hasCanonDodge) return false;
+
+  if (!hasHeroSans && !hasGasterSans && hasCanonDodge) {
+    if (Math.random() >= player.canonDodgeChance) return false;
+    player.invincible = 0.42;
+    const dodgeDir = (player.aimAngle ?? 0) + (Math.random() < 0.5 ? Math.PI / 2 : -Math.PI / 2);
+    addParticles(game, player.x, player.y, '#facc15', 10);
+    player.x = clamp(player.x + Math.cos(dodgeDir) * 32, 24, world.width - 24);
+    player.y = clamp(player.y + Math.sin(dodgeDir) * 32, 24, world.height - 24);
+    addFloatingText(game, player.x, player.y - 30, player.canonDodgeText || 'MISS!', '#fde047', 19);
+    queueSound(game, 'switch');
+    return true;
+  }
 
   // Sans Hero: exact 0.5% hit chance (99.5% MISS dodge)!
   const canDodge = hasHeroSans
@@ -2533,7 +4304,7 @@ function executeUltimatePayload(game) {
         vx: Math.cos(a) * 1160,
         vy: Math.sin(a) * 1160,
         radius: 22 * player.area,
-        damage: getPlayerDamage(player, 4920),
+        damage: getPlayerDamage(player, 3400),
         life: 1.4,
         pierce: 28,
         slow: 1.6,
@@ -2559,7 +4330,7 @@ function executeUltimatePayload(game) {
         vx: Math.cos(inA) * 780,
         vy: Math.sin(inA) * 780,
         radius: 20 * player.area,
-        damage: getPlayerDamage(player, 4920),
+        damage: getPlayerDamage(player, 3400),
         life: 0.78,
         pierce: 20,
         color: '#22c55e',
@@ -2641,6 +4412,148 @@ function executeUltimatePayload(game) {
       hitIds: new Set(),
     });
     addFloatingText(game, player.x, player.y - 40, '🌟 POWER OF "NEO" · OH YES!!', '#f472b6', 26);
+  } else if (wId === 'determinationBlade') {
+    // ❤️ FRISK ULTIMATE (BUFFED!): 28-Way Crimson Determination & Golden SAVE Stars + 100% HP Restore + 580px SAVE Shockwave!
+    if (!player.sansHero) {
+      player.hp = player.maxHp;
+    }
+    for (let i = 0; i < 28; i += 1) {
+      const a = aim + (Math.PI * 2 * i) / 28;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 26,
+        y: player.y + Math.sin(a) * 26,
+        vx: Math.cos(a) * 960,
+        vy: Math.sin(a) * 960,
+        radius: 20 * player.area,
+        damage: getPlayerDamage(player, 390),
+        life: 1.45,
+        pierce: 20,
+        homing: i % 2 === 0,
+        color: i % 2 === 0 ? '#ef4444' : '#facc15',
+        spin: i * 0.4,
+        type: 'asrielStar',
+        awakened: true,
+      });
+    }
+    game.bullets.push({
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      radius: 95,
+      damage: getPlayerDamage(player, 480),
+      life: 0.55,
+      maxLife: 0.55,
+      pierce: 999,
+      color: '#facc15',
+      spin: 0,
+      type: 'shockwave',
+      blast: 580 * player.area,
+      hitIds: new Set(),
+    });
+    addFloatingText(game, player.x, player.y - 42, '❤️ YOU ARE FILLED WITH DETERMINATION!!', '#facc15', 24);
+  } else if (
+    wId === 'lancerSpade' ||
+    wId === 'spadeChain' ||
+    wId === 'devilsknife' ||
+    wId === 'smartHalberd' ||
+    wId === 'acidGlass' ||
+    wId === 'bigShotCannon' ||
+    wId === 'tvBroadcast' ||
+    wId === 'shadowMantle' ||
+    wId === 'blackKnife' ||
+    wId === 'pumpkinLantern' ||
+    wId === 'titanBeam' ||
+    wId === 'hammerOfJustice' ||
+    wId === 'torielFire' ||
+    wId === 'ghostTears' ||
+    wId === 'papyrusBone' ||
+    wId === 'dummyMissiles' ||
+    wId === 'royalSpear' ||
+    wId === 'spiderWeb' ||
+    wId === 'asgoreTrident' ||
+    wId === 'dtMemory'
+  ) {
+    // 🃏❤️ DELTARUNE + UNDERTALE BOSS ULTIMATES!
+    const drUltConfig = {
+      lancerSpade: { count: 16, speed: 880, dmg: 220, colorA: '#38bdf8', colorB: '#f8fafc', blast: 410, rockets: 0, heal: 0, text: '♠️ HOHOHO! BAD GUY BARRAGE!!' },
+      spadeChain: { count: 18, speed: 860, dmg: 255, colorA: '#60a5fa', colorB: '#1e3a8a', blast: 460, rockets: 4, heal: 0.25, text: '👑 CHAOS KING · SPADE JUDGMENT!!' },
+      devilsknife: { count: 18, speed: 920, dmg: 290, colorA: '#a855f7', colorB: '#facc15', blast: 500, rockets: 8, heal: 0.2, text: '🃏 CHAOS, CHAOS! METAMORPHOSIS!!' },
+      smartHalberd: { count: 18, speed: 940, dmg: 230, colorA: '#22d3ee', colorB: '#4ade80', blast: 420, rockets: 4, heal: 0, text: '🐦 SMART RACE · A+ HALBERD STORM!!' },
+      acidGlass: { count: 20, speed: 900, dmg: 270, colorA: '#4ade80', colorB: '#22d3ee', blast: 480, rockets: 6, heal: 0.3, text: '🍷 GIGA QUEEN · BATTERY ACID!!' },
+      bigShotCannon: { count: 20, speed: 980, dmg: 300, colorA: '#facc15', colorB: '#ec4899', blast: 500, rockets: 8, heal: 0.25, text: '🕶️ NOW IS YOUR CHANCE TO BE A [[BIG SHOT]]!!' },
+      tvBroadcast: { count: 24, speed: 960, dmg: 250, colorA: '#fb7185', colorB: '#38bdf8', blast: 460, rockets: 4, heal: 0.15, text: '📺 IT\'S TV TIME!! PRIME BROADCAST!!' },
+      shadowMantle: { count: 20, speed: 920, dmg: 295, colorA: '#f97316', colorB: '#ef4444', blast: 480, rockets: 6, heal: 0.25, text: '🌑 SHADOW MANTLE · BURNING EYES!!' },
+      blackKnife: { count: 24, speed: 1020, dmg: 340, colorA: '#f8fafc', colorB: '#ef4444', blast: 560, rockets: 8, heal: 0.3, text: '⚔️ THE ROARING KNIGHT · BLACK KNIFE!!' },
+      pumpkinLantern: { count: 16, speed: 780, dmg: 245, colorA: '#fb923c', colorB: '#facc15', blast: 460, rockets: 6, heal: 0.15, text: '🎃 YOUR TAKING TOO LONG!!' },
+      titanBeam: { count: 22, speed: 960, dmg: 315, colorA: '#c084fc', colorB: '#e879f9', blast: 540, rockets: 6, heal: 0.35, text: '🗿 SANCTUARY TITAN · ROARING ECLIPSE!!' },
+      hammerOfJustice: { count: 24, speed: 940, dmg: 335, colorA: '#4ade80', colorB: '#facc15', blast: 540, rockets: 8, heal: 0.35, text: '🔨 HAMMER OF JUSTICE · GYAHAHAHA!!' },
+      torielFire: { count: 24, speed: 880, dmg: 380, colorA: '#fb923c', colorB: '#c084fc', blast: 560, rockets: 8, heal: 0.45, text: '🔥 HEARTACHE · GUARDIAN FLAME!!' },
+      ghostTears: { count: 28, speed: 820, dmg: 350, colorA: '#93c5fd', colorB: '#f8fafc', blast: 520, rockets: 4, heal: 0.35, text: '👻 GHOST FIGHT · SPOOKTUNE!!' },
+      papyrusBone: { count: 26, speed: 940, dmg: 400, colorA: '#38bdf8', colorB: '#f8fafc', blast: 560, rockets: 8, heal: 0.3, text: '🦴 NYEH HEH HEH!! BLUE ATTACK!!' },
+      dummyMissiles: { count: 20, speed: 880, dmg: 385, colorA: '#facc15', colorB: '#ef4444', blast: 540, rockets: 12, heal: 0.2, text: '😡 FOOLISH! FOOLISH! FOOLISH!!' },
+      royalSpear: { count: 28, speed: 1040, dmg: 430, colorA: '#38bdf8', colorB: '#f8fafc', blast: 580, rockets: 8, heal: 0.3, text: '🔱 NGAHHH!! SPEAR OF JUSTICE!!' },
+      spiderWeb: { count: 26, speed: 900, dmg: 395, colorA: '#c084fc', colorB: '#f472b6', blast: 550, rockets: 8, heal: 0.25, text: '🕷️ AHUHUHU~ SPIDER DANCE!!' },
+      asgoreTrident: { count: 32, speed: 1020, dmg: 500, colorA: '#ef4444', colorB: '#fb923c', blast: 640, rockets: 12, heal: 0.45, text: '👑 ASGORE · CRIMSON TRIDENT!!' },
+      dtMemory: { count: 28, speed: 920, dmg: 425, colorA: '#f8fafc', colorB: '#94a3b8', blast: 580, rockets: 10, heal: 0.4, text: '🧪 AMALGAM · TRUE LAB!!' },
+    }[wId];
+
+    if (drUltConfig.heal > 0 && !player.sansHero) {
+      player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * drUltConfig.heal));
+    }
+    for (let i = 0; i < drUltConfig.count; i += 1) {
+      const a = aim + (Math.PI * 2 * i) / drUltConfig.count;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 28,
+        y: player.y + Math.sin(a) * 28,
+        vx: Math.cos(a) * drUltConfig.speed,
+        vy: Math.sin(a) * drUltConfig.speed,
+        radius: (wId === 'devilsknife' || wId === 'titanBeam' ? 22 : 17) * player.area,
+        damage: getPlayerDamage(player, drUltConfig.dmg),
+        life: 1.35,
+        pierce: 18,
+        homing: wId === 'smartHalberd' || wId === 'pumpkinLantern',
+        slow: wId === 'acidGlass' || wId === 'hammerOfJustice' ? 1.5 : 0.4,
+        color: i % 2 === 0 ? drUltConfig.colorA : drUltConfig.colorB,
+        spin: i * 0.5,
+        type: wId === 'devilsknife' ? 'boomer' : wId === 'bigShotCannon' || wId === 'blackKnife' ? 'neoStar' : 'blaster',
+        awakened: true,
+      });
+    }
+    for (let r = 0; r < drUltConfig.rockets; r += 1) {
+      const ra = aim + (Math.PI * 2 * r) / drUltConfig.rockets;
+      game.skillProjectiles.push({
+        kind: 'rocket',
+        x: player.x + Math.cos(ra) * 30,
+        y: player.y + Math.sin(ra) * 30,
+        vx: Math.cos(ra) * 520,
+        vy: Math.sin(ra) * 520,
+        radius: 15,
+        blast: 175 * player.area,
+        damage: getPlayerDamage(player, drUltConfig.dmg * 0.92),
+        life: 2.2,
+        homing: true,
+        color: r % 2 === 0 ? drUltConfig.colorA : drUltConfig.colorB,
+        awakened: true,
+      });
+    }
+    game.bullets.push({
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      radius: 90,
+      damage: getPlayerDamage(player, drUltConfig.dmg * 1.15),
+      life: 0.5,
+      maxLife: 0.5,
+      pierce: 999,
+      color: drUltConfig.colorA,
+      spin: 0,
+      type: 'shockwave',
+      blast: drUltConfig.blast * player.area,
+      hitIds: new Set(),
+    });
+    addFloatingText(game, player.x, player.y - 42, drUltConfig.text, drUltConfig.colorA, 24);
   } else if (wId === 'blaster') {
     // 🔫 하이퍼 플라즈마 난사: 24 homing plasma bolts (16 radial + 8 aimed)
     for (let i = 0; i < 24; i += 1) {
@@ -2989,7 +4902,7 @@ function triggerUltimate(game) {
   if (!game.running || game.pausedForUpgrade || game.over) return false;
   if (game.ultCutscene) return false;
   const player = game.player;
-  if ((player.ultCharge ?? 0) < 100) return false;
+  if ((player.ultCooldown ?? 0) > 0 || (player.ultCharge ?? 0) < 100) return false;
 
   const weapon = weapons[player.weaponIndex] ?? weapons[0];
   const ultSpec = WEAPON_ULTIMATES[weapon.id] ?? WEAPON_ULTIMATES.blaster;
@@ -2998,6 +4911,7 @@ function triggerUltimate(game) {
   const isAsrielSynergy = Boolean(player.asrielHero && weapon.id === 'chaosSaber');
   const isCharaSynergy = Boolean(player.charaHero && weapon.id === 'realKnife');
 
+  player.ultCooldown = ULT_COOLDOWN_SECONDS;
   player.ultCharge = 0;
   player.invincible = Math.max(player.invincible, 2.6);
   game.enemyBullets = (game.enemyBullets ?? []).filter((eb) => distance(player, eb) > 420);
@@ -3009,10 +4923,11 @@ function triggerUltimate(game) {
   const isNeoSynergy = Boolean(player.neoHero && weapon.id === 'neoCannon');
 
   // Launch epic anime-style WEAPON Ultimate Cutscene!
+  const heroUltQuote = activeHero.ultQuote || ultSpec.quote || '';
   game.ultCutscene = {
-    timer: 1.75,
-    maxTimer: 1.75,
-    impactAt: 0.48,
+    timer: 2.35,
+    maxTimer: 2.35,
+    impactAt: 0.62,
     executed: false,
     heroId: activeHero.id,
     heroName: activeHero.name,
@@ -3031,7 +4946,7 @@ function triggerUltimate(game) {
               : isUndyingSynergy
                 ? '시너지 · 불사의 언다인 × 정의의 창'
                 : isNeoSynergy
-                  ? '시너지 · 메타톤 NEO × NEO 암 캐논'
+                  ? '시너지 · 메타톤 × NEO 암 캐논'
                   : (weapon.displayName ?? weapon.name),
     ultIcon: ultSpec.icon,
     ultName: isSansSynergy
@@ -3048,7 +4963,7 @@ function triggerUltimate(game) {
         : isCharaSynergy
           ? 'SYNERGY OVERDRIVE · DETERMINATION LV.20'
           : ultSpec.sub,
-    ultQuote: activeHero.ultQuote || ultSpec.quote,
+    ultQuote: heroUltQuote,
     accent: ultSpec.accent,
     bg: ultSpec.bg,
     sansMode: isSans,
@@ -3068,6 +4983,11 @@ function triggerUltimate(game) {
     neoMode: weapon.id === 'neoCannon',
   };
   game.ultBannerName = `${ultSpec.icon} ${ultSpec.name}!`;
+  game.ultBannerQuote = heroUltQuote.replace(/\n/g, ' ');
+  if (heroUltQuote) {
+    const firstLine = heroUltQuote.split('\n')[0];
+    addFloatingText(game, player.x, player.y - 64, `💬 ${firstLine}`, activeHero.ultColor || '#fde047', 18);
+  }
   game.shake = 10;
   queueSound(game, 'cutscene');
   return true;
@@ -3075,7 +4995,7 @@ function triggerUltimate(game) {
 
 function fireWeapon(game) {
   const player = game.player;
-  const weapon = weapons[player.weaponIndex];
+  const weapon = weapons[player.weaponIndex] ?? weapons[0];
   const boost = getWeaponBoost(game, weapon);
   const awakened = Boolean(game.awakenedWeapons[weapon.id]);
 
@@ -4092,6 +6012,206 @@ function fireWeapon(game) {
     return;
   }
 
+  if (weapon.id === 'determinationBlade') {
+    let baseAngle = player.aimAngle ?? 0;
+    const nearest = game.enemies
+      .map((enemy) => ({ enemy, dist: distance(player, enemy) }))
+      .sort((a, b) => a.dist - b.dist)[0]?.enemy;
+    if (game.aimMode !== 'manual' && nearest) {
+      baseAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+    }
+    const slashRadius = weapon.radius * player.area * (awakened ? 1.28 : 1);
+    const slashArc = weapon.arc * (awakened ? 1.2 : 1);
+    const slashDmg = getPlayerDamage(player, weapon.damage * boost * (awakened ? 1.35 : 1));
+    game.bullets.push({
+      x: player.x,
+      y: player.y,
+      vx: 0,
+      vy: 0,
+      radius: slashRadius,
+      damage: slashDmg,
+      life: weapon.life + (awakened ? 0.06 : 0),
+      maxLife: weapon.life + (awakened ? 0.06 : 0),
+      pierce: 999,
+      color: '#facc15',
+      spin: 0,
+      angle: baseAngle,
+      arc: awakened ? Math.PI * 1.45 : slashArc,
+      knockback: weapon.knockback,
+      type: 'katana',
+      awakened,
+      hitIds: new Set(),
+    });
+    const waveCount = awakened ? 7 : 5;
+    for (let i = 0; i < waveCount; i += 1) {
+      const off = (i / (waveCount - 1) - 0.5) * (awakened ? 0.92 : 0.56);
+      const a = baseAngle + off;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 24,
+        y: player.y + Math.sin(a) * 24,
+        vx: Math.cos(a) * 860,
+        vy: Math.sin(a) * 860,
+        radius: 16 * player.area,
+        damage: getPlayerDamage(player, weapon.damage * boost * 0.88),
+        life: 1.2,
+        pierce: awakened ? 14 : 8,
+        homing: i % 2 === 0,
+        color: i % 2 === 0 ? '#ef4444' : '#facc15',
+        spin: i * 0.5,
+        type: 'asrielStar',
+        awakened,
+      });
+    }
+    queueSound(game, 'bat');
+    return;
+  }
+
+  // === 🃏 DELTARUNE CHAPTER 1~4 BOSS WEAPON FIRING PATTERNS ===
+  if (
+    weapon.id === 'lancerSpade' ||
+    weapon.id === 'spadeChain' ||
+    weapon.id === 'devilsknife' ||
+    weapon.id === 'smartHalberd' ||
+    weapon.id === 'acidGlass' ||
+    weapon.id === 'bigShotCannon' ||
+    weapon.id === 'tvBroadcast' ||
+    weapon.id === 'shadowMantle' ||
+    weapon.id === 'blackKnife' ||
+    weapon.id === 'pumpkinLantern' ||
+    weapon.id === 'titanBeam' ||
+    weapon.id === 'hammerOfJustice' ||
+    weapon.id === 'torielFire' ||
+    weapon.id === 'ghostTears' ||
+    weapon.id === 'papyrusBone' ||
+    weapon.id === 'dummyMissiles' ||
+    weapon.id === 'royalSpear' ||
+    weapon.id === 'spiderWeb' ||
+    weapon.id === 'asgoreTrident' ||
+    weapon.id === 'dtMemory'
+  ) {
+    let baseAngle = player.aimAngle ?? 0;
+    const nearest = game.enemies
+      .map((enemy) => ({ enemy, dist: distance(player, enemy) }))
+      .sort((a, b) => a.dist - b.dist)[0]?.enemy;
+    if (game.aimMode !== 'manual' && nearest) {
+      baseAngle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+    }
+
+    // Melee + Wave Hybrid Weapons (Roaring Knight Black Knife, Gerson Hammer of Justice, Asgore Crimson Trident)
+    if (weapon.id === 'blackKnife' || weapon.id === 'hammerOfJustice' || weapon.id === 'asgoreTrident') {
+      const isHammer = weapon.id === 'hammerOfJustice';
+      const isAsgore = weapon.id === 'asgoreTrident';
+      const slashRadius = weapon.radius * player.area * (awakened ? 1.32 : 1);
+      const slashArc = weapon.arc * (awakened ? 1.25 : 1);
+      const slashDmg = getPlayerDamage(player, weapon.damage * boost * (awakened ? 1.4 : 1));
+      game.bullets.push({
+        x: player.x,
+        y: player.y,
+        vx: 0,
+        vy: 0,
+        radius: slashRadius,
+        damage: slashDmg,
+        life: weapon.life + (awakened ? 0.06 : 0),
+        maxLife: weapon.life + (awakened ? 0.06 : 0),
+        pierce: 999,
+        color: isAsgore ? '#ef4444' : isHammer ? '#4ade80' : '#f8fafc',
+        spin: 0,
+        angle: baseAngle,
+        arc: awakened ? Math.PI * 1.5 : slashArc,
+        knockback: weapon.knockback,
+        slow: isHammer ? 1.1 : 0,
+        type: 'katana',
+        awakened,
+        hitIds: new Set(),
+      });
+      const waveCount = isAsgore ? (awakened ? 7 : 5) : awakened ? 5 : 3;
+      for (let i = 0; i < waveCount; i += 1) {
+        const off = (i / (waveCount - 1) - 0.5) * (awakened ? 0.92 : isAsgore ? 0.62 : 0.45);
+        const a = baseAngle + off;
+        game.bullets.push({
+          x: player.x + Math.cos(a) * 26,
+          y: player.y + Math.sin(a) * 26,
+          vx: Math.cos(a) * (isAsgore ? 960 : isHammer ? 760 : 900),
+          vy: Math.sin(a) * (isAsgore ? 960 : isHammer ? 760 : 900),
+          radius: (isAsgore ? 20 : isHammer ? 18 : 16) * player.area,
+          damage: getPlayerDamage(player, weapon.damage * boost * (isAsgore ? 0.92 : 0.78)),
+          life: isAsgore ? 1.2 : 1.05,
+          pierce: isAsgore ? (awakened ? 18 : 11) : awakened ? 14 : 7,
+          color: isAsgore
+            ? (i % 2 === 0 ? '#38bdf8' : '#fb923c')
+            : isHammer
+              ? (i % 2 === 0 ? '#4ade80' : '#facc15')
+              : (i % 2 === 0 ? '#f8fafc' : '#ef4444'),
+          spin: i * 0.5,
+          type: 'neoStar',
+          awakened,
+        });
+      }
+      queueSound(game, 'bat');
+      return;
+    }
+
+    const patternMap = {
+      lancerSpade: { count: awakened ? 6 : 3, spread: awakened ? 0.75 : 0.36, colors: ['#38bdf8', '#f8fafc'], type: 'blaster', homing: false, rockets: 0 },
+      spadeChain: { count: awakened ? 5 : 3, spread: awakened ? 0.62 : 0.32, colors: ['#60a5fa', '#e2e8f0'], type: 'railgun', homing: false, rockets: 0 },
+      devilsknife: { count: awakened ? 6 : 4, spread: awakened ? 0.95 : 0.55, colors: ['#a855f7', '#facc15', '#38bdf8', '#f43f5e'], type: 'boomer', homing: false, rockets: awakened ? 2 : 0 },
+      smartHalberd: { count: awakened ? 5 : 3, spread: awakened ? 0.7 : 0.4, colors: ['#22d3ee', '#4ade80'], type: 'kunai', homing: true, rockets: 0 },
+      acidGlass: { count: awakened ? 6 : 4, spread: awakened ? 0.8 : 0.48, colors: ['#4ade80', '#22d3ee'], type: 'blaster', homing: false, rockets: awakened ? 1 : 0 },
+      bigShotCannon: { count: awakened ? 5 : 3, spread: awakened ? 0.66 : 0.34, colors: ['#facc15', '#ec4899'], type: 'neoStar', homing: false, rockets: awakened ? 2 : 1 },
+      tvBroadcast: { count: awakened ? 6 : 3, spread: awakened ? 0.72 : 0.3, colors: ['#ef4444', '#22c55e', '#38bdf8'], type: 'railgun', homing: false, rockets: 0 },
+      shadowMantle: { count: awakened ? 7 : 5, spread: awakened ? 0.88 : 0.56, colors: ['#f97316', '#ef4444', '#a855f7'], type: 'flame', homing: false, rockets: awakened ? 2 : 0 },
+      pumpkinLantern: { count: awakened ? 5 : 3, spread: awakened ? 0.8 : 0.48, colors: ['#fb923c', '#facc15'], type: 'blaster', homing: true, rockets: awakened ? 2 : 0 },
+      titanBeam: { count: awakened ? 5 : 3, spread: awakened ? 0.58 : 0.28, colors: ['#c084fc', '#e879f9', '#f8fafc'], type: 'railgun', homing: false, rockets: awakened ? 2 : 0 },
+      torielFire: { count: awakened ? 8 : 5, spread: awakened ? 0.88 : 0.52, colors: ['#fb923c', '#facc15', '#c084fc'], type: 'flame', homing: true, rockets: awakened ? 2 : 1 },
+      ghostTears: { count: awakened ? 9 : 6, spread: awakened ? 0.96 : 0.62, colors: ['#93c5fd', '#f8fafc'], type: 'frost', homing: false, rockets: awakened ? 1 : 0 },
+      papyrusBone: { count: awakened ? 8 : 5, spread: awakened ? 0.86 : 0.52, colors: ['#38bdf8', '#f8fafc'], type: 'sansBone', homing: false, rockets: awakened ? 2 : 0 },
+      dummyMissiles: { count: awakened ? 7 : 4, spread: awakened ? 0.78 : 0.46, colors: ['#facc15', '#ef4444'], type: 'blaster', homing: true, rockets: awakened ? 5 : 3 },
+      royalSpear: { count: awakened ? 8 : 5, spread: awakened ? 0.82 : 0.46, colors: ['#38bdf8', '#e0f2fe'], type: 'justiceSpear', homing: false, rockets: awakened ? 2 : 0 },
+      spiderWeb: { count: awakened ? 8 : 5, spread: awakened ? 0.92 : 0.58, colors: ['#c084fc', '#f472b6'], type: 'boomer', homing: false, rockets: awakened ? 2 : 0 },
+      dtMemory: { count: awakened ? 9 : 6, spread: awakened ? 0.98 : 0.66, colors: ['#f8fafc', '#94a3b8'], type: 'blaster', homing: true, rockets: awakened ? 3 : 1 },
+    };
+    const cfg = patternMap[weapon.id];
+    for (let i = 0; i < cfg.count; i += 1) {
+      const off = cfg.count === 1 ? 0 : i / (cfg.count - 1) - 0.5;
+      const a = baseAngle + off * cfg.spread;
+      game.bullets.push({
+        x: player.x + Math.cos(a) * 24,
+        y: player.y + Math.sin(a) * 24,
+        vx: Math.cos(a) * (awakened ? weapon.speed * 1.18 : weapon.speed),
+        vy: Math.sin(a) * (awakened ? weapon.speed * 1.18 : weapon.speed),
+        radius: weapon.radius * player.area * (awakened ? 1.22 : 1),
+        damage: getPlayerDamage(player, weapon.damage * boost * (awakened ? 1.32 : 1)),
+        life: weapon.life,
+        pierce: awakened ? weapon.pierce + 6 : weapon.pierce,
+        homing: cfg.homing,
+        slow: weapon.slow ?? 0,
+        color: cfg.colors[i % cfg.colors.length],
+        spin: i * 0.5,
+        type: cfg.type,
+        awakened,
+      });
+    }
+    for (let r = 0; r < cfg.rockets; r += 1) {
+      const ra = baseAngle + (r % 2 === 0 ? -0.45 : 0.45);
+      game.skillProjectiles.push({
+        kind: 'rocket',
+        x: player.x + Math.cos(ra) * 22,
+        y: player.y + Math.sin(ra) * 22,
+        vx: Math.cos(ra) * 480,
+        vy: Math.sin(ra) * 480,
+        radius: 12,
+        blast: 130 * player.area,
+        damage: getPlayerDamage(player, weapon.damage * boost * 1.1),
+        life: 2.0,
+        homing: true,
+        color: cfg.colors[r % cfg.colors.length],
+        awakened: true,
+      });
+    }
+    queueSound(game, weapon.id === 'titanBeam' || weapon.id === 'tvBroadcast' ? 'railgun' : 'shoot');
+    return;
+  }
+
   let baseAngle = player.aimAngle ?? 0;
   if (game.aimMode !== 'manual') {
     const nearest = game.enemies
@@ -4153,7 +6273,7 @@ function fireWeapon(game) {
 
 function updateOrbit(game, delta) {
   const player = game.player;
-  const weapon = weapons[player.weaponIndex];
+  const weapon = weapons[player.weaponIndex] ?? weapons[0];
 
   if (weapon.id !== 'orbit') return;
 
@@ -4179,6 +6299,34 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
 
   let delta = rawDelta;
   game.ultImpactFlash = Math.max(0, (game.ultImpactFlash ?? 0) - rawDelta);
+  if (game.deathCutscene) {
+    game.deathCutscene.timer -= rawDelta;
+    if (game.deathCutscene.mode === 'awaken') {
+      if (!game.deathCutscene.executed && game.deathCutscene.timer <= game.deathCutscene.impactAt) {
+        game.deathCutscene.executed = true;
+        executeDeathAwakenSkill(game, game.deathCutscene);
+      }
+      if (game.deathCutscene.timer > game.deathCutscene.impactAt) {
+        // Full anime freeze-frame slow-motion during death/awakening cutscene!
+        delta = rawDelta * 0.04;
+      }
+      if (game.deathCutscene.timer <= 0) {
+        game.deathCutscene = null;
+      }
+    } else if (game.deathCutscene.mode === 'finalDeath') {
+      // Dramatic slow-motion freeze during Final Death Anime, then transition cleanly to Game Over!
+      game.shake = Math.max(0, game.shake - rawDelta * 14);
+      game.particles = game.particles
+        .map((p) => ({ ...p, x: p.x + p.vx * rawDelta * 0.25, y: p.y + p.vy * rawDelta * 0.25, life: p.life - rawDelta * 0.6 }))
+        .filter((p) => p.life > 0);
+      if (game.deathCutscene.timer <= 0) {
+        game.deathCutscene = null;
+        game.over = true;
+        game.running = false;
+      }
+      return;
+    }
+  }
   if (game.ultCutscene) {
     game.ultCutscene.timer -= rawDelta;
     if (!game.ultCutscene.executed && game.ultCutscene.timer <= game.ultCutscene.impactAt) {
@@ -4453,31 +6601,31 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
   // 🌈 ASRIEL DREEMURR PASSIVE STAR BLAZING + CHAOS SABER SYNERGY (HYPER GONER!)
   if (player.asrielHero && game.enemies.length > 0) {
     const rainbowPalette = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7', '#ec4899'];
-    player.asrielStarTimer = (player.asrielStarTimer ?? 2.5) - delta;
+    player.asrielStarTimer = (player.asrielStarTimer ?? 1.9) - delta;
     if (player.asrielStarTimer <= 0) {
-      player.asrielStarTimer = 2.5;
+      player.asrielStarTimer = 1.9;
       const nearest = game.enemies
         .map((e) => ({ e, dist: distance(player, e) }))
         .sort((a, b) => a.dist - b.dist)[0]?.e;
       const aimA = nearest
         ? Math.atan2(nearest.y - player.y, nearest.x - player.x)
         : (player.aimAngle ?? 0);
-      for (let i = 0; i < 5; i += 1) {
-        const a = aimA + (i / 4 - 0.5) * 0.9;
+      for (let i = 0; i < 7; i += 1) {
+        const a = aimA + (i / 6 - 0.5) * 1.05;
         game.bullets.push({
           x: player.x + Math.cos(a) * 22,
           y: player.y + Math.sin(a) * 22,
-          vx: Math.cos(a) * 720,
-          vy: Math.sin(a) * 720,
-          radius: 14 * player.area,
-          damage: getPlayerDamage(player, 92),
-          life: 1.2,
-          pierce: 6,
-          slow: 0.7,
+          vx: Math.cos(a) * 760,
+          vy: Math.sin(a) * 760,
+          radius: 15 * player.area,
+          damage: getPlayerDamage(player, 145),
+          life: 1.25,
+          pierce: 8,
+          slow: 0.9,
           color: rainbowPalette[i % rainbowPalette.length],
           spin: i * 0.6,
           homing: true,
-          blast: 72 * player.area,
+          blast: 84 * player.area,
           type: 'asrielStar',
           awakened: true,
           hitIds: new Set(),
@@ -4487,10 +6635,10 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
     }
 
     if (weapons[player.weaponIndex]?.id === 'chaosSaber') {
-      player.asrielSynergyTimer = (player.asrielSynergyTimer ?? 3.2) - delta;
+      player.asrielSynergyTimer = (player.asrielSynergyTimer ?? 2.4) - delta;
       if (player.asrielSynergyTimer <= 0) {
-        player.asrielSynergyTimer = 3.2;
-        const vortexR = 380 * player.area;
+        player.asrielSynergyTimer = 2.4;
+        const vortexR = 420 * player.area;
         game.enemies.forEach((enemy) => {
           const d = distance(player, enemy);
           if (d < vortexR + enemy.radius) {
@@ -4498,7 +6646,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
             const pullDist = Math.min(d * 0.42, enemy.boss ? 24 : 115);
             enemy.x = clamp(enemy.x + Math.cos(pullA) * pullDist, 30, world.width - 30);
             enemy.y = clamp(enemy.y + Math.sin(pullA) * pullDist, 30, world.height - 30);
-            applyDamageToEnemy(enemy, getPlayerDamage(player, 155));
+            applyDamageToEnemy(enemy, getPlayerDamage(player, 220));
             enemy.slow = Math.max(enemy.slow ?? 0, 1.8);
           }
         });
@@ -4508,7 +6656,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
           vx: 0,
           vy: 0,
           radius: 65,
-          damage: getPlayerDamage(player, 110),
+          damage: getPlayerDamage(player, 165),
           life: 0.42,
           maxLife: 0.42,
           pierce: 999,
@@ -4666,7 +6814,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
             vx: Math.cos(inA) * 700,
             vy: Math.sin(inA) * 700,
             radius: 15 * player.area,
-            damage: getPlayerDamage(player, 4920),
+            damage: getPlayerDamage(player, 3400),
             life: 0.72,
             pierce: 8,
             color: '#38bdf8',
@@ -4714,26 +6862,52 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
   const totalMoveY = moveY + mouseY;
   const moveLength = Math.hypot(totalMoveX, totalMoveY) || 1;
 
+  const prevX = player.x;
+  const prevY = player.y;
   player.x = clamp(player.x + (totalMoveX / moveLength) * player.speed * playerSpeedFactor * delta, 24, world.width - 24);
   player.y = clamp(player.y + (totalMoveY / moveLength) * player.speed * playerSpeedFactor * delta, 24, world.height - 24);
+  const movedDist = Math.hypot(player.x - prevX, player.y - prevY);
+  player.isMoving = movedDist > 0.35;
+  player.moveDirX = player.isMoving ? (player.x - prevX) / movedDist : 0;
+  player.trail = player.trail || [];
+  if (player.isMoving) {
+    player.trailTick = (player.trailTick ?? 0) + delta;
+    if (player.trailTick >= 0.038) {
+      player.trailTick = 0;
+      player.trail.push({ x: prevX, y: prevY, life: 0.24 });
+      if (player.trail.length > 6) player.trail.shift();
+    }
+  }
+  player.trail = player.trail
+    .map((pt) => ({ ...pt, life: pt.life - delta }))
+    .filter((pt) => pt.life > 0);
   player.invincible = Math.max(0, player.invincible - delta);
   player.floweySaveCd = Math.max(0, (player.floweySaveCd ?? 0) - delta);
   player.asrielRefuseCd = Math.max(0, (player.asrielRefuseCd ?? 0) - delta);
-  player.ultCharge = Math.min(100, (player.ultCharge ?? 0) + delta * 3.8);
+  player.ultCooldown = Math.max(0, (player.ultCooldown ?? 0) - delta);
+  player.ultCharge =
+    player.ultCooldown <= 0
+      ? 100
+      : clamp(((ULT_COOLDOWN_SECONDS - player.ultCooldown) / ULT_COOLDOWN_SECONDS) * 100, 0, 99.9);
   if (player.regen > 0 && player.hp > 0) {
     player.hp = Math.min(player.maxHp, player.hp + player.regen * delta);
   }
 
+  const cssW = canvas._cssWidth || canvas.width;
+  const cssH = canvas._cssHeight || canvas.height;
+  const viewScale = canvas._viewScale || 1;
+  const viewW = cssW / viewScale;
+  const viewH = cssH / viewScale;
   const camera = {
-    width: canvas.width,
-    height: canvas.height,
-    x: clamp(player.x - canvas.width / 2, 0, world.width - canvas.width),
-    y: clamp(player.y - canvas.height / 2, 0, world.height - canvas.height),
+    width: viewW,
+    height: viewH,
+    x: clamp(player.x - viewW / 2, 0, Math.max(0, world.width - viewW)),
+    y: clamp(player.y - viewH / 2, 0, Math.max(0, world.height - viewH)),
   };
 
   if (input.aim?.active) {
-    const worldAimX = camera.x + input.aim.x;
-    const worldAimY = camera.y + input.aim.y;
+    const worldAimX = camera.x + input.aim.x / viewScale;
+    const worldAimY = camera.y + input.aim.y / viewScale;
     player.aimAngle = Math.atan2(worldAimY - player.y, worldAimX - player.x);
   } else if (Math.hypot(totalMoveX, totalMoveY) > 0.12) {
     player.aimAngle = Math.atan2(totalMoveY, totalMoveX);
@@ -4763,7 +6937,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
   }
 
   player.cooldown -= delta;
-  const weapon = weapons[player.weaponIndex];
+  const weapon = weapons[player.weaponIndex] ?? weapons[0];
   if (player.cooldown <= 0) {
     fireWeapon(game);
     player.cooldown = (weapon.cooldown ?? 0.4) / player.fireRate;
@@ -5017,11 +7191,16 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
     }
   }
 
-  // === Combat Pet AI (50종 펫 · 5등급 파워 스케일링 · 6종 전투 스타일) ===
+  // === Combat Pet AI (85종 펫 · 7등급 파워 스케일링 · 6종 전투 스타일) ===
   if (game.pet) {
     const pet = game.pet;
     const plv = pet.level ?? 1;
     const pMult = (pet.powerMult ?? 1) * (1 + (plv - 1) * 0.32);
+    const isImmortal = pet.rarity === 'immortal';
+    const isTranscendent = pet.rarity === 'transcendent';
+    const isTranscendentPlus = isTranscendent || isImmortal;
+    const isMythicPlus = pet.rarity === 'mythic' || isTranscendentPlus;
+    const cdScale = isImmortal ? 0.78 : isTranscendent ? 0.88 : 1;
     const followX = player.x - 44 + Math.cos(game.time * 2.2) * 14;
     const followY = player.y + 24 + Math.sin(game.time * 3.1) * 10;
 
@@ -5038,10 +7217,10 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
     if (pet.style === 'healFire') {
       pet.healTimer = (pet.healTimer ?? 6) - delta;
       if (pet.healTimer <= 0 && player.hp > 0) {
-        const healAmt = Math.round((4 + plv * 2) * Math.min(2.2, pet.powerMult ?? 1));
+        const healAmt = Math.round((4 + plv * 2) * Math.min(3.4, pet.powerMult ?? 1));
         player.hp = Math.min(player.maxHp, player.hp + healAmt);
-        addParticles(game, player.x, player.y, '#4ade80', 10);
-        pet.healTimer = 5.8;
+        addParticles(game, player.x, player.y, isImmortal ? '#fef08a' : '#4ade80', isTranscendentPlus ? 16 : 10);
+        pet.healTimer = isImmortal ? 4.6 : isTranscendent ? 5.1 : 5.8;
       }
     }
 
@@ -5049,107 +7228,136 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
       const target = game.enemies
         .map((e) => ({ e, dist: distance(pet, e) }))
         .sort((a, b) => a.dist - b.dist)[0]?.e;
-      if (target && distance(pet, target) < 500) {
+      if (target && distance(pet, target) < (isTranscendentPlus ? 580 : 500)) {
         const a = Math.atan2(target.y - pet.y, target.x - pet.x);
-        const isHighTier = pet.rarity === 'legend' || pet.rarity === 'mythic';
+        const isHighTier = pet.rarity === 'legend' || isMythicPlus;
 
         if (pet.style === 'lunge') {
           pet.lungeTimer = 0.24;
-          pet.lungeVx = Math.cos(a) * 650;
-          pet.lungeVy = Math.sin(a) * 650;
+          pet.lungeVx = Math.cos(a) * (isTranscendentPlus ? 760 : 650);
+          pet.lungeVy = Math.sin(a) * (isTranscendentPlus ? 760 : 650);
           applyDamageToEnemy(target, getPlayerDamage(player, 46 * pMult));
           target.slow = Math.max(target.slow ?? 0, 0.75);
-          addParticles(game, target.x, target.y, pet.color, isHighTier ? 14 : 9);
+          if (isTranscendentPlus) {
+            const splashR = isImmortal ? 105 : 72;
+            game.bullets.push({
+              x: target.x,
+              y: target.y,
+              vx: 0,
+              vy: 0,
+              radius: 14,
+              damage: getPlayerDamage(player, 28 * pMult),
+              life: 0.26,
+              maxLife: 0.26,
+              pierce: 999,
+              color: pet.rarityColor || '#2dd4bf',
+              spin: 0,
+              type: 'shockwave',
+              blast: splashR,
+              hitIds: new Set([target.id]),
+            });
+          }
+          addParticles(game, target.x, target.y, pet.color, isTranscendentPlus ? 18 : isHighTier ? 14 : 9);
           queueSound(game, 'hit');
-          pet.cooldown = Math.max(0.65, 1.3 - plv * 0.09);
+          pet.cooldown = Math.max(0.48, (1.3 - plv * 0.09) * cdScale);
         } else if (pet.style === 'bolt') {
-          const shots = pet.rarity === 'mythic' ? 3 : pet.rarity === 'legend' ? 2 : 1;
+          const shots = isImmortal ? 5 : isTranscendent ? 4 : pet.rarity === 'mythic' ? 3 : pet.rarity === 'legend' ? 2 : 1;
           for (let i = 0; i < shots; i += 1) {
-            const offset = shots === 1 ? 0 : (i / (shots - 1) - 0.5) * 0.22;
+            const offset = shots === 1 ? 0 : (i / (shots - 1) - 0.5) * (shots >= 4 ? 0.34 : 0.22);
             const sa = a + offset;
             game.skillProjectiles.push({
               kind: 'droneMissile',
               x: pet.x,
               y: pet.y,
-              vx: Math.cos(sa) * 780,
-              vy: Math.sin(sa) * 780,
-              radius: isHighTier ? 8 : 6,
+              vx: Math.cos(sa) * 820,
+              vy: Math.sin(sa) * 820,
+              radius: isTranscendentPlus ? 9.5 : isHighTier ? 8 : 6,
               damage: getPlayerDamage(player, 34 * pMult),
-              life: 1.2,
-              pierce: 2 + Math.floor(plv / 2),
+              life: 1.25,
+              pierce: (isTranscendentPlus ? 4 : 2) + Math.floor(plv / 2),
               awakened: isHighTier || plv >= 5,
             });
           }
           queueSound(game, 'shoot');
-          pet.cooldown = Math.max(0.48, 0.98 - plv * 0.08);
+          pet.cooldown = Math.max(0.36, (0.98 - plv * 0.08) * cdScale);
         } else if (pet.style === 'poison') {
           game.fireZones.push({
             x: target.x,
             y: target.y,
-            radius: (56 + plv * 7) * player.area * (isHighTier ? 1.25 : 1),
+            radius:
+              (56 + plv * 7) *
+              player.area *
+              (isImmortal ? 1.65 : isTranscendent ? 1.45 : isHighTier ? 1.25 : 1),
             damage: getPlayerDamage(player, 18 * pMult),
-            life: 3.6,
+            life: isTranscendentPlus ? 4.4 : 3.6,
             tick: 0,
             poison: true,
             awakened: isHighTier,
           });
-          addParticles(game, target.x, target.y, '#22c55e', 10);
-          pet.cooldown = Math.max(1.65, 2.7 - plv * 0.16);
+          addParticles(game, target.x, target.y, isTranscendentPlus ? pet.rarityColor : '#22c55e', 12);
+          pet.cooldown = Math.max(1.25, (2.7 - plv * 0.16) * cdScale);
         } else if (pet.style === 'healFire') {
-          const fan = pet.rarity === 'mythic' ? 5 : 3;
+          const fan = isImmortal ? 7 : isTranscendent ? 6 : pet.rarity === 'mythic' ? 5 : 3;
           for (let i = 0; i < fan; i += 1) {
-            const fa = a + (i / (fan - 1) - 0.5) * 0.5;
+            const fa = a + (i / (fan - 1) - 0.5) * (fan >= 6 ? 0.68 : 0.5);
             game.skillProjectiles.push({
               kind: 'droneMissile',
               x: pet.x,
               y: pet.y,
-              vx: Math.cos(fa) * 680,
-              vy: Math.sin(fa) * 680,
-              radius: isHighTier ? 8 : 6,
+              vx: Math.cos(fa) * 700,
+              vy: Math.sin(fa) * 700,
+              radius: isTranscendentPlus ? 9 : isHighTier ? 8 : 6,
               damage: getPlayerDamage(player, 24 * pMult),
-              life: 1.05,
-              pierce: 2,
+              life: 1.1,
+              pierce: isTranscendentPlus ? 3 : 2,
               awakened: isHighTier || plv >= 4,
             });
           }
           queueSound(game, 'flame');
-          pet.cooldown = Math.max(0.75, 1.38 - plv * 0.09);
+          pet.cooldown = Math.max(0.55, (1.38 - plv * 0.09) * cdScale);
         } else if (pet.style === 'lightning') {
-          const strikes = pet.rarity === 'mythic' ? 4 : pet.rarity === 'legend' ? 3 : 2;
+          const strikes = isImmortal ? 7 : isTranscendent ? 5 : pet.rarity === 'mythic' ? 4 : pet.rarity === 'legend' ? 3 : 2;
           const targets = game.enemies
-            .filter((e) => distance(pet, e) < 520)
+            .filter((e) => distance(pet, e) < (isTranscendentPlus ? 600 : 520))
             .sort(() => Math.random() - 0.5)
             .slice(0, strikes);
           targets.forEach((enemy) => {
             applyDamageToEnemy(enemy, getPlayerDamage(player, 44 * pMult));
             enemy.slow = Math.max(enemy.slow ?? 0, 0.7);
-            addParticles(game, enemy.x, enemy.y, pet.rarityColor || '#facc15', 10);
+            addParticles(game, enemy.x, enemy.y, pet.rarityColor || '#facc15', isTranscendentPlus ? 14 : 10);
             game.lightningEffects.push({
               x: enemy.x,
               y: enemy.y,
               color: pet.rarityColor || '#38bdf8',
-              life: 0.22,
-              maxLife: 0.22,
+              life: 0.25,
+              maxLife: 0.25,
             });
           });
           if (targets.length > 0) queueSound(game, 'hit');
-          pet.cooldown = Math.max(0.95, 1.7 - plv * 0.12);
+          pet.cooldown = Math.max(0.72, (1.7 - plv * 0.12) * cdScale);
         } else {
           // breath: explosive dragon/apex breath!
-          game.skillProjectiles.push({
-            kind: 'rocket',
-            x: pet.x,
-            y: pet.y,
-            vx: Math.cos(a) * 580,
-            vy: Math.sin(a) * 580,
-            radius: isHighTier ? 14 : 11,
-            blast: (92 + plv * 11) * player.area * (pet.rarity === 'mythic' ? 1.25 : 1),
-            damage: getPlayerDamage(player, 58 * pMult),
-            life: 1.85,
-            awakened: isHighTier,
-          });
+          const breathCount = isImmortal ? 3 : isTranscendent ? 2 : 1;
+          for (let i = 0; i < breathCount; i += 1) {
+            const ba = breathCount === 1 ? a : a + (i / (breathCount - 1) - 0.5) * 0.28;
+            game.skillProjectiles.push({
+              kind: 'rocket',
+              x: pet.x,
+              y: pet.y,
+              vx: Math.cos(ba) * 600,
+              vy: Math.sin(ba) * 600,
+              radius: isTranscendentPlus ? 16 : isHighTier ? 14 : 11,
+              blast:
+                (92 + plv * 11) *
+                player.area *
+                (isImmortal ? 1.55 : isTranscendent ? 1.4 : pet.rarity === 'mythic' ? 1.25 : 1),
+              damage: getPlayerDamage(player, 58 * pMult),
+              life: 1.9,
+              awakened: isHighTier,
+            });
+          }
           queueSound(game, 'flame');
-          pet.cooldown = Math.max(1.0, 1.78 - plv * 0.13);
+          pet.cooldown = Math.max(0.78, (1.78 - plv * 0.13) * cdScale);
         }
       }
     }
@@ -5295,6 +7503,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
   updateOrbit(game, delta);
 
   game.bullets = game.bullets.filter((bullet) => {
+    if (!bullet.hitIds) bullet.hitIds = new Set();
     if (bullet.homing && game.enemies.length > 0) {
       const target = game.enemies
         .map((e) => ({ e, dist: distance(bullet, e) }))
@@ -5884,7 +8093,11 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
             ? Math.round(Math.max(10, enemy.damage) * 130)
             : player.floweyHero
               ? Math.round(Math.max(10, enemy.damage) * 48)
-              : baseHit;
+              : player.friskHero
+                ? Math.min(5, baseHit)
+                : (player.canonHitScale ?? 1) > 1
+                  ? Math.round(Math.max(8, baseHit) * player.canonHitScale)
+                  : baseHit;
         player.hp = Math.max(0, player.hp - dmgTaken);
         if (player.neoHero) addFloatingText(game, player.x, player.y - 28, `-${dmgTaken.toLocaleString()} (NEO 약점!)`, '#f472b6', 17);
         player.invincible = 0.55 + player.invincibleBonus;
@@ -5900,8 +8113,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
         }
         if (player.hp <= 0) {
           if (!tryHeroDeathAwakening(game)) {
-            game.over = true;
-            game.running = false;
+            triggerFinalDeathAnim(game);
           }
         }
       }
@@ -5910,10 +8122,6 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
     if (enemy.hp > 0) return true;
 
     game.kills += 1;
-    player.ultCharge = Math.min(
-      100,
-      (player.ultCharge ?? 0) + (enemy.boss ? 50 : enemy.elite ? 25 : 6),
-    );
     if (activeHero?.stats?.lifestealKills) {
       game.vampireKillCounter = (game.vampireKillCounter ?? 0) + 1;
       if (game.vampireKillCounter >= activeHero.stats.lifestealKills) {
@@ -5951,13 +8159,10 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
 
       // 🌈 Asriel Dreemurr Special Twist: 10% chance to fade away (die) at the end of every chapter!
       if (player.asrielHero && Math.random() < 0.1) {
-        player.hp = 0;
-        game.over = true;
-        game.running = false;
         game.bossClearText = '🌸 챕터 종료 10% 확률 발동 · 아스리엘의 영혼이 흩어져 사망했습니다...';
         addParticles(game, player.x, player.y, '#e879f9', 48);
         addFloatingText(game, player.x, player.y - 44, '🌸 10% 소멸 발동 · 아스리엘 사망...', '#e879f9', 22);
-        queueSound(game, 'hurt');
+        triggerFinalDeathAnim(game, '* 챕터가 끝나는 순간... 나의 영혼이 꽃잎처럼 흩어져 가고 있어...');
         return false;
       }
 
@@ -5989,7 +8194,11 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
               ? Math.round(Math.max(12, enemy.damage) * 130)
               : player.floweyHero
                 ? Math.round(Math.max(12, enemy.damage) * 48)
-                : baseHit;
+                : player.friskHero
+                  ? Math.min(5, baseHit)
+                  : (player.canonHitScale ?? 1) > 1
+                    ? Math.round(Math.max(10, baseHit) * player.canonHitScale)
+                    : baseHit;
           player.hp = Math.max(0, player.hp - dmgTaken);
           if (player.neoHero) addFloatingText(game, player.x, player.y - 28, `-${dmgTaken.toLocaleString()} (NEO 약점!)`, '#f472b6', 17);
           player.invincible = 0.55 + player.invincibleBonus;
@@ -6004,8 +8213,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
           }
           if (player.hp <= 0) {
             if (!tryHeroDeathAwakening(game)) {
-              game.over = true;
-              game.running = false;
+              triggerFinalDeathAnim(game);
             }
           }
         }
@@ -6079,7 +8287,11 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
             ? Math.round(Math.max(10, eb.damage) * 130)
             : player.floweyHero
               ? Math.round(Math.max(10, eb.damage) * 48)
-              : baseHit;
+              : player.friskHero
+                ? Math.min(5, baseHit)
+                : (player.canonHitScale ?? 1) > 1
+                  ? Math.round(Math.max(8, baseHit) * player.canonHitScale)
+                  : baseHit;
         player.hp = Math.max(0, player.hp - dmgTaken);
         if (player.neoHero) addFloatingText(game, player.x, player.y - 28, `-${dmgTaken.toLocaleString()} (NEO 약점!)`, '#f472b6', 17);
         player.invincible = 0.5 + player.invincibleBonus;
@@ -6096,8 +8308,7 @@ function updateGame(game, input, canvas, rawDelta, onEarnGold, onEarnLobbyCoins,
         }
         if (player.hp <= 0) {
           if (!tryHeroDeathAwakening(game)) {
-            game.over = true;
-            game.running = false;
+            triggerFinalDeathAnim(game);
           }
         }
       }
@@ -7002,18 +9213,236 @@ function drawEnemyArt(context, enemy, game, player) {
   context.fillRect(enemy.x - r, enemy.y + r + 8, r * 2 * hpRatio, 5);
 }
 
+function drawHeroHeldWeapon(context, player, hero, weapon, t) {
+  if (!weapon) return;
+  const aim = player.aimAngle ?? 0;
+  const cdTotal = Math.max(0.15, (weapon.cooldown ?? 0.5) / Math.max(0.5, player.fireRate ?? 1));
+  const cdRatio = clamp((player.cooldown ?? 0) / cdTotal, 0, 1);
+  // Crisp firing kickback recoil right after shooting!
+  const recoil = cdRatio > 0.72 ? Math.sin(((cdRatio - 0.72) / 0.28) * Math.PI) * 7 : 0;
+  const wColor = weapon.color || hero.ultColor || '#38bdf8';
+  const wId = weapon.id;
+
+  context.save();
+  context.translate(player.x, player.y + 2);
+  context.rotate(aim);
+  context.translate(18 - recoil, 6);
+  context.shadowColor = wColor;
+  context.shadowBlur = 12;
+
+  if (wId === 'gaster') {
+    // 💀 Floating Mini Gaster Blaster aimed toward enemies!
+    context.fillStyle = '#f8fafc';
+    context.strokeStyle = '#020617';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.ellipse(6, -10, 11, 7.5, 0, 0, Math.PI * 2);
+    context.fill();
+    context.stroke();
+    context.fillStyle = '#020617';
+    context.beginPath();
+    context.arc(9, -11, 2.6, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#38bdf8';
+    context.beginPath();
+    context.arc(9, -11, 1.3, 0, Math.PI * 2);
+    context.fill();
+  } else if (wId === 'devilsknife') {
+    // 🃏 Spinning Purple-Gold Devilsknife Scythe!
+    context.save();
+    context.translate(8, 0);
+    context.rotate(t * 7);
+    context.fillStyle = '#7c3aed';
+    context.strokeStyle = '#facc15';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(-12, -2);
+    context.quadraticCurveTo(2, -16, 15, -4);
+    context.quadraticCurveTo(4, -5, -12, 3);
+    context.closePath();
+    context.fill();
+    context.stroke();
+    context.restore();
+  } else if (wId === 'hammerOfJustice') {
+    // 🔨 Heavy Emerald-Gold Hammer of Justice!
+    context.fillStyle = '#92400e';
+    context.fillRect(-4, -2, 18, 4);
+    context.fillStyle = '#4ade80';
+    context.strokeStyle = '#facc15';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(10, -10, 10, 20, 3);
+    context.fill();
+    context.stroke();
+  } else if (
+    wId === 'chaosSaber' ||
+    wId === 'realKnife' ||
+    wId === 'voidBlade' ||
+    wId === 'blackKnife' ||
+    wId === 'determinationBlade' ||
+    wId === 'katana' ||
+    wId === 'lightchaser'
+  ) {
+    // ⚔️ Cel-Shaded Glowing Energy Blade / Sword with Metallic Guard!
+    const bladeGrad = context.createLinearGradient(0, 0, 26, 0);
+    if (wId === 'chaosSaber') {
+      bladeGrad.addColorStop(0, '#f43f5e');
+      bladeGrad.addColorStop(0.5, '#facc15');
+      bladeGrad.addColorStop(1, '#38bdf8');
+    } else if (wId === 'blackKnife') {
+      bladeGrad.addColorStop(0, '#09090b');
+      bladeGrad.addColorStop(0.75, '#1e293b');
+      bladeGrad.addColorStop(1, '#ffffff');
+    } else {
+      bladeGrad.addColorStop(0, wColor);
+      bladeGrad.addColorStop(1, '#ffffff');
+    }
+    // Hilt & Crossguard
+    context.fillStyle = '#1e293b';
+    context.fillRect(-6, -2, 8, 4);
+    context.fillStyle = '#facc15';
+    context.fillRect(1, -6, 3.2, 12);
+    // Razor Blade
+    context.fillStyle = bladeGrad;
+    context.strokeStyle = wId === 'blackKnife' ? '#f8fafc' : '#020617';
+    context.lineWidth = 1.6;
+    context.beginPath();
+    context.moveTo(4, -3.6);
+    context.lineTo(24, -1.6);
+    context.lineTo(29, 0);
+    context.lineTo(24, 1.6);
+    context.lineTo(4, 3.6);
+    context.closePath();
+    context.fill();
+    context.stroke();
+  } else if (wId === 'justiceSpear' || wId === 'trident' || wId === 'smartHalberd' || wId === 'spadeChain' || wId === 'royalSpear' || wId === 'asgoreTrident') {
+    // 🔱 Gleaming Energy Spear / Trident / Halberd!
+    context.strokeStyle = '#e2e8f0';
+    context.lineWidth = 2.6;
+    context.beginPath();
+    context.moveTo(-10, 0);
+    context.lineTo(20, 0);
+    context.stroke();
+    context.fillStyle = wColor;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 1.4;
+    context.beginPath();
+    context.moveTo(18, -5.5);
+    context.lineTo(31, 0);
+    context.lineTo(18, 5.5);
+    context.closePath();
+    context.fill();
+    context.stroke();
+  } else {
+    // 🔫 High-Tech Gradient Energy Cannon / Blaster with Glowing Core!
+    const gunGrad = context.createLinearGradient(0, -5, 0, 5);
+    gunGrad.addColorStop(0, '#64748b');
+    gunGrad.addColorStop(0.5, '#1e293b');
+    gunGrad.addColorStop(1, '#09090b');
+    context.fillStyle = gunGrad;
+    context.strokeStyle = wColor;
+    context.lineWidth = 1.8;
+    context.beginPath();
+    context.roundRect(-4, -4.5, 22, 9, 3);
+    context.fill();
+    context.stroke();
+    // Glowing Plasma Muzzle Ring
+    context.fillStyle = wColor;
+    context.beginPath();
+    context.arc(19, 0, 3.4, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = '#ffffff';
+    context.beginPath();
+    context.arc(19, 0, 1.4, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
+}
+
 function drawHeroArt(context, player, hero, game, weapon) {
   const t = game.time;
-  const idleBob = Math.sin(t * 7.5) * 1.8;
+  const runSpeed = player.isMoving ? 14 : 7.2;
+  const idleBob = Math.sin(t * runSpeed) * (player.isMoving ? 3.2 : 2.0);
+  const squashX = 1 + Math.sin(t * runSpeed) * (player.isMoving ? 0.055 : 0.03);
+  const squashY = 1 - Math.sin(t * runSpeed) * (player.isMoving ? 0.055 : 0.03);
+  const moveTilt = (player.moveDirX ?? 0) * 0.09;
+  const facing = Math.cos(player.aimAngle ?? 0) < -0.18 ? -1 : 1;
   const hitFlash = player.invincible > 0 && Math.floor(t * 24) % 2 === 0;
+  const themeClr = hero.ultColor || hero.accent || '#38bdf8';
 
   context.save();
 
-  // Ground drop shadow
-  context.fillStyle = 'rgba(0, 0, 0, 0.38)';
+  // 0. Anime Speed Motion Afterimages when moving!
+  if ((player.trail?.length ?? 0) > 0) {
+    player.trail.forEach((pt, idx) => {
+      const ratio = clamp(pt.life / 0.24, 0, 1);
+      context.save();
+      context.globalAlpha = ratio * ((player.awakeningStage ?? 0) >= 1 ? 0.34 : 0.2);
+      context.fillStyle = themeClr;
+      context.shadowColor = themeClr;
+      context.shadowBlur = 12;
+      context.beginPath();
+      context.ellipse(pt.x, pt.y, 13 + idx * 0.8, 18 + idx * 0.8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    });
+  }
+
+  // 0B. Soft Volumetric Backlight Radial Halo (Anime Hero Glow!)
+  const backGlow = context.createRadialGradient(player.x, player.y, 4, player.x, player.y, 44);
+  backGlow.addColorStop(0, `${themeClr}44`);
+  backGlow.addColorStop(0.55, `${themeClr}18`);
+  backGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  context.fillStyle = backGlow;
   context.beginPath();
-  context.ellipse(player.x, player.y + 22, 18, 6.5, 0, 0, Math.PI * 2);
+  context.arc(player.x, player.y, 44, 0, Math.PI * 2);
   context.fill();
+
+  // 1. Multi-Layered Soft Volumetric Ground Shadow + Rotating Character Energy Pedestal!
+  const shadowGrad = context.createRadialGradient(player.x, player.y + 25, 3, player.x, player.y + 25, 28);
+  shadowGrad.addColorStop(0, 'rgba(0, 0, 0, 0.56)');
+  shadowGrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.24)');
+  shadowGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+  context.fillStyle = shadowGrad;
+  context.beginPath();
+  context.ellipse(player.x, player.y + 25, 26, 9.5, 0, 0, Math.PI * 2);
+  context.fill();
+
+  context.save();
+  context.translate(player.x, player.y + 24);
+  context.scale(1, 0.36);
+  context.strokeStyle = themeClr;
+  context.globalAlpha = 0.42;
+  context.lineWidth = 2.4;
+  context.setLineDash([8, 6]);
+  context.beginPath();
+  context.arc(0, 0, 27 + Math.sin(t * 5) * 1.8, t * 1.4, t * 1.4 + Math.PI * 2);
+  context.stroke();
+  context.setLineDash([]);
+  context.restore();
+
+  // 2. Ambient Floating Signature Sparks / Embers Behind Hero!
+  context.save();
+  for (let sp = 0; sp < 6; sp += 1) {
+    const spAng = t * 1.9 + (Math.PI * 2 * sp) / 6;
+    const spLift = ((t * 26 + sp * 11) % 44) - 22;
+    const sx = player.x + Math.cos(spAng) * (24 + (sp % 3) * 6);
+    const sy = player.y - spLift * 0.8;
+    const spAlpha = clamp(1 - Math.abs(spLift) / 24, 0, 0.78);
+    context.globalAlpha = spAlpha;
+    context.fillStyle =
+      hero.id === 'asriel'
+        ? ['#f43f5e', '#facc15', '#4ade80', '#38bdf8', '#a855f7', '#ec4899'][sp]
+        : sp % 2 === 0
+          ? themeClr
+          : '#ffffff';
+    context.shadowColor = themeClr;
+    context.shadowBlur = 8;
+    context.beginPath();
+    context.arc(sx, sy, sp % 2 === 0 ? 2.6 : 1.8, 0, Math.PI * 2);
+    context.fill();
+  }
+  context.restore();
 
   // Immortal Black Market Aura
   if (game.bm?.immortal) {
@@ -7023,7 +9452,7 @@ function drawHeroArt(context, player, hero, game, weapon) {
     context.shadowColor = '#a855f7';
     context.shadowBlur = 16;
     context.beginPath();
-    context.arc(player.x, player.y, 31 + Math.sin(t * 6) * 3, 0, Math.PI * 2);
+    context.arc(player.x, player.y, 35 + Math.sin(t * 6) * 3, 0, Math.PI * 2);
     context.stroke();
     context.restore();
   }
@@ -7035,7 +9464,7 @@ function drawHeroArt(context, player, hero, game, weapon) {
     context.lineWidth = 3;
     context.globalAlpha = 0.72;
     context.beginPath();
-    context.arc(player.x, player.y, 36 + Math.sin(t * 8) * 4, 0, Math.PI * 2);
+    context.arc(player.x, player.y, 40 + Math.sin(t * 8) * 4, 0, Math.PI * 2);
     context.stroke();
     context.restore();
   }
@@ -7046,19 +9475,19 @@ function drawHeroArt(context, player, hero, game, weapon) {
     const auraClr = isSuper ? '#facc15' : (hero.ultColor || '#f97316');
     context.save();
     context.strokeStyle = auraClr;
-    context.lineWidth = isSuper ? 4 : 3;
+    context.lineWidth = isSuper ? 4.4 : 3.2;
     context.shadowColor = auraClr;
-    context.shadowBlur = isSuper ? 24 : 16;
-    context.globalAlpha = 0.78 + Math.sin(t * 14) * 0.18;
+    context.shadowBlur = isSuper ? 26 : 18;
+    context.globalAlpha = 0.82 + Math.sin(t * 14) * 0.16;
     context.beginPath();
-    context.arc(player.x, player.y, (isSuper ? 41 : 33) + Math.sin(t * 12) * 3, 0, Math.PI * 2);
+    context.arc(player.x, player.y, (isSuper ? 45 : 37) + Math.sin(t * 12) * 3, 0, Math.PI * 2);
     context.stroke();
     if (isSuper) {
       context.setLineDash([10, 8]);
       context.strokeStyle = '#ffffff';
-      context.lineWidth = 2.4;
+      context.lineWidth = 2.6;
       context.beginPath();
-      context.arc(player.x, player.y, 48 + Math.cos(t * 10) * 3, t * 2.4, t * 2.4 + Math.PI * 2);
+      context.arc(player.x, player.y, 52 + Math.cos(t * 10) * 3, t * 2.4, t * 2.4 + Math.PI * 2);
       context.stroke();
       context.setLineDash([]);
     }
@@ -7066,6 +9495,12 @@ function drawHeroArt(context, player, hero, game, weapon) {
   }
 
   context.translate(player.x, player.y + idleBob);
+  context.rotate(moveTilt);
+  // Crisp 1.28x HD Character Scale + Dynamic Squash-Stretch & Aim Direction Facing!
+  context.scale(facing * 1.28 * squashX, 1.28 * squashY);
+  // Subtle Premium Outer Rim Drop-Glow around entire character!
+  context.shadowColor = themeClr;
+  context.shadowBlur = 9;
   if (hitFlash) {
     context.globalAlpha = 0.72;
   }
@@ -7725,143 +10160,1169 @@ function drawHeroArt(context, player, hero, game, weapon) {
     context.fill();
     context.restore();
   } else if (hero.id === 'mettatonNeo') {
-    // 🌟 AUTHENTIC METTATON NEO: Giant Hot-Pink Mechanical NEO Wings + Spiked Pauldrons + Glowing Pink Heart Core + NEO Arm Cannon + Swept Black Hair!
-    // Glamorous Hot-Pink & Gold Stage Spotlight Aura
-    context.save();
-    context.strokeStyle = Math.sin(t * 14) > 0 ? '#ec4899' : '#facc15';
-    context.lineWidth = 2.4;
-    context.shadowColor = '#ec4899';
-    context.shadowBlur = 16;
-    context.beginPath();
-    context.arc(0, 0, 29 + Math.sin(t * 9) * 2.2, 0, Math.PI * 2);
-    context.stroke();
-    context.restore();
+    // 🌟 AUTHENTIC 3-PHASE METTATON EVOLUTION:
+    // Phase 1 (awakeningStage 0): METTATON (Iconic Rectangular Box Robot + Glowing LED Grid + Single Wheel!)
+    // Phase 2 (awakeningStage 1): METTATON EX (Glamorous Star Form + Pink Heart Core + Swept Hair + Spotlights!)
+    // Phase 3 (awakeningStage 2+): METTATON NEO (Giant Jagged Hot-Pink NEO Wings + NEO Arm Cannon + Full Overdrive!)
+    const mttPhase = player.awakeningStage ?? 0;
 
-    // Giant Jagged Hot-Pink Mechanical NEO Wings flaring behind back!
-    context.save();
-    context.shadowColor = '#ec4899';
-    context.shadowBlur = 16;
-    [-1, 1].forEach((side) => {
-      const wingSway = Math.sin(t * 7 + side) * 0.08;
+    if (mttPhase === 0) {
+      // 📺 PHASE 1: METTATON (BOX FORM)
       context.save();
-      context.rotate(side * wingSway);
-      context.fillStyle = '#ec4899';
-      context.strokeStyle = '#fdf2f8';
-      context.lineWidth = 1.8;
+      context.strokeStyle = Math.sin(t * 10) > 0 ? '#facc15' : '#38bdf8';
+      context.lineWidth = 2;
+      context.shadowColor = '#38bdf8';
+      context.shadowBlur = 12;
       context.beginPath();
-      context.moveTo(side * 8, -2);
-      context.lineTo(side * 36, -18);
-      context.lineTo(side * 28, -4);
-      context.lineTo(side * 38, 4);
-      context.lineTo(side * 22, 7);
-      context.lineTo(side * 30, 17);
-      context.lineTo(side * 10, 10);
-      context.closePath();
+      context.arc(0, 0, 26 + Math.sin(t * 7) * 1.8, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+
+      // Single rolling wheel underneath!
+      context.fillStyle = '#0f172a';
+      context.strokeStyle = '#94a3b8';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, 19, 6.2, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+
+      // Flexible segmented robot arms!
+      context.strokeStyle = '#94a3b8';
+      context.lineWidth = 3.2;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 15, 0);
+        context.quadraticCurveTo(side * 25, -4 + Math.sin(t * 8 + side) * 4, side * 24, 9);
+        context.stroke();
+        context.fillStyle = '#f8fafc';
+        context.beginPath();
+        context.arc(side * 24, 9, 3.6, 0, Math.PI * 2);
+        context.fill();
+      });
+
+      // Iconic Silver Rectangular Box Body!
+      context.fillStyle = '#cbd5e1';
+      context.strokeStyle = '#334155';
+      context.lineWidth = 2.4;
+      context.beginPath();
+      context.roundRect(-15, -20, 30, 35, 4);
+      context.fill();
+      context.stroke();
+
+      // Top 4 colored control dials
+      ['#ef4444', '#facc15', '#22c55e', '#38bdf8'].forEach((dc, idx) => {
+        context.fillStyle = dc;
+        context.beginPath();
+        context.arc(-9 + idx * 6, -15, 2, 0, Math.PI * 2);
+        context.fill();
+      });
+
+      // Iconic 4x4 Glowing LED Display Screen Grid!
+      context.fillStyle = '#0f172a';
+      context.fillRect(-11.5, -10, 23, 19);
+      for (let r = 0; r < 4; r += 1) {
+        for (let c = 0; c < 4; c += 1) {
+          const lit = (r + c + Math.floor(t * 6)) % 2 === 0;
+          context.fillStyle = lit ? '#ec4899' : '#facc15';
+          context.fillRect(-10 + c * 5.2, -8.5 + r * 4.3, 4.2, 3.3);
+        }
+      }
+      // Bottom speaker vents
+      context.fillStyle = '#475569';
+      context.fillRect(-10, 11, 20, 2.2);
+    } else {
+      // 🌟 PHASE 2 (METTATON EX) & PHASE 3 (METTATON NEO)
+      const isNeoForm = mttPhase >= 2;
+      // Glamorous Hot-Pink & Gold Stage Spotlight Aura
+      context.save();
+      context.strokeStyle = Math.sin(t * 14) > 0 ? '#ec4899' : '#facc15';
+      context.lineWidth = isNeoForm ? 2.6 : 2.2;
+      context.shadowColor = '#ec4899';
+      context.shadowBlur = isNeoForm ? 18 : 13;
+      context.beginPath();
+      context.arc(0, 0, (isNeoForm ? 30 : 27) + Math.sin(t * 9) * 2.2, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+
+      // Phase 3 ONLY: Giant Jagged Hot-Pink Mechanical NEO Wings flaring behind back!
+      if (isNeoForm) {
+        context.save();
+        context.shadowColor = '#ec4899';
+        context.shadowBlur = 16;
+        [-1, 1].forEach((side) => {
+          const wingSway = Math.sin(t * 7 + side) * 0.08;
+          context.save();
+          context.rotate(side * wingSway);
+          context.fillStyle = '#ec4899';
+          context.strokeStyle = '#fdf2f8';
+          context.lineWidth = 1.8;
+          context.beginPath();
+          context.moveTo(side * 8, -2);
+          context.lineTo(side * 36, -18);
+          context.lineTo(side * 28, -4);
+          context.lineTo(side * 38, 4);
+          context.lineTo(side * 22, 7);
+          context.lineTo(side * 30, 17);
+          context.lineTo(side * 10, 10);
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.restore();
+        });
+        context.restore();
+      }
+
+      // High-Heeled Hot-Pink Armored Legs
+      context.fillStyle = '#18181b';
+      context.fillRect(-7, 15, 5, 7);
+      context.fillRect(2, 15, 5, 7);
+      context.fillStyle = '#ec4899';
+      context.fillRect(-7, 19, 5, 3);
+      context.fillRect(2, 19, 5, 3);
+
+      // Sleek Black Metallic Armor Torso + Shoulder Pauldrons
+      context.fillStyle = '#18181b';
+      context.strokeStyle = '#f472b6';
+      context.lineWidth = 2.2;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 9, 0);
+        context.lineTo(side * (isNeoForm ? 22 : 18), isNeoForm ? -7 : -4);
+        context.lineTo(side * (isNeoForm ? 19 : 16), 6);
+        context.lineTo(side * 9, 7);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      });
+      context.beginPath();
+      context.roundRect(-12, 0, 24, 17, 5);
+      context.fill();
+      context.stroke();
+      // Iconic Glowing Hot-Pink Heart Core in Chest!
+      context.save();
+      context.shadowColor = '#ec4899';
+      context.shadowBlur = 12;
+      context.fillStyle = '#ec4899';
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.2;
+      drawHeartShape(context, 0, 8.5, 4.8);
       context.fill();
       context.stroke();
       context.restore();
-    });
-    context.restore();
 
-    // High-Heeled Hot-Pink Armored Legs
-    context.fillStyle = '#18181b';
-    context.fillRect(-7, 15, 5, 7);
-    context.fillRect(2, 15, 5, 7);
-    context.fillStyle = '#ec4899';
-    context.fillRect(-7, 19, 5, 3);
-    context.fillRect(2, 19, 5, 3);
+      // Phase 3 ONLY: Glowing NEO Arm Cannon on Right Arm!
+      if (isNeoForm) {
+        context.save();
+        context.translate(15, 5);
+        context.rotate(-0.2);
+        context.fillStyle = '#334155';
+        context.strokeStyle = '#ec4899';
+        context.lineWidth = 2;
+        context.beginPath();
+        context.roundRect(-3, -4, 18, 9, 3);
+        context.fill();
+        context.stroke();
+        context.shadowColor = '#38bdf8';
+        context.shadowBlur = 12;
+        context.fillStyle = '#38bdf8';
+        context.beginPath();
+        context.arc(16, 0.5, 3.6, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      }
 
-    // Sleek Black Metallic Armor Torso + Sharp Winged Shoulder Pauldrons
-    context.fillStyle = '#18181b';
-    context.strokeStyle = '#f472b6';
-    context.lineWidth = 2.2;
-    [-1, 1].forEach((side) => {
+      // Pale Metallic Robot Face
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#18181b';
+      context.lineWidth = 2;
       context.beginPath();
-      context.moveTo(side * 9, 0);
-      context.lineTo(side * 22, -7);
-      context.lineTo(side * 19, 6);
-      context.lineTo(side * 9, 7);
-      context.closePath();
+      context.arc(0, -11, 11.2, 0, Math.PI * 2);
       context.fill();
       context.stroke();
-    });
+
+      // Iconic Dramatic Swept Black Hair Covering Right Eye!
+      context.fillStyle = '#09090b';
+      context.beginPath();
+      context.arc(0, -13, 12.2, Math.PI * 0.9, Math.PI * 2.08);
+      context.lineTo(13, -6);
+      context.lineTo(7, -14);
+      context.lineTo(1, -5);
+      context.lineTo(-10, -4);
+      context.lineTo(-13, -9);
+      context.closePath();
+      context.fill();
+
+      // Piercing Glowing Hot-Pink Left Eye + Star Glint!
+      context.save();
+      context.shadowColor = '#ec4899';
+      context.shadowBlur = 12;
+      context.fillStyle = '#ec4899';
+      context.beginPath();
+      context.ellipse(5, -10.5, 3.4, 2.4, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(5, -10.5, 1.3, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+
+      // Confident Glam Showman Grin
+      context.strokeStyle = '#09090b';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-4, -5);
+      context.quadraticCurveTo(1, -2.5, 6, -5.5);
+      context.stroke();
+    }
+  } else if (hero.id === 'frisk') {
+    // ❤️ AUTHENTIC FRISK (UNDERTALE PROTAGONIST): Brown Bob Hair + Calm '-_-' Face + Blue Sweater with Twin Magenta Stripes + Floating Crimson SOUL & Golden SAVE Star!
+    context.save();
+    context.strokeStyle = Math.sin(t * 8) > 0 ? '#ef4444' : '#facc15';
+    context.lineWidth = 2.2;
+    context.shadowColor = '#facc15';
+    context.shadowBlur = 14;
     context.beginPath();
-    context.roundRect(-12, 0, 24, 17, 5);
+    context.arc(0, 0, 26 + Math.sin(t * 7) * 1.8, 0, Math.PI * 2);
+    context.stroke();
+    context.restore();
+
+    // Brown boots + Dark blue shorts
+    context.fillStyle = '#451a03';
+    context.fillRect(-7, 16, 5.5, 6);
+    context.fillRect(1.5, 16, 5.5, 6);
+    context.fillStyle = '#1e3a8a';
+    context.fillRect(-9, 12, 18, 5);
+
+    // Iconic Blue Sweater with TWO Horizontal Magenta/Pink Stripes!
+    context.fillStyle = '#2563eb';
+    context.strokeStyle = '#1e293b';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.roundRect(-12, 0, 24, 14, 4);
     context.fill();
     context.stroke();
-    // Iconic Glowing Hot-Pink Heart Core in Chest!
-    context.save();
-    context.shadowColor = '#ec4899';
-    context.shadowBlur = 12;
     context.fillStyle = '#ec4899';
-    context.strokeStyle = '#ffffff';
-    context.lineWidth = 1.2;
-    drawHeartShape(context, 0, 8.5, 4.8);
-    context.fill();
-    context.stroke();
-    context.restore();
+    context.fillRect(-11, 3.5, 22, 2.8);
+    context.fillRect(-11, 8.2, 22, 2.8);
 
-    // Glowing NEO Arm Cannon on Right Arm!
-    context.save();
-    context.translate(15, 5);
-    context.rotate(-0.2);
-    context.fillStyle = '#334155';
-    context.strokeStyle = '#ec4899';
+    // Warm Golden-Yellow Skin Face
+    context.fillStyle = '#fde047';
+    context.strokeStyle = '#451a03';
     context.lineWidth = 2;
     context.beginPath();
-    context.roundRect(-3, -4, 18, 9, 3);
-    context.fill();
-    context.stroke();
-    context.shadowColor = '#38bdf8';
-    context.shadowBlur = 12;
-    context.fillStyle = '#38bdf8';
-    context.beginPath();
-    context.arc(16, 0.5, 3.6, 0, Math.PI * 2);
-    context.fill();
-    context.restore();
-
-    // Pale Metallic Robot Face
-    context.fillStyle = '#f8fafc';
-    context.strokeStyle = '#18181b';
-    context.lineWidth = 2;
-    context.beginPath();
-    context.arc(0, -11, 11.2, 0, Math.PI * 2);
+    context.arc(0, -10.5, 11.2, 0, Math.PI * 2);
     context.fill();
     context.stroke();
 
-    // Iconic Dramatic Swept Black Hair Covering Right Eye!
-    context.fillStyle = '#09090b';
+    // Iconic Brown Bob Hair!
+    context.fillStyle = '#78350f';
     context.beginPath();
-    context.arc(0, -13, 12.2, Math.PI * 0.9, Math.PI * 2.08);
-    context.lineTo(13, -6);
-    context.lineTo(7, -14);
-    context.lineTo(1, -5);
-    context.lineTo(-10, -4);
-    context.lineTo(-13, -9);
+    context.arc(0, -12, 12.2, Math.PI * 0.92, Math.PI * 2.08);
+    context.lineTo(13, -4);
+    context.lineTo(9.5, -4);
+    context.lineTo(9.5, -13);
+    context.lineTo(-9.5, -13);
+    context.lineTo(-9.5, -4);
+    context.lineTo(-13, -4);
     context.closePath();
     context.fill();
 
-    // Piercing Glowing Hot-Pink Left Eye + Star Glint!
+    // Iconic Calm Closed '-_-' Expression!
+    context.strokeStyle = '#451a03';
+    context.lineWidth = 2;
+    context.beginPath();
+    context.moveTo(-6.5, -10);
+    context.lineTo(-2.2, -10);
+    context.moveTo(2.2, -10);
+    context.lineTo(6.5, -10);
+    context.moveTo(-3.2, -5.5);
+    context.lineTo(3.2, -5.5);
+    context.stroke();
+
+    // Orbiting Red Determination SOUL & Golden 4-Point SAVE Star!
+    const orbA = t * 2.4;
     context.save();
-    context.shadowColor = '#ec4899';
+    context.shadowColor = '#ef4444';
     context.shadowBlur = 12;
-    context.fillStyle = '#ec4899';
-    context.beginPath();
-    context.ellipse(5, -10.5, 3.4, 2.4, 0, 0, Math.PI * 2);
+    context.fillStyle = '#ef4444';
+    drawHeartShape(context, Math.cos(orbA) * 21, Math.sin(orbA) * 14 - 4, 4.8);
     context.fill();
-    context.fillStyle = '#ffffff';
+    const starX = Math.cos(orbA + Math.PI) * 21;
+    const starY = Math.sin(orbA + Math.PI) * 14 - 4;
+    context.shadowColor = '#facc15';
+    context.fillStyle = '#facc15';
     context.beginPath();
-    context.arc(5, -10.5, 1.3, 0, Math.PI * 2);
+    context.moveTo(starX, starY - 6);
+    context.lineTo(starX + 2.2, starY - 2.2);
+    context.lineTo(starX + 6, starY);
+    context.lineTo(starX + 2.2, starY + 2.2);
+    context.lineTo(starX, starY + 6);
+    context.lineTo(starX - 2.2, starY + 2.2);
+    context.lineTo(starX - 6, starY);
+    context.lineTo(starX - 2.2, starY - 2.2);
+    context.closePath();
     context.fill();
     context.restore();
-
-    // Confident Glam Showman Grin
-    context.strokeStyle = '#09090b';
-    context.lineWidth = 1.6;
+  } else if (hero.undertaleBoss) {
+    // ❤️ AUTHENTIC UNDERTALE BOSSES HIGH-DETAIL FULL-BODY ART!
+    const utClr = hero.ultColor || hero.accent || '#facc15';
+    if (hero.id === 'toriel') {
+      // 🔥 TORIEL: White Goat Ears + Purple Delta Rune Robe + Warm Flame Aura!
+      context.fillStyle = '#6b21a8';
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(-14, 21);
+      context.lineTo(-10, -1);
+      context.lineTo(10, -1);
+      context.lineTo(14, 21);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // White Delta Rune chest emblem
+      context.fillStyle = '#f8fafc';
+      context.beginPath();
+      context.arc(0, 7, 3.2, 0, Math.PI * 2);
+      context.fill();
+      context.beginPath();
+      context.moveTo(-5, 13);
+      context.lineTo(5, 13);
+      context.lineTo(0, 17);
+      context.closePath();
+      context.fill();
+      // Floppy white goat ears + white head + small horns
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#334155';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.ellipse(-12, -8, 4.5, 9, 0.3, 0, Math.PI * 2);
+      context.ellipse(12, -8, 4.5, 9, -0.3, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.arc(0, -11, 11.2, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Gentle maroon eyes & floating flame
+      context.fillStyle = '#7f1d1d';
+      context.beginPath();
+      context.arc(-4.2, -11, 2.2, 0, Math.PI * 2);
+      context.arc(4.2, -11, 2.2, 0, Math.PI * 2);
+      context.fill();
+    } else if (hero.id === 'papyrus') {
+      // 🦴 PAPYRUS: Tall White Skull + Iconic Fluttering Red Scarf + Battle Body Armor!
+      // Fluttering Red Scarf!
+      context.fillStyle = '#ef4444';
+      context.beginPath();
+      context.moveTo(8, -2);
+      context.quadraticCurveTo(22, -6 + Math.sin(t * 14) * 3, 27, 4 + Math.cos(t * 12) * 3);
+      context.lineTo(14, 7);
+      context.closePath();
+      context.fill();
+      // Red boots + Blue briefs + White Battle Body with Gold trim!
+      context.fillStyle = '#ef4444';
+      context.fillRect(-8, 16, 5.5, 7);
+      context.fillRect(2.5, 16, 5.5, 7);
+      context.fillStyle = '#2563eb';
+      context.fillRect(-9, 12, 18, 5);
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-12, 0, 24, 13, 5);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#ef4444';
+      context.fillRect(-10, -2, 20, 4.5);
+      // Tall Proud Papyrus Skull + Wide Tooth Grin!
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#020617';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.ellipse(0, -13, 9.5, 12.5, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#020617';
+      context.fillRect(-5, -16, 3.2, 5.5);
+      context.fillRect(1.8, -16, 3.2, 5.5);
+      context.strokeStyle = '#020617';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.arc(0, -8, 5.5, 0.1, Math.PI - 0.1);
+      context.stroke();
+    } else if (hero.id === 'asgore') {
+      // 👑 ASGORE: Sweeping Purple-Crimson Royal Cape + Golden Crown + Blonde Mane & Beard + Glowing Crimson Trident!
+      context.fillStyle = '#6b21a8';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.4;
+      context.beginPath();
+      context.moveTo(-17, -1);
+      context.lineTo(17, -1);
+      context.lineTo(22, 22);
+      context.lineTo(-22, 22);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Royal Black-Gold Chest Armor
+      context.fillStyle = '#1e293b';
+      context.strokeStyle = '#facc15';
+      context.beginPath();
+      context.roundRect(-13, 1, 26, 17, 5);
+      context.fill();
+      context.stroke();
+      // Golden Beard & Mane + White Goat Head + Curved Horns + Crown!
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(0, -7, 14, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#1e293b';
+      context.beginPath();
+      context.arc(0, -12, 10.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.moveTo(-9, -20);
+      context.lineTo(-7, -30);
+      context.lineTo(0, -24);
+      context.lineTo(7, -30);
+      context.lineTo(9, -20);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#020617';
+      context.fillRect(-5, -13, 3.2, 2.2);
+      context.fillRect(1.8, -13, 3.2, 2.2);
+    } else if (hero.id === 'muffet') {
+      // 🕷️ MUFFET: Twin Spider Pigtails + 5 Eyes + Purple Dress + 6 Spider Arms!
+      context.strokeStyle = '#a855f7';
+      context.lineWidth = 2;
+      [-1, 1].forEach((side) => {
+        for (let arm = 0; arm < 3; arm += 1) {
+          context.beginPath();
+          context.moveTo(side * 9, 4 + arm * 4);
+          context.lineTo(side * 22, 1 + arm * 5 + Math.sin(t * 10 + arm) * 2);
+          context.stroke();
+        }
+      });
+      context.fillStyle = '#7e22ce';
+      context.strokeStyle = '#f472b6';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(-12, 19);
+      context.lineTo(-8, 1);
+      context.lineTo(8, 1);
+      context.lineTo(12, 19);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Twin Pigtails + Pale Lavender Face + 5 Spider Eyes!
+      context.fillStyle = '#0f172a';
+      context.beginPath();
+      context.arc(-13, -15, 6, 0, Math.PI * 2);
+      context.arc(13, -15, 6, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#e9d5ff';
+      context.strokeStyle = '#581c87';
+      context.beginPath();
+      context.arc(0, -11, 11, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#020617';
+      [-5, -2.5, 0, 2.5, 5].forEach((ex, idx) => {
+        context.beginPath();
+        context.arc(ex, idx % 2 === 0 ? -11 : -14, idx === 2 ? 1.8 : 1.5, 0, Math.PI * 2);
+        context.fill();
+      });
+    } else if (hero.id === 'napstablookBoss') {
+      // 👻 NAPSTABLOOK: Floating Translucent White Ghost Sheet + Headphones + Sad Eyes!
+      context.save();
+      context.globalAlpha = 0.88;
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#93c5fd';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.arc(0, -8, 13, Math.PI, 0);
+      context.lineTo(13, 17);
+      context.lineTo(6, 12);
+      context.lineTo(0, 18);
+      context.lineTo(-6, 12);
+      context.lineTo(-13, 17);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Headphones!
+      context.strokeStyle = '#334155';
+      context.lineWidth = 2.4;
+      context.beginPath();
+      context.arc(0, -10, 14, Math.PI * 1.1, Math.PI * 1.9);
+      context.stroke();
+      context.fillStyle = '#38bdf8';
+      context.fillRect(-15, -13, 3.5, 7);
+      context.fillRect(11.5, -13, 3.5, 7);
+      // Iconic melancholic eyes
+      context.fillStyle = '#0f172a';
+      context.fillRect(-5.5, -10, 2.8, 5);
+      context.fillRect(2.7, -10, 2.8, 5);
+      context.restore();
+    } else if (hero.id === 'madDummy') {
+      // 😡 MAD DUMMY: Stitched Angry Yellow Cotton Dummy!
+      context.fillStyle = '#ca8a04';
+      context.strokeStyle = '#422006';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-11, 0, 22, 18, 5);
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.arc(0, -11, 11.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Angry furrowed eyebrows & stitched mouth!
+      context.strokeStyle = '#422006';
+      context.lineWidth = 2.4;
+      context.beginPath();
+      context.moveTo(-8, -15);
+      context.lineTo(-2, -12);
+      context.moveTo(8, -15);
+      context.lineTo(2, -12);
+      context.stroke();
+      context.fillStyle = '#ef4444';
+      context.fillRect(-6, -11, 3.2, 3);
+      context.fillRect(2.8, -11, 3.2, 3);
+      context.fillStyle = '#020617';
+      context.fillRect(-5, -5, 10, 3);
+    } else if (hero.id === 'undyneNormal') {
+      // 🔱 UNDYNE (ROYAL GUARD): Full Silver-Slate Knight Armor + Crimson Flowing Ponytail + Glowing Visor!
+      context.fillStyle = '#dc2626';
+      context.beginPath();
+      context.moveTo(-4, -22);
+      context.quadraticCurveTo(-24, -28 + Math.sin(t * 10) * 3, -24, -4);
+      context.lineTo(-10, -14);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#475569';
+      context.strokeStyle = '#e2e8f0';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-14, 0, 28, 19, 5);
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.arc(0, -11, 11.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#020617';
+      context.fillRect(-8, -14, 16, 4.5);
+      context.fillStyle = '#38bdf8';
+      context.fillRect(-6, -13, 12, 2.2);
+    } else {
+      // 🧪 AMALGAMATE: Melting Shifting White Glitch Determination Form!
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#94a3b8';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.arc(0, -10 + Math.sin(t * 9) * 1.5, 12, Math.PI, 0);
+      context.lineTo(14 + Math.cos(t * 12) * 2, 18);
+      context.lineTo(5, 13);
+      context.lineTo(0, 21);
+      context.lineTo(-6, 13);
+      context.lineTo(-14 + Math.sin(t * 11) * 2, 18);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#020617';
+      context.beginPath();
+      context.ellipse(-4.5, -10, 2.5, 4.2, 0, 0, Math.PI * 2);
+      context.ellipse(4.5, -10, 2.5, 4.2, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillRect(-5, -2, 10, 2.2);
+    }
+    void utClr;
+  } else if (hero.deltaruneBoss) {
+    // 🃏 DELTARUNE CHAPTER 1~4 BOSSES CUSTOM FULL-BODY CANVAS ART!
+    const auraColor = hero.ultColor || hero.accent || '#a855f7';
+    context.save();
+    context.strokeStyle = auraColor;
+    context.lineWidth = hero.deltaruneHidden ? 2.6 : 2.0;
+    context.shadowColor = auraColor;
+    context.shadowBlur = hero.deltaruneHidden ? 18 : 12;
     context.beginPath();
-    context.moveTo(-4, -5);
-    context.quadraticCurveTo(1, -2.5, 6, -5.5);
+    context.arc(0, 0, 27 + Math.sin(t * 9) * 2.2, 0, Math.PI * 2);
     context.stroke();
+    context.restore();
+
+    if (hero.id === 'jevil') {
+      // 🃏 JEVIL: Purple & Yellow Jester Hat + Black Collar + Devilish Grin + Spinning Devilsknife Aura!
+      context.fillStyle = '#18181b';
+      context.beginPath();
+      context.roundRect(-12, 1, 24, 17, 6);
+      context.fill();
+      context.fillStyle = '#facc15';
+      for (let c = -9; c <= 9; c += 6) {
+        context.beginPath();
+        context.moveTo(c - 3, 1);
+        context.lineTo(c, 8);
+        context.lineTo(c + 3, 1);
+        context.closePath();
+        context.fill();
+      }
+      context.fillStyle = '#cbd5e1';
+      context.strokeStyle = '#18181b';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, -10, 11, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Jester 2-tail hat
+      context.fillStyle = '#7c3aed';
+      context.beginPath();
+      context.moveTo(-10, -14);
+      context.quadraticCurveTo(-22, -26, -24, -10);
+      context.lineTo(-10, -10);
+      context.closePath();
+      context.fill();
+      context.beginPath();
+      context.moveTo(10, -14);
+      context.quadraticCurveTo(22, -26, 24, -10);
+      context.lineTo(10, -10);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(-24, -10, 3.2, 0, Math.PI * 2);
+      context.arc(24, -10, 3.2, 0, Math.PI * 2);
+      context.fill();
+      // Glowing yellow eyes & wide grin
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(-4, -11, 2.6, 0, Math.PI * 2);
+      context.arc(4, -11, 2.6, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#18181b';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, -8, 6.2, 0.15, Math.PI - 0.15);
+      context.stroke();
+    } else if (hero.id === 'spamtonNeo') {
+      // 🕶️ SPAMTON NEO: Puppet Strings + Jagged NEO Wings + Iconic Pink/Yellow DealMaker Glasses!
+      context.strokeStyle = 'rgba(74, 222, 128, 0.72)';
+      context.lineWidth = 1.4;
+      [-12, -4, 4, 12].forEach((sx) => {
+        context.beginPath();
+        context.moveTo(sx, -34);
+        context.lineTo(sx * 0.7, -10);
+        context.stroke();
+      });
+      [-1, 1].forEach((side) => {
+        context.fillStyle = side < 0 ? '#ec4899' : '#facc15';
+        context.beginPath();
+        context.moveTo(side * 9, 0);
+        context.lineTo(side * 34, -16);
+        context.lineTo(side * 26, 2);
+        context.lineTo(side * 32, 14);
+        context.lineTo(side * 10, 10);
+        context.closePath();
+        context.fill();
+      });
+      context.fillStyle = '#18181b';
+      context.strokeStyle = '#f472b6';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(-12, 0, 24, 18, 5);
+      context.fill();
+      context.stroke();
+      // Pale puppet head + spiked black hair
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#18181b';
+      context.beginPath();
+      context.arc(0, -11, 11, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#09090b';
+      context.beginPath();
+      context.moveTo(-11, -14);
+      context.lineTo(-6, -25);
+      context.lineTo(0, -21);
+      context.lineTo(6, -26);
+      context.lineTo(11, -14);
+      context.closePath();
+      context.fill();
+      // Iconic Pink & Yellow Round Glasses!
+      context.fillStyle = '#f472b6';
+      context.beginPath();
+      context.arc(-4.6, -11, 4.2, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(4.6, -11, 4.2, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#18181b';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-6, -5);
+      context.lineTo(6, -5);
+      context.stroke();
+    } else if (hero.id === 'roaringKnight') {
+      // ⚔️ ROARING KNIGHT: Tall Obsidian Armor + Twin Swept Antler-Horns + Piercing White Visor + Black Knife!
+      context.save();
+      context.shadowColor = '#f8fafc';
+      context.shadowBlur = 16;
+      context.fillStyle = '#09090b';
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(-14, 20);
+      context.lineTo(-10, -2);
+      context.lineTo(10, -2);
+      context.lineTo(14, 20);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Curved Obsidian Horns
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 6, -16);
+        context.quadraticCurveTo(side * 22, -30, side * 14, -36);
+        context.lineTo(side * 9, -20);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      });
+      // Helm + Glowing White Slit Visor
+      context.beginPath();
+      context.arc(0, -11, 11, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#ffffff';
+      context.fillRect(-7, -13, 14, 3.2);
+      context.restore();
+    } else if (hero.id === 'gerson') {
+      // 🔨 GERSON BOOM (HAMMER OF JUSTICE): Green Turtle Hero Armor + White Beard + Golden-Green War Hammer!
+      context.fillStyle = '#15803d';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-14, 0, 28, 19, 7);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#4ade80';
+      context.beginPath();
+      context.arc(0, -11, 11.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // White mustache/beard + glowing heroic eyes
+      context.fillStyle = '#f8fafc';
+      context.beginPath();
+      context.arc(0, -5, 8.5, 0, Math.PI);
+      context.fill();
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(-4.2, -12, 2.4, 0, Math.PI * 2);
+      context.arc(4.2, -12, 2.4, 0, Math.PI * 2);
+      context.fill();
+      // Glowing Hammer of Justice!
+      context.save();
+      context.translate(18, -2);
+      context.rotate(Math.sin(t * 6) * 0.2);
+      context.fillStyle = '#92400e';
+      context.fillRect(-2, -6, 4, 24);
+      context.shadowColor = '#4ade80';
+      context.shadowBlur = 14;
+      context.fillStyle = '#4ade80';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(-10, -16, 20, 12, 3);
+      context.fill();
+      context.stroke();
+      context.restore();
+    } else if (hero.id === 'tenna') {
+      // 📺 TENNA: Retro CRT TV Head with Rabbit-Ear Antennas + Red Suit!
+      context.fillStyle = '#be123c';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(-12, 2, 24, 17, 5);
+      context.fill();
+      context.stroke();
+      // Antennas
+      context.strokeStyle = '#e2e8f0';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.moveTo(-5, -20);
+      context.lineTo(-14, -31);
+      context.moveTo(5, -20);
+      context.lineTo(14, -31);
+      context.stroke();
+      // CRT TV Head
+      context.fillStyle = '#1e293b';
+      context.strokeStyle = '#f8fafc';
+      context.beginPath();
+      context.roundRect(-15, -21, 30, 21, 5);
+      context.fill();
+      context.stroke();
+      // Glowing RGB smile screen
+      context.fillStyle = Math.sin(t * 10) > 0 ? '#38bdf8' : '#fb7185';
+      context.fillRect(-11, -17, 22, 13);
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.arc(0, -11, 5.5, 0.1, Math.PI - 0.1);
+      context.stroke();
+    } else if (hero.id === 'queen') {
+      // 🍷 QUEEN: Tall Cyber Headpiece + Glowing Green Visor + High-Collar Cape + Floating Battery Acid Glass!
+      context.fillStyle = '#0f172a';
+      context.strokeStyle = '#22d3ee';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(-14, 19);
+      context.lineTo(-10, 0);
+      context.lineTo(10, 0);
+      context.lineTo(14, 19);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Sharp cyber shoulders
+      context.fillStyle = '#22d3ee';
+      context.beginPath();
+      context.moveTo(-10, 1);
+      context.lineTo(-20, -4);
+      context.lineTo(-14, 6);
+      context.closePath();
+      context.fill();
+      context.beginPath();
+      context.moveTo(10, 1);
+      context.lineTo(20, -4);
+      context.lineTo(14, 6);
+      context.closePath();
+      context.fill();
+      // Sleek elongated white cyber head
+      context.fillStyle = '#f1f5f9';
+      context.strokeStyle = '#22d3ee';
+      context.beginPath();
+      context.moveTo(0, -28);
+      context.quadraticCurveTo(13, -18, 10, -4);
+      context.quadraticCurveTo(0, 1, -10, -4);
+      context.quadraticCurveTo(-13, -18, 0, -28);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Iconic Cyber Visor + Neon Acid Display
+      context.fillStyle = '#020617';
+      context.fillRect(-10, -15, 20, 6.5);
+      context.fillStyle = '#4ade80';
+      context.fillRect(-7.5, -13, 15, 2.5);
+      // Floating Battery Acid Wine Glass!
+      context.save();
+      context.translate(18, 1 + Math.sin(t * 7) * 2);
+      context.strokeStyle = '#e2e8f0';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-4, -5);
+      context.lineTo(4, -5);
+      context.lineTo(0, 2);
+      context.closePath();
+      context.fillStyle = '#4ade80';
+      context.fill();
+      context.stroke();
+      context.beginPath();
+      context.moveTo(0, 2);
+      context.lineTo(0, 7);
+      context.moveTo(-3, 7);
+      context.lineTo(3, 7);
+      context.stroke();
+      context.restore();
+    } else if (hero.id === 'titanBoss') {
+      // 🗿 SANCTUARY TITAN: Towering Dark Monolith + Orbiting Obsidian Shards + Radiant Triple Eye & Halo!
+      context.save();
+      context.shadowColor = '#c084fc';
+      context.shadowBlur = 18;
+      // Orbiting dark shards
+      for (let sh = 0; sh < 4; sh += 1) {
+        const sa = t * 2.2 + (Math.PI * 2 * sh) / 4;
+        context.fillStyle = '#3b0764';
+        context.strokeStyle = '#e879f9';
+        context.lineWidth = 1.5;
+        context.beginPath();
+        context.arc(Math.cos(sa) * 24, Math.sin(sa) * 14 - 4, 3.6, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+      }
+      // Crown Halo behind head
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.ellipse(0, -24, 15, 4.5, 0, 0, Math.PI * 2);
+      context.stroke();
+      // Monolith Body
+      context.fillStyle = '#090418';
+      context.strokeStyle = '#c084fc';
+      context.lineWidth = 2.4;
+      context.beginPath();
+      context.moveTo(0, -30);
+      context.lineTo(18, -6);
+      context.lineTo(14, 22);
+      context.lineTo(-14, 22);
+      context.lineTo(-18, -6);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Radiant Triple Eye!
+      context.fillStyle = '#f8fafc';
+      context.beginPath();
+      context.ellipse(0, -10, 7, 3.8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#e879f9';
+      context.beginPath();
+      context.arc(0, -10, 2.5, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#c084fc';
+      context.beginPath();
+      context.arc(-6, -2, 2, 0, Math.PI * 2);
+      context.arc(6, -2, 2, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    } else if (hero.id === 'lancer') {
+      // ♠️ LANCER: Blue Boots + Dark-Blue Rounded Spade Hood + Mischievous Tongue-Out Smile + White Chest Spade!
+      context.fillStyle = '#1e3a8a';
+      context.fillRect(-8, 15, 6, 7);
+      context.fillRect(2, 15, 6, 7);
+      context.fillStyle = '#1d4ed8';
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-13, 0, 26, 17, 7);
+      context.fill();
+      context.stroke();
+      // White Spade emblem on chest
+      context.fillStyle = '#f8fafc';
+      context.beginPath();
+      context.moveTo(0, 4);
+      context.lineTo(5.5, 11);
+      context.lineTo(-5.5, 11);
+      context.closePath();
+      context.fill();
+      // Iconic Blue Spade-Shaped Hood + Pale Face!
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#1e3a8a';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.arc(0, -11, 11.5, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#1d4ed8';
+      context.beginPath();
+      context.arc(0, -12, 12.2, Math.PI * 0.88, Math.PI * 2.12);
+      context.lineTo(12, -10);
+      context.lineTo(4, -10);
+      context.lineTo(0, -16);
+      context.lineTo(-4, -10);
+      context.lineTo(-12, -10);
+      context.closePath();
+      context.fill();
+      // Mischievous smile & tongue!
+      context.fillStyle = '#0f172a';
+      context.beginPath();
+      context.arc(-4.2, -10, 2, 0, Math.PI * 2);
+      context.arc(4.2, -10, 2, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#0f172a';
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.arc(0, -6.5, 5.2, 0.15, Math.PI - 0.15);
+      context.stroke();
+      context.fillStyle = '#38bdf8';
+      context.beginPath();
+      context.ellipse(2, -3.2, 2.4, 2.2, 0, 0, Math.PI * 2);
+      context.fill();
+    } else if (hero.id === 'chaosKing') {
+      // 👑 CHAOS KING: Sweeping Dark Mantle + Golden Jagged Crown + Iconic Belly Mouth with Teeth & Spade Tongue!
+      // Flowing Dark Royal Mantle
+      context.fillStyle = '#0f172a';
+      context.strokeStyle = '#60a5fa';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(-16, -2);
+      context.lineTo(16, -2);
+      context.lineTo(22, 21);
+      context.lineTo(-22, 21);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // White Armored Torso + Iconic Belly Mouth!
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#1e3a8a';
+      context.beginPath();
+      context.roundRect(-13, 0, 26, 19, 6);
+      context.fill();
+      context.stroke();
+      // Belly Mouth + Sharp Teeth!
+      context.fillStyle = '#020617';
+      context.beginPath();
+      context.ellipse(0, 11, 9, 5.5, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ffffff';
+      for (let tx = -6; tx <= 6; tx += 4) {
+        context.fillRect(tx - 1, 6.5, 2, 3);
+      }
+      // Shadowed Head + Golden Crown + Piercing Blue Eyes!
+      context.fillStyle = '#1e3a8a';
+      context.beginPath();
+      context.arc(0, -12, 11.5, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.moveTo(-10, -20);
+      context.lineTo(-8, -30);
+      context.lineTo(-2, -23);
+      context.lineTo(0, -32);
+      context.lineTo(2, -23);
+      context.lineTo(8, -30);
+      context.lineTo(10, -20);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#60a5fa';
+      context.fillRect(-6, -13, 4, 2.4);
+      context.fillRect(2, -13, 4, 2.4);
+    } else if (hero.id === 'berdly') {
+      // 🐦 BERDLY: Blue Smart Bird Warrior + Spiky Feathers + Glowing Green Scouter Visor + Cyan Smart Halberd!
+      // White & Blue Cyber Cape + Chestplate
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#0284c7';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(-12, 0, 24, 18, 5);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#0284c7';
+      context.fillRect(-11, 6, 22, 4);
+      // Blue Bird Head + Spiky Crest Feathers + Yellow Beak
+      context.fillStyle = '#0284c7';
+      context.strokeStyle = '#e0f2fe';
+      context.beginPath();
+      context.arc(0, -11, 11, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#0284c7';
+      context.beginPath();
+      context.moveTo(-6, -20);
+      context.lineTo(-2, -29);
+      context.lineTo(2, -21);
+      context.lineTo(7, -28);
+      context.lineTo(8, -19);
+      context.closePath();
+      context.fill();
+      // Yellow Beak
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.moveTo(4, -9);
+      context.lineTo(13, -7);
+      context.lineTo(4, -5);
+      context.closePath();
+      context.fill();
+      // Iconic Glowing Green Gamer Scouter Visor!
+      context.save();
+      context.shadowColor = '#4ade80';
+      context.shadowBlur = 10;
+      context.fillStyle = 'rgba(74, 222, 128, 0.85)';
+      context.fillRect(0, -15, 10, 5.5);
+      context.restore();
+      // Glowing Cyan Smart Halberd on Right!
+      context.save();
+      context.translate(17, 0);
+      context.rotate(0.25);
+      context.strokeStyle = '#e2e8f0';
+      context.lineWidth = 2.6;
+      context.beginPath();
+      context.moveTo(0, -18);
+      context.lineTo(0, 18);
+      context.stroke();
+      context.fillStyle = '#22d3ee';
+      context.beginPath();
+      context.moveTo(0, -18);
+      context.lineTo(9, -11);
+      context.lineTo(0, -5);
+      context.closePath();
+      context.fill();
+      context.restore();
+    } else if (hero.id === 'eram') {
+      // 🌑 ERAM (SHADOW MANTLE): Tattered Pitch-Black Floating Shadow Cloak + Blazing Twin Orange Nightmare Eyes!
+      context.fillStyle = '#09090b';
+      context.strokeStyle = '#f97316';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.moveTo(0, -25);
+      context.lineTo(16, -6);
+      context.lineTo(19, 20 + Math.sin(t * 10) * 2);
+      context.lineTo(8, 14);
+      context.lineTo(0, 23 + Math.cos(t * 10) * 2);
+      context.lineTo(-8, 14);
+      context.lineTo(-19, 20 + Math.sin(t * 10 + 1) * 2);
+      context.lineTo(-16, -6);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      // Blazing Twin Orange Nightmare Eyes in Hood!
+      context.save();
+      context.shadowColor = '#f97316';
+      context.shadowBlur = 16;
+      context.fillStyle = '#fb923c';
+      context.beginPath();
+      context.ellipse(-5, -10, 3.6, 2.4, -0.2, 0, Math.PI * 2);
+      context.ellipse(5, -10, 3.6, 2.4, 0.2, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#fef08a';
+      context.beginPath();
+      context.arc(-5, -10, 1.3, 0, Math.PI * 2);
+      context.arc(5, -10, 1.3, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+    } else {
+      // 🎃 JACKENSTEIN: Dark Haunted Coat + Carved Glowing Jack-O'-Lantern Head + Hovering Ghost Lanterns!
+      context.fillStyle = '#1c1917';
+      context.strokeStyle = '#fb923c';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.roundRect(-14, 0, 28, 19, 6);
+      context.fill();
+      context.stroke();
+      // Carved Pumpkin Head + Green Stem
+      context.fillStyle = '#16a34a';
+      context.fillRect(-2.5, -26, 5, 6);
+      context.fillStyle = '#ea580c';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.ellipse(0, -11, 13.5, 11.5, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Glowing Carved Eyes & Jagged Grin
+      context.save();
+      context.shadowColor = '#facc15';
+      context.shadowBlur = 12;
+      context.fillStyle = '#fef08a';
+      context.beginPath();
+      context.moveTo(-8, -14);
+      context.lineTo(-2.5, -10);
+      context.lineTo(-8, -8.5);
+      context.moveTo(8, -14);
+      context.lineTo(2.5, -10);
+      context.lineTo(8, -8.5);
+      context.fill();
+      context.beginPath();
+      context.moveTo(-8, -4.5);
+      context.lineTo(-4, -2);
+      context.lineTo(0, -4.5);
+      context.lineTo(4, -2);
+      context.lineTo(8, -4.5);
+      context.lineTo(5, -1);
+      context.lineTo(-5, -1);
+      context.closePath();
+      context.fill();
+      context.restore();
+    }
   } else if (hero.id === 'forsaken') {
     // 👁️ AUTHENTIC FORSAKEN: Corrupted Glitch Aura + Tattered Void Cloak + Jagged Obsidian Crown + Single Piercing Crimson Void Eye!
     // Pulsing Crimson/Toxic-Green Glitch Aura
@@ -8022,11 +11483,69 @@ function drawHeroArt(context, player, hero, game, weapon) {
       context.beginPath();
       context.arc(0, 10, 4, 0, Math.PI * 2);
       context.fill();
+    } else if (hero.id === 'angel') {
+      // Radiant Feathered White-Gold Seraph Wings!
+      const flap = Math.sin(t * 7) * 4;
+      context.fillStyle = '#fef9c3';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 1.8;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 10, 2);
+        context.quadraticCurveTo(side * 34, -14 + flap, side * 32, 8 + flap);
+        context.quadraticCurveTo(side * 22, 16, side * 10, 12);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      });
+    } else if (hero.id === 'paladin' || hero.id === 'samurai' || hero.id === 'pirate') {
+      // Heroic Flowing Cloak / Coat
+      context.fillStyle = hero.id === 'paladin' ? '#fef08a' : hero.id === 'samurai' ? '#9f1239' : '#7f1d1d';
+      context.strokeStyle = hero.stroke;
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-14, 2);
+      context.lineTo(-20, 20 + Math.sin(t * 10) * 2);
+      context.lineTo(20, 20 - Math.sin(t * 10) * 2);
+      context.lineTo(14, 2);
+      context.closePath();
+      context.fill();
+      context.stroke();
+    } else if (hero.id === 'mecha' || hero.id === 'astro') {
+      // Dual Jetpack / Shoulder Thrusters with glowing exhaust!
+      context.fillStyle = hero.id === 'mecha' ? '#475569' : '#cbd5e1';
+      context.strokeStyle = hero.stroke;
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.roundRect(-21, -2, 8, 16, 3);
+      context.roundRect(13, -2, 8, 16, 3);
+      context.fill();
+      context.stroke();
+      context.fillStyle = hero.id === 'mecha' ? '#f97316' : '#38bdf8';
+      context.beginPath();
+      context.arc(-17, 16 + Math.sin(t * 18) * 1.5, 3, 0, Math.PI * 2);
+      context.arc(17, 16 + Math.cos(t * 18) * 1.5, 3, 0, Math.PI * 2);
+      context.fill();
+    } else if (hero.id === 'necromancer' || hero.id === 'chrono') {
+      // Orbiting Soul Wisps / Clockwork Halo behind back!
+      const orbColor = hero.id === 'necromancer' ? '#c084fc' : '#2dd4bf';
+      context.save();
+      context.shadowColor = orbColor;
+      context.shadowBlur = 10;
+      context.fillStyle = orbColor;
+      for (let w = 0; w < 3; w += 1) {
+        const wa = t * 3.2 + (Math.PI * 2 * w) / 3;
+        context.beginPath();
+        context.arc(Math.cos(wa) * 22, Math.sin(wa) * 12 - 2, 3.2, 0, Math.PI * 2);
+        context.fill();
+      }
+      context.restore();
     }
 
     // Head Base
     const skinTone = hero.id === 'vampire' ? '#f1f5f9'
-      : hero.id === 'commando' ? '#fde68a'
+      : hero.id === 'commando' || hero.id === 'ranger' || hero.id === 'pirate' || hero.id === 'angel' || hero.id === 'alchemist'
+        ? '#fde68a'
         : hero.body;
     context.fillStyle = skinTone;
     context.strokeStyle = hero.stroke;
@@ -8135,6 +11654,221 @@ function drawHeroArt(context, player, hero, game, weapon) {
       context.fillStyle = '#ffffff';
       context.fillRect(-4, -5, 2, 3);
       context.fillRect(2, -5, 2, 3);
+    } else if (hero.id === 'paladin') {
+      // Winged Golden Crusader Helmet + Glowing Cross Visor!
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.arc(0, -12, 13, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#fef9c3';
+      context.fillRect(-2, -21, 4, 15);
+      context.fillRect(-8, -13, 16, 3.5);
+    } else if (hero.id === 'sniper') {
+      // Recon Hood + Glowing Emerald Laser Scope Eyepiece!
+      context.fillStyle = '#064e3b';
+      context.beginPath();
+      context.arc(0, -12, 13, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#0f172a';
+      context.fillRect(-9, -12, 18, 5);
+      context.shadowColor = '#34d399';
+      context.shadowBlur = 10;
+      context.fillStyle = '#34d399';
+      context.beginPath();
+      context.arc(4.5, -9.5, 3.6, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+    } else if (hero.id === 'frostMage') {
+      // Pointed Crystal Ice Wizard Hat + Cyan Eyes!
+      context.fillStyle = '#0369a1';
+      context.strokeStyle = '#bae6fd';
+      context.lineWidth = 1.8;
+      context.beginPath();
+      context.moveTo(-16, -15);
+      context.lineTo(0, -34);
+      context.lineTo(16, -15);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#e0f2fe';
+      context.fillRect(-6, -10.5, 3.8, 3.4);
+      context.fillRect(2.2, -10.5, 3.8, 3.4);
+    } else if (hero.id === 'berserker') {
+      // Horned Viking/Berserker Helm + Crimson Fury Eyes!
+      context.fillStyle = '#f8fafc';
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 9, -15);
+        context.lineTo(side * 19, -27);
+        context.lineTo(side * 11, -11);
+        context.closePath();
+        context.fill();
+      });
+      context.shadowColor = '#ef4444';
+      context.shadowBlur = 10;
+      context.fillStyle = '#fef08a';
+      context.fillRect(-7, -11, 5, 3.2);
+      context.fillRect(2, -11, 5, 3.2);
+      context.shadowBlur = 0;
+    } else if (hero.id === 'voltKnight') {
+      // Electric Lightning-Crest Visor Helm!
+      context.fillStyle = '#facc15';
+      context.beginPath();
+      context.moveTo(-4, -20);
+      context.lineTo(3, -32);
+      context.lineTo(0, -22);
+      context.lineTo(6, -24);
+      context.lineTo(-1, -15);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#0f172a';
+      context.fillRect(-10, -13, 20, 6);
+      context.fillStyle = '#fef08a';
+      context.fillRect(-8, -11.5, 16, 3);
+    } else if (hero.id === 'samurai') {
+      // Crimson Kabuto Helmet + Golden Crescent Moon Crest!
+      context.fillStyle = '#9f1239';
+      context.beginPath();
+      context.arc(0, -13, 13.5, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.6;
+      context.beginPath();
+      context.arc(0, -24, 7, 0.2 * Math.PI, 0.8 * Math.PI);
+      context.stroke();
+      context.fillStyle = '#fef08a';
+      context.fillRect(-6, -10.5, 4, 2.8);
+      context.fillRect(2, -10.5, 4, 2.8);
+    } else if (hero.id === 'alchemist') {
+      // Steampunk Brass Goggles + Glowing Green Lenses!
+      context.fillStyle = '#92400e';
+      context.fillRect(-12, -15, 24, 5);
+      context.fillStyle = '#4ade80';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(-5, -12.5, 4.2, 0, Math.PI * 2);
+      context.arc(5, -12.5, 4.2, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+    } else if (hero.id === 'ranger') {
+      // Pointed Elf Ears + Emerald Hood + Golden Leaf Circlet!
+      context.fillStyle = '#fde68a';
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 11, -11);
+        context.lineTo(side * 19, -15);
+        context.lineTo(side * 11, -7);
+        context.closePath();
+        context.fill();
+      });
+      context.fillStyle = '#065f46';
+      context.beginPath();
+      context.arc(0, -13, 13, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#facc15';
+      context.fillRect(-11, -15, 22, 2.5);
+      context.fillStyle = '#064e3b';
+      context.fillRect(-5.5, -9.5, 3.2, 3.2);
+      context.fillRect(2.3, -9.5, 3.2, 3.2);
+    } else if (hero.id === 'mecha') {
+      // Gundam-Style V-Fin Antenna + Orange Mecha Visor!
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2.6;
+      context.beginPath();
+      context.moveTo(-12, -26);
+      context.lineTo(0, -18);
+      context.lineTo(12, -26);
+      context.stroke();
+      context.fillStyle = '#0f172a';
+      context.fillRect(-10, -13, 20, 6);
+      context.fillStyle = '#fb923c';
+      context.fillRect(-8, -11.5, 16, 3);
+    } else if (hero.id === 'necromancer') {
+      // Dark Hood + Violet Skull Crown + Glowing Purple Eyes!
+      context.fillStyle = '#3b0764';
+      context.beginPath();
+      context.arc(0, -12, 13.5, Math.PI, 0);
+      context.closePath();
+      context.fill();
+      context.shadowColor = '#c084fc';
+      context.shadowBlur = 10;
+      context.fillStyle = '#e9d5ff';
+      context.beginPath();
+      context.arc(-4.5, -10, 2.8, 0, Math.PI * 2);
+      context.arc(4.5, -10, 2.8, 0, Math.PI * 2);
+      context.fill();
+      context.shadowBlur = 0;
+    } else if (hero.id === 'pirate') {
+      // Tricorn Pirate Captain Hat + Skull Dot + Eyepatch!
+      context.fillStyle = '#1e293b';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(-17, -14);
+      context.lineTo(-10, -27);
+      context.lineTo(0, -23);
+      context.lineTo(10, -27);
+      context.lineTo(17, -14);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#f8fafc';
+      context.beginPath();
+      context.arc(0, -20, 2.8, 0, Math.PI * 2);
+      context.fill();
+      // Eyepatch
+      context.fillStyle = '#0f172a';
+      context.fillRect(-7.5, -11, 5.5, 4.5);
+      context.fillRect(2.5, -10, 3.2, 3.2);
+    } else if (hero.id === 'angel') {
+      // Radiant Floating Golden Halo + Gentle Sky Eyes!
+      context.save();
+      context.shadowColor = '#fef08a';
+      context.shadowBlur = 12;
+      context.strokeStyle = '#fef08a';
+      context.lineWidth = 2.8;
+      context.beginPath();
+      context.ellipse(0, -26 + Math.sin(t * 6) * 1.5, 11, 3.6, 0, 0, Math.PI * 2);
+      context.stroke();
+      context.restore();
+      context.fillStyle = '#0284c7';
+      context.fillRect(-5.5, -10, 3.2, 3.2);
+      context.fillRect(2.3, -10, 3.2, 3.2);
+    } else if (hero.id === 'astro') {
+      // Reflective Gold-Tinted Space Helmet Glass!
+      context.fillStyle = '#f59e0b';
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 2.2;
+      context.beginPath();
+      context.roundRect(-9.5, -15, 19, 10.5, 5);
+      context.fill();
+      context.stroke();
+      context.fillStyle = 'rgba(255,255,255,0.55)';
+      context.beginPath();
+      context.ellipse(-4, -12, 3.2, 1.8, -0.35, 0, Math.PI * 2);
+      context.fill();
+    } else if (hero.id === 'chrono') {
+      // Starry Hood + Golden Clockwork Halo + Glowing Teal Eyes!
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 2;
+      context.beginPath();
+      context.arc(0, -25, 6.5, 0, Math.PI * 2);
+      context.moveTo(0, -25);
+      context.lineTo(0, -30);
+      context.moveTo(0, -25);
+      context.lineTo(4, -25);
+      context.stroke();
+      context.shadowColor = '#2dd4bf';
+      context.shadowBlur = 10;
+      context.fillStyle = '#99f6e4';
+      context.fillRect(-6, -10.5, 4, 3);
+      context.fillRect(2, -10.5, 4, 3);
+      context.shadowBlur = 0;
     }
 
     // Awakened Gaster Blaster eye flame if a base hero wields Gaster Blaster
@@ -8147,6 +11881,770 @@ function drawHeroArt(context, player, hero, game, weapon) {
       context.beginPath();
       context.arc(4.5, -10, 3.6, 0, Math.PI * 2);
       context.fill();
+      context.restore();
+    }
+  }
+
+  // 3. Cel-Shaded Top Rim Specular Highlight + Glossy Sheen (crisp anime lighting depth!)
+  context.save();
+  context.shadowBlur = 0;
+  context.strokeStyle = 'rgba(255, 255, 255, 0.36)';
+  context.lineWidth = 1.8;
+  context.beginPath();
+  context.arc(0, -11, 10.6, Math.PI * 1.12, Math.PI * 1.85);
+  context.stroke();
+  context.fillStyle = 'rgba(255, 255, 255, 0.14)';
+  context.beginPath();
+  context.ellipse(-3.5, -14.5, 4.5, 2.2, -0.45, 0, Math.PI * 2);
+  context.fill();
+  context.restore();
+
+  context.restore();
+
+  // 3B. Real-Time Aimed Signature Weapon Rendered in Hand with Firing Recoil!
+  drawHeroHeldWeapon(context, player, hero, weapon, t);
+
+  // 4. Crisp Floating Phase/Awakening Badge Above Hero when Evolved (EX / NEO / 1차 / 2차)!
+  if ((player.awakeningStage ?? 0) >= 1) {
+    const phaseLabel =
+      hero.id === 'mettatonNeo'
+        ? player.awakeningStage >= 2
+          ? '★ METTATON NEO'
+          : '★ METTATON EX'
+        : player.awakeningStage >= 2
+          ? '⚡ 2차 초각성'
+          : '🔥 1차 각성';
+    context.save();
+    context.font = '900 10px Arial';
+    context.textAlign = 'center';
+    context.fillStyle = 'rgba(2, 6, 23, 0.82)';
+    const bw = context.measureText(phaseLabel).width + 12;
+    context.beginPath();
+    context.roundRect(player.x - bw / 2, player.y - 46, bw, 15, 7);
+    context.fill();
+    context.strokeStyle = player.awakeningStage >= 2 ? '#facc15' : themeClr;
+    context.lineWidth = 1.2;
+    context.stroke();
+    context.fillStyle = player.awakeningStage >= 2 ? '#fde047' : '#ffffff';
+    context.fillText(phaseLabel, player.x, player.y - 35);
+    context.restore();
+  }
+}
+
+function drawDeathAwakenCutscene(context, cs, w, h) {
+  if (!cs) return;
+  const elapsed = Math.max(0, cs.maxTimer - cs.timer);
+  const p = clamp(elapsed / cs.maxTimer, 0, 1);
+  const isFinalDeath = cs.mode === 'finalDeath';
+  const isStage2 = (cs.stage ?? 1) >= 2;
+  const color = cs.color || '#facc15';
+  const accent = cs.accent || color;
+  const cx = w * 0.5;
+  const cy = h * 0.44;
+  const scale = clamp(Math.min(w, h) / 520, 0.72, 1.38);
+
+  const fadeIn = clamp(p / 0.08, 0, 1);
+  const fadeOut = isFinalDeath ? clamp((1 - p) / 0.14, 0, 1) : clamp((1 - p) / 0.16, 0, 1);
+  const masterAlpha = Math.min(fadeIn, fadeOut);
+  const impactMoment = !isFinalDeath && Math.abs(p - 0.75) < 0.045;
+
+  // Dynamic anime micro-camera shake
+  const shakePower = impactMoment ? 16 : p < 0.34 ? 9 * (1 - p / 0.34) : isStage2 ? 4.5 : 2.5;
+  const sx = Math.sin(elapsed * 78) * shakePower;
+  const sy = Math.cos(elapsed * 64) * shakePower * 0.7;
+
+  context.save();
+  context.globalAlpha = masterAlpha;
+  context.translate(sx, sy);
+
+  // 1. Deep Cinematic Background Wash (tinted to character theme!)
+  if (impactMoment) {
+    // Classic Japanese sakuga black-and-white impact frame!
+    context.fillStyle = Math.floor(elapsed * 55) % 2 === 0 ? '#020617' : '#ffffff';
+    context.fillRect(-30, -30, w + 60, h + 60);
+  } else {
+    const bgGrad = context.createRadialGradient(cx, cy, 24, cx, cy, Math.max(w, h) * 0.78);
+    bgGrad.addColorStop(0, isFinalDeath ? 'rgba(30, 8, 16, 0.94)' : cs.bg || 'rgba(15, 23, 42, 0.94)');
+    bgGrad.addColorStop(0.55, 'rgba(2, 6, 23, 0.93)');
+    bgGrad.addColorStop(1, 'rgba(0, 0, 0, 0.98)');
+    context.fillStyle = bgGrad;
+    context.fillRect(-30, -30, w + 60, h + 60);
+  }
+
+  // 2. Character-Unique Background Stage FX + 64 Anime Speed-Lines!
+  if (!impactMoment) {
+    const speedLineAlpha = isFinalDeath ? 0.16 : p > 0.28 ? 0.42 : 0.18;
+    context.save();
+    context.translate(cx, cy);
+    for (let i = 0; i < 64; i += 1) {
+      const a = (Math.PI * 2 * i) / 64 + elapsed * (isFinalDeath ? 0.25 : isStage2 ? 2.4 : 1.5);
+      const innerR = (isFinalDeath ? 120 : 85) * scale + ((i * 37) % 60);
+      const outerR = Math.max(w, h) * 0.85;
+      context.strokeStyle = i % 3 === 0 ? '#ffffff' : i % 2 === 0 ? color : accent;
+      context.globalAlpha = speedLineAlpha * (0.4 + 0.6 * Math.abs(Math.sin(i * 1.7 + elapsed * 8)));
+      context.lineWidth = i % 4 === 0 ? 3.2 : 1.3;
+      context.beginPath();
+      context.moveTo(Math.cos(a) * innerR, Math.sin(a) * innerR);
+      context.lineTo(Math.cos(a) * outerR, Math.sin(a) * outerR);
+      context.stroke();
+    }
+    context.restore();
+
+    // Dual Counter-Rotating Sacred / Dark-Fountain Magic Rings (Awaken mode)
+    if (!isFinalDeath && p > 0.26) {
+      const ringProgress = clamp((p - 0.26) / 0.18, 0, 1);
+      context.save();
+      context.translate(cx, cy);
+      context.globalAlpha = 0.72 * ringProgress;
+      context.shadowColor = color;
+      context.shadowBlur = 22;
+      context.strokeStyle = color;
+      context.lineWidth = 3;
+      context.rotate(elapsed * 1.6);
+      context.beginPath();
+      context.arc(0, 0, 155 * scale * ringProgress, 0, Math.PI * 2);
+      context.stroke();
+      for (let k = 0; k < 8; k += 1) {
+        const ka = (Math.PI * 2 * k) / 8;
+        context.beginPath();
+        context.moveTo(Math.cos(ka) * 140 * scale * ringProgress, Math.sin(ka) * 140 * scale * ringProgress);
+        context.lineTo(Math.cos(ka) * 172 * scale * ringProgress, Math.sin(ka) * 172 * scale * ringProgress);
+        context.stroke();
+      }
+      context.rotate(-elapsed * 3.1);
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.8;
+      context.beginPath();
+      for (let v = 0; v < 6; v += 1) {
+        const va = (Math.PI * 2 * v) / 6;
+        const rHex = 122 * scale * ringProgress;
+        if (v === 0) context.moveTo(Math.cos(va) * rHex, Math.sin(va) * rHex);
+        else context.lineTo(Math.cos(va) * rHex, Math.sin(va) * rHex);
+      }
+      context.closePath();
+      context.stroke();
+      context.restore();
+    }
+  }
+
+  // 3. PHASE 1: SOUL HEART CRACK (0..0.30) & FINAL DEATH SHATTER OR AWAKENING REFORGE!
+  if (isFinalDeath) {
+    // Cinematic Character-Unique True Death: SOUL Shatters into 18 Glowing Shards + Rising Monster Dust/Petals!
+    const crackP = clamp(p / 0.28, 0, 1);
+    const shatterP = clamp((p - 0.28) / 0.72, 0, 1);
+    context.save();
+    context.translate(cx, cy - 10 * scale);
+    if (shatterP <= 0.02) {
+      // Trembling SOUL heart cracking down the middle!
+      const tremX = Math.sin(elapsed * 90) * 5 * crackP;
+      context.shadowColor = color;
+      context.shadowBlur = 26;
+      context.fillStyle = color;
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 3;
+      drawHeartShape(context, tremX, 0, 46 * scale);
+      context.fill();
+      context.stroke();
+      // Jagged lightning crack through heart
+      context.strokeStyle = '#020617';
+      context.lineWidth = 4.5 * crackP;
+      context.beginPath();
+      context.moveTo(tremX, -32 * scale);
+      context.lineTo(tremX - 8 * scale, -8 * scale);
+      context.lineTo(tremX + 9 * scale, 10 * scale);
+      context.lineTo(tremX - 4 * scale, 34 * scale);
+      context.stroke();
+    } else {
+      // 18 Shattered SOUL Crystal Shards flying outward with gravity + glowing trail!
+      for (let s = 0; s < 18; s += 1) {
+        const ang = (Math.PI * 2 * s) / 18 + (s % 3) * 0.22;
+        const dist = (45 + (s % 5) * 32) * scale * Math.pow(shatterP, 0.72) * 2.4;
+        const gx = Math.cos(ang) * dist;
+        const gy = Math.sin(ang) * dist + shatterP * shatterP * 115 * scale;
+        context.save();
+        context.translate(gx, gy);
+        context.rotate(ang + shatterP * (s % 2 === 0 ? 5 : -5));
+        context.globalAlpha = Math.max(0, 1 - shatterP * 0.95);
+        context.shadowColor = color;
+        context.shadowBlur = 14;
+        context.fillStyle = s % 3 === 0 ? '#ffffff' : color;
+        context.beginPath();
+        context.moveTo(0, -11 * scale);
+        context.lineTo(7 * scale, 3 * scale);
+        context.lineTo(-7 * scale, 6 * scale);
+        context.closePath();
+        context.fill();
+        context.restore();
+      }
+      // Rising Character-Specific Monster Dust / Petals / Glitch Pixels!
+      for (let d = 0; d < 36; d += 1) {
+        const dx = Math.sin(d * 19.3) * 190 * scale;
+        const dy = 70 * scale - shatterP * (160 + (d % 7) * 28) * scale;
+        context.globalAlpha = Math.max(0, (1 - shatterP) * 0.85);
+        context.fillStyle =
+          cs.heroId === 'asriel' ? ['#f43f5e', '#facc15', '#38bdf8', '#e879f9'][d % 4] :
+          cs.heroId === 'jevil' ? (d % 2 === 0 ? '#a855f7' : '#facc15') :
+          cs.heroId === 'spamtonNeo' ? (d % 2 === 0 ? '#ec4899' : '#4ade80') :
+          cs.heroId === 'roaringKnight' ? '#f8fafc' : color;
+        const sz = (3 + (d % 5)) * scale;
+        if (cs.heroId === 'tenna' || cs.heroId === 'omegaFlowey' || cs.heroId === 'forsaken') {
+          context.fillRect(dx, dy, sz * 2.4, sz * 0.9);
+        } else {
+          context.beginPath();
+          context.arc(dx, dy, sz, 0, Math.PI * 2);
+          context.fill();
+        }
+      }
+    }
+    context.restore();
+  } else if (p < 0.34) {
+    // AWAKENING PHASE 1: SOUL Splits Apart -> Magnetic Refusal Light Pillar!
+    const splitP = p < 0.18 ? clamp(p / 0.18, 0, 1) : clamp(1 - (p - 0.18) / 0.14, 0, 1);
+    const sep = splitP * 32 * scale;
+    context.save();
+    context.translate(cx, cy);
+    context.shadowColor = color;
+    context.shadowBlur = 28;
+    // Left cracked half
+    context.save();
+    context.beginPath();
+    context.rect(-120 * scale, -120 * scale, 120 * scale, 240 * scale);
+    context.clip();
+    context.translate(-sep, 0);
+    context.fillStyle = color;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 3;
+    drawHeartShape(context, 0, 0, 48 * scale);
+    context.fill();
+    context.stroke();
+    context.restore();
+    // Right cracked half
+    context.save();
+    context.beginPath();
+    context.rect(0, -120 * scale, 120 * scale, 240 * scale);
+    context.clip();
+    context.translate(sep, 0);
+    context.fillStyle = color;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 3;
+    drawHeartShape(context, 0, 0, 48 * scale);
+    context.fill();
+    context.stroke();
+    context.restore();
+    // Blinding Refusal Beam as the two halves fuse back together!
+    if (p >= 0.18) {
+      const fuseP = clamp((p - 0.18) / 0.16, 0, 1);
+      context.globalAlpha = fuseP * 0.92;
+      context.fillStyle = '#ffffff';
+      context.fillRect(-16 * scale * fuseP, -h * 0.5, 32 * scale * fuseP, h);
+      context.font = `900 ${Math.round(22 * scale)}px Arial`;
+      context.textAlign = 'center';
+      context.fillStyle = '#ffffff';
+      context.fillText(
+        cs.deltaruneBoss ? '★ DARK FOUNTAIN OVERDRIVE · 거부했다!!' : '♥ ...하지만 거부했다 (BUT IT REFUSED.)',
+        0,
+        82 * scale,
+      );
+    }
+    context.restore();
+  } else {
+    // 4. AWAKENING PHASE 2 & 3: HIGH-QUALITY BESPOKE CHARACTER ANIME CLOSE-UP & SIGNATURE VFX!
+    const revealP = clamp((p - 0.34) / 0.16, 0, 1);
+    const zoom = 0.86 + revealP * 0.18 + (p > 0.72 ? (p - 0.72) * 0.35 : 0);
+    context.save();
+    context.translate(cx, cy - 8 * scale);
+    context.scale(scale * zoom, scale * zoom);
+
+    // Dramatic Character-Specific High-Detail Anime Close-Up!
+    if (cs.heroId === 'sans') {
+      // 💀 SANS LAST BREATH: Twin Gaster Blaster Jaws + Shadowed Skull + Blazing Blue-Yellow Eye Flame!
+      [-1, 1].forEach((side) => {
+        context.save();
+        context.translate(side * 155, -18);
+        context.rotate(side * -0.18);
+        context.fillStyle = '#f8fafc';
+        context.strokeStyle = '#38bdf8';
+        context.lineWidth = 3;
+        context.shadowColor = '#38bdf8';
+        context.shadowBlur = 22;
+        context.beginPath();
+        context.ellipse(0, 0, 42, 30, 0, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = '#020617';
+        context.beginPath();
+        context.arc(side * -12, -5, 9, 0, Math.PI * 2);
+        context.fill();
+        context.fillStyle = '#38bdf8';
+        context.beginPath();
+        context.arc(side * -12, -5, 4.5, 0, Math.PI * 2);
+        context.fill();
+        context.restore();
+      });
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#0f172a';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.arc(0, -10, 68, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Dramatic crack across cheek
+      context.strokeStyle = '#0f172a';
+      context.lineWidth = 3.5;
+      context.beginPath();
+      context.moveTo(-42, -56);
+      context.lineTo(-26, -34);
+      context.lineTo(-34, -18);
+      context.stroke();
+      // Hollow eye sockets + Iconic Blazing Cyan/Yellow Flame Trail!
+      context.fillStyle = '#020617';
+      context.beginPath();
+      context.ellipse(-24, -16, 17, 20, 0, 0, Math.PI * 2);
+      context.ellipse(24, -16, 17, 20, 0, 0, Math.PI * 2);
+      context.fill();
+      const flameClr = Math.sin(elapsed * 26) > 0 ? '#38bdf8' : '#facc15';
+      context.save();
+      context.shadowColor = flameClr;
+      context.shadowBlur = 32;
+      context.fillStyle = flameClr;
+      context.beginPath();
+      context.moveTo(24, -16);
+      context.quadraticCurveTo(58, -62, 118, -96 + Math.sin(elapsed * 20) * 14);
+      context.quadraticCurveTo(64, -22, 24, -4);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(24, -16, 8, 0, Math.PI * 2);
+      context.fill();
+      context.restore();
+      // Signature wide skeleton grin
+      context.strokeStyle = '#020617';
+      context.lineWidth = 3.5;
+      context.beginPath();
+      context.arc(0, 12, 42, 0.14, Math.PI - 0.14);
+      context.stroke();
+      for (let t = -30; t <= 30; t += 15) {
+        context.beginPath();
+        context.moveTo(t, 26);
+        context.lineTo(t, 46);
+        context.stroke();
+      }
+    } else if (cs.heroId === 'asriel') {
+      // 🌈 ASRIEL ANGEL OF DEATH: 6 Sweeping Rainbow Cosmic Wings + Glowing Star Eyes!
+      const rainbow = ['#f43f5e', '#fb923c', '#facc15', '#4ade80', '#38bdf8', '#a855f7'];
+      [-1, 1].forEach((side) => {
+        for (let wIdx = 0; wIdx < 3; wIdx += 1) {
+          context.save();
+          context.shadowColor = rainbow[(wIdx * 2 + (side > 0 ? 1 : 0)) % rainbow.length];
+          context.shadowBlur = 24;
+          context.fillStyle = rainbow[(wIdx * 2 + (side > 0 ? 1 : 0)) % rainbow.length];
+          context.beginPath();
+          context.moveTo(side * 36, -15 + wIdx * 18);
+          context.quadraticCurveTo(side * (165 + wIdx * 22), -105 + wIdx * 42, side * (225 - wIdx * 18), -30 + wIdx * 52);
+          context.quadraticCurveTo(side * 125, 10 + wIdx * 26, side * 36, 12 + wIdx * 16);
+          context.closePath();
+          context.fill();
+          context.restore();
+        }
+      });
+      context.fillStyle = '#f8fafc';
+      context.strokeStyle = '#a855f7';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.ellipse(0, -8, 56, 62, 0, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Dark Hyperdeath eye markings + blazing rainbow pupils
+      context.fillStyle = '#09090b';
+      context.fillRect(-38, -24, 24, 34);
+      context.fillRect(14, -24, 24, 34);
+      context.fillStyle = rainbow[Math.floor(elapsed * 12) % rainbow.length];
+      context.shadowColor = '#facc15';
+      context.shadowBlur = 18;
+      context.beginPath();
+      context.arc(-26, -14, 8, 0, Math.PI * 2);
+      context.arc(26, -14, 8, 0, Math.PI * 2);
+      context.fill();
+    } else if (cs.heroId === 'chara') {
+      // 🔪 CHARA 9999999 ERASE: Giant Crimson Diagonal Slash + Glowing Red Eyes!
+      context.save();
+      context.shadowColor = '#ef4444';
+      context.shadowBlur = 36;
+      context.strokeStyle = '#ef4444';
+      context.lineWidth = 18;
+      context.beginPath();
+      context.moveTo(-250, -140);
+      context.lineTo(250, 130);
+      context.stroke();
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 6;
+      context.stroke();
+      context.restore();
+      // Chilling Red Eyes & Smile in Shadow
+      context.fillStyle = '#ef4444';
+      context.shadowColor = '#ef4444';
+      context.shadowBlur = 24;
+      context.beginPath();
+      context.ellipse(-42, -22, 16, 22, 0, 0, Math.PI * 2);
+      context.ellipse(42, -22, 16, 22, 0, 0, Math.PI * 2);
+      context.fill();
+      context.strokeStyle = '#ef4444';
+      context.lineWidth = 6;
+      context.beginPath();
+      context.arc(0, 16, 54, 0.2, Math.PI - 0.2);
+      context.stroke();
+      context.font = '900 38px monospace';
+      context.textAlign = 'center';
+      context.fillStyle = '#ef4444';
+      context.fillText('9999999999999', 0, -96);
+    } else if (cs.heroId === 'omegaFlowey') {
+      // 🌻 OMEGA FLOWEY: Nightmare CRT Monitor + 6 Orbiting Colored Human SOULs!
+      const souls = ['#ef4444', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+      souls.forEach((sc, idx) => {
+        const sa = elapsed * 2.8 + (Math.PI * 2 * idx) / 6;
+        context.save();
+        context.shadowColor = sc;
+        context.shadowBlur = 18;
+        context.fillStyle = sc;
+        drawHeartShape(context, Math.cos(sa) * 145, Math.sin(sa) * 85, 16);
+        context.fill();
+        context.restore();
+      });
+      context.fillStyle = '#09090b';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 5;
+      context.beginPath();
+      context.roundRect(-105, -72, 210, 140, 14);
+      context.fill();
+      context.stroke();
+      context.fillStyle = Math.sin(elapsed * 30) > 0 ? '#ef4444' : '#ffffff';
+      context.font = '900 28px monospace';
+      context.textAlign = 'center';
+      context.fillText('FILE 2 LOADED', 0, -24);
+      context.fillStyle = '#facc15';
+      context.font = '900 44px Arial';
+      context.fillText('👁️  ◡  👁️', 0, 36);
+    } else if (cs.heroId === 'undying') {
+      // 🛡️ UNDYNE THE UNDYING: Radiant Cyan Eye-Spear Beam + Halo of 12 Spears of Justice!
+      for (let s = 0; s < 12; s += 1) {
+        const sa = elapsed * 1.4 + (Math.PI * 2 * s) / 12;
+        context.save();
+        context.rotate(sa);
+        context.shadowColor = '#38bdf8';
+        context.shadowBlur = 16;
+        context.strokeStyle = '#38bdf8';
+        context.lineWidth = 5;
+        context.beginPath();
+        context.moveTo(85, 0);
+        context.lineTo(185, 0);
+        context.stroke();
+        context.restore();
+      }
+      context.fillStyle = '#0284c7';
+      context.strokeStyle = '#38bdf8';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.arc(0, -6, 62, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      // Iconic Blazing White-Cyan Eye Spear shooting out!
+      context.save();
+      context.shadowColor = '#38bdf8';
+      context.shadowBlur = 32;
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.moveTo(22, -16);
+      context.lineTo(220, -48);
+      context.lineTo(200, -14);
+      context.lineTo(22, -4);
+      context.closePath();
+      context.fill();
+      context.restore();
+    } else if (cs.heroId === 'jevil') {
+      // 🃏 JEVIL: Giant Crossing Devilsknife Scythes + Glowing Yellow Jester Eyes & Cards!
+      [-1, 1].forEach((side) => {
+        context.save();
+        context.rotate(side * (0.55 + Math.sin(elapsed * 8) * 0.14));
+        context.shadowColor = '#a855f7';
+        context.shadowBlur = 24;
+        context.fillStyle = '#7c3aed';
+        context.strokeStyle = '#facc15';
+        context.lineWidth = 4;
+        context.beginPath();
+        context.moveTo(-140, -14);
+        context.quadraticCurveTo(0, -85, 165, -24);
+        context.quadraticCurveTo(30, -25, -140, 14);
+        context.closePath();
+        context.fill();
+        context.stroke();
+        context.restore();
+      });
+      context.fillStyle = '#facc15';
+      context.shadowColor = '#facc15';
+      context.shadowBlur = 24;
+      context.beginPath();
+      context.arc(-34, -18, 16, 0, Math.PI * 2);
+      context.arc(34, -18, 16, 0, Math.PI * 2);
+      context.fill();
+      context.font = '900 32px Arial';
+      context.textAlign = 'center';
+      context.fillStyle = '#e879f9';
+      context.fillText('♠  ♥  ♦  ♣', 0, 76);
+    } else if (cs.heroId === 'spamtonNeo' || cs.heroId === 'mettatonNeo') {
+      // 🕶️🌟 SPAMTON NEO / METTATON EX (Phase 2) & NEO (Phase 3)
+      const isSpamton = cs.heroId === 'spamtonNeo';
+      const showNeoWings = isSpamton || (cs.stage ?? 1) >= 2;
+      if (showNeoWings) {
+        [-1, 1].forEach((side) => {
+          context.save();
+          context.shadowColor = '#ec4899';
+          context.shadowBlur = 28;
+          context.fillStyle = isSpamton && side > 0 ? '#facc15' : '#ec4899';
+          context.strokeStyle = '#ffffff';
+          context.lineWidth = 3;
+          context.beginPath();
+          context.moveTo(side * 30, -10);
+          context.lineTo(side * 220, -100);
+          context.lineTo(side * 165, -10);
+          context.lineTo(side * 230, 32);
+          context.lineTo(side * 130, 48);
+          context.lineTo(side * 40, 45);
+          context.closePath();
+          context.fill();
+          context.stroke();
+          context.restore();
+        });
+      } else {
+        // METTATON EX (Phase 2): Crisscrossing Glamorous Broadway Spotlights!
+        [-1, 1].forEach((side) => {
+          context.save();
+          context.globalAlpha = 0.35;
+          context.fillStyle = side < 0 ? '#ec4899' : '#facc15';
+          context.beginPath();
+          context.moveTo(side * 260, -210);
+          context.lineTo(side * 20, 140);
+          context.lineTo(side * -70, 140);
+          context.closePath();
+          context.fill();
+          context.restore();
+        });
+      }
+      if (isSpamton) {
+        // Snapping Green Puppet Strings + Oversized Pink/Yellow Glasses!
+        context.strokeStyle = '#4ade80';
+        context.lineWidth = 3;
+        [-80, -35, 35, 80].forEach((sx2) => {
+          context.beginPath();
+          context.moveTo(sx2, -160);
+          context.lineTo(sx2 * 0.7, -40);
+          context.stroke();
+        });
+        context.fillStyle = '#f472b6';
+        context.strokeStyle = '#ffffff';
+        context.lineWidth = 4;
+        context.beginPath();
+        context.arc(-36, -8, 34, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+        context.fillStyle = '#facc15';
+        context.beginPath();
+        context.arc(36, -8, 34, 0, Math.PI * 2);
+        context.fill();
+        context.stroke();
+      } else {
+        context.fillStyle = '#ec4899';
+        context.strokeStyle = '#ffffff';
+        context.lineWidth = 4;
+        drawHeartShape(context, 0, 0, 52);
+        context.fill();
+        context.stroke();
+      }
+    } else if (cs.heroId === 'roaringKnight') {
+      // ⚔️ THE ROARING KNIGHT: Blinding Dark Fountain Pillar + Horned Obsidian Helm + Horizontal Screen Cut!
+      context.save();
+      context.shadowColor = '#f8fafc';
+      context.shadowBlur = 32;
+      context.fillStyle = 'rgba(248, 250, 252, 0.22)';
+      context.fillRect(-55, -240, 110, 480);
+      context.fillStyle = '#09090b';
+      context.strokeStyle = '#f8fafc';
+      context.lineWidth = 4;
+      [-1, 1].forEach((side) => {
+        context.beginPath();
+        context.moveTo(side * 24, -36);
+        context.quadraticCurveTo(side * 125, -135, side * 78, -175);
+        context.lineTo(side * 46, -56);
+        context.closePath();
+        context.fill();
+        context.stroke();
+      });
+      context.beginPath();
+      context.arc(0, -10, 58, 0, Math.PI * 2);
+      context.fill();
+      context.stroke();
+      context.fillStyle = '#ffffff';
+      context.fillRect(-44, -20, 88, 13);
+      // Horizontal Screen-Cut Black Knife Flash
+      context.strokeStyle = '#ef4444';
+      context.lineWidth = 10;
+      context.beginPath();
+      context.moveTo(-280, 32);
+      context.lineTo(280, -32);
+      context.stroke();
+      context.restore();
+    } else if (cs.heroId === 'frisk') {
+      // ❤️ FRISK TRUE DETERMINATION: Giant Golden 4-Point SAVE Star + Blazing Crimson SOUL + 6 Friendship Soul Sparks!
+      const friendSouls = ['#fb923c', '#facc15', '#22c55e', '#38bdf8', '#2563eb', '#a855f7'];
+      friendSouls.forEach((fc, idx) => {
+        const fa = elapsed * 2.2 + (Math.PI * 2 * idx) / 6;
+        context.save();
+        context.shadowColor = fc;
+        context.shadowBlur = 18;
+        context.fillStyle = fc;
+        drawHeartShape(context, Math.cos(fa) * 142, Math.sin(fa) * 96, 14);
+        context.fill();
+        context.restore();
+      });
+      context.save();
+      context.rotate(elapsed * 1.1);
+      context.shadowColor = '#facc15';
+      context.shadowBlur = 32;
+      context.fillStyle = '#facc15';
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 4;
+      context.beginPath();
+      context.moveTo(0, -118);
+      context.lineTo(28, -28);
+      context.lineTo(118, 0);
+      context.lineTo(28, 28);
+      context.lineTo(0, 118);
+      context.lineTo(-28, 28);
+      context.lineTo(-118, 0);
+      context.lineTo(-28, -28);
+      context.closePath();
+      context.fill();
+      context.stroke();
+      context.restore();
+      context.save();
+      context.shadowColor = '#ef4444';
+      context.shadowBlur = 28;
+      context.fillStyle = '#ef4444';
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 4;
+      drawHeartShape(context, 0, 0, 44);
+      context.fill();
+      context.stroke();
+      context.restore();
+    } else if (cs.heroId === 'gerson') {
+      // 🔨 GERSON BOOM: Radiant Green Soul Shield + Descending Golden-Emerald Hammer of Justice!
+      context.save();
+      context.shadowColor = '#4ade80';
+      context.shadowBlur = 28;
+      context.strokeStyle = '#4ade80';
+      context.lineWidth = 6;
+      context.beginPath();
+      context.arc(0, 0, 108, 0, Math.PI * 2);
+      context.stroke();
+      context.rotate(-0.35 + Math.sin(elapsed * 8) * 0.12);
+      context.fillStyle = '#92400e';
+      context.fillRect(-10, -25, 20, 145);
+      context.fillStyle = '#4ade80';
+      context.strokeStyle = '#facc15';
+      context.lineWidth = 5;
+      context.beginPath();
+      context.roundRect(-78, -82, 156, 72, 12);
+      context.fill();
+      context.stroke();
+      context.restore();
+    } else {
+      // All other heroes (Forsaken, Queen, Tenna, Eram, Jackenstein, Titan, Lancer, Chaos King, Berdly): Signature Glowing Crest!
+      context.save();
+      context.shadowColor = color;
+      context.shadowBlur = 32;
+      context.strokeStyle = color;
+      context.lineWidth = 5;
+      context.beginPath();
+      context.arc(0, -6, 86, 0, Math.PI * 2);
+      context.stroke();
+      context.fillStyle = 'rgba(2, 6, 23, 0.84)';
+      context.fill();
+      context.font = '900 84px Arial';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.fillText(cs.heroIcon || '⚡', 0, -2);
+      context.restore();
+    }
+    context.restore();
+  }
+
+  // 5. Cinema Letterbox Bars (Top & Bottom)
+  const barH = Math.round(h * 0.125);
+  context.fillStyle = '#000000';
+  context.fillRect(-30, -30, w + 60, barH + 30);
+  context.fillRect(-30, h - barH, w + 60, barH + 30);
+  context.strokeStyle = color;
+  context.lineWidth = 3;
+  context.beginPath();
+  context.moveTo(-30, barH);
+  context.lineTo(w + 30, barH);
+  context.moveTo(-30, h - barH);
+  context.lineTo(w + 30, h - barH);
+  context.stroke();
+
+  // 6. Top Chromatic-Aberration Anime Title Banner
+  const titleAlpha = isFinalDeath ? clamp(p / 0.25, 0, 1) : clamp((p - 0.28) / 0.16, 0, 1);
+  if (titleAlpha > 0) {
+    context.save();
+    context.globalAlpha = masterAlpha * titleAlpha;
+    context.textAlign = 'center';
+    context.font = `900 ${Math.round(14 * scale)}px Arial`;
+    context.fillStyle = color;
+    context.fillText(
+      isFinalDeath
+        ? '💀 FINAL DEATH · SOUL SHATTERED 💀'
+        : isStage2
+          ? '⚡ FINAL AWAKENING · 2차 초각성 발동 ⚡'
+          : '🔥 DEATH AWAKENING · 1차 각성 발동 🔥',
+      cx,
+      barH * 0.44,
+    );
+    context.font = `900 ${Math.round(28 * scale)}px Arial`;
+    // RGB chromatic ghosting
+    context.fillStyle = 'rgba(239, 68, 68, 0.65)';
+    context.fillText(cs.title, cx - 3, barH * 0.84);
+    context.fillStyle = 'rgba(56, 189, 248, 0.65)';
+    context.fillText(cs.title, cx + 3, barH * 0.84);
+    context.fillStyle = '#ffffff';
+    context.shadowColor = color;
+    context.shadowBlur = 18;
+    context.fillText(cs.title, cx, barH * 0.84);
+    context.restore();
+  }
+
+  // 7. Undertale / Deltarune Black Typewriter Dialogue Box at Bottom!
+  if (cs.quote) {
+    const boxW = Math.min(w - 36, 700);
+    const boxH = Math.round(78 * scale);
+    const bx = (w - boxW) / 2;
+    const by = h - barH - boxH - 14;
+    const typeP = isFinalDeath ? clamp((p - 0.12) / 0.55, 0, 1) : clamp((p - 0.32) / 0.42, 0, 1);
+    const shownChars = Math.floor(cs.quote.length * typeP);
+    const shownText = cs.quote.slice(0, shownChars);
+    if (typeP > 0) {
+      context.save();
+      context.fillStyle = 'rgba(0, 0, 0, 0.94)';
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 4;
+      context.fillRect(bx, by, boxW, boxH);
+      context.strokeRect(bx, by, boxW, boxH);
+      context.fillStyle = color;
+      context.font = `900 ${Math.round(13 * scale)}px monospace`;
+      context.textAlign = 'left';
+      context.fillText(`${cs.heroIcon} ${cs.heroName}`, bx + 18, by + 23 * scale);
+      context.fillStyle = '#ffffff';
+      context.font = `900 ${Math.round(17 * scale)}px monospace`;
+      context.fillText(shownText, bx + 18, by + 53 * scale);
       context.restore();
     }
   }
@@ -9130,41 +13628,6 @@ function drawUltimateCutscene(context, cs, w, h) {
   context.strokeRect(textX - barW / 2, cy + 50, barW, 8);
   context.restore();
 
-  // 5B. Iconic Undertale-Style Character Dialogue Box with Typewriter Reveal!
-  const rawQuote = String(cs.ultQuote || '');
-  const quoteLines = rawQuote.split('\n');
-  const boxW = Math.min(w - 56, 740);
-  const boxH = quoteLines.length > 1 ? 94 : 68;
-  const boxX = (w - boxW) / 2;
-  const barHPreview = Math.round(h * 0.11 * easeOut);
-  const boxY = h - barHPreview - boxH - 14 + (1 - easeOut) * 42;
-  context.save();
-  context.fillStyle = 'rgba(0, 0, 0, 0.94)';
-  context.fillRect(boxX, boxY, boxW, boxH);
-  context.strokeStyle = '#ffffff';
-  context.lineWidth = 4;
-  context.strokeRect(boxX, boxY, boxW, boxH);
-  // Speaker name pill on top-left corner of dialogue box
-  const speakerLabel = `${cs.heroIcon || cs.ultIcon || '★'} ${cs.heroName || cs.weaponName}`;
-  context.font = '900 13px Arial';
-  const spW = context.measureText(speakerLabel).width + 22;
-  context.fillStyle = dynAccent;
-  context.fillRect(boxX + 12, boxY - 14, spW, 22);
-  context.fillStyle = '#020617';
-  context.textAlign = 'left';
-  context.fillText(speakerLabel, boxX + 22, boxY + 1);
-  // Typewriter reveal text (fast dramatic Undertale pacing!)
-  const totalChars = rawQuote.replace(/\n/g, '').length;
-  let remainingChars = Math.min(totalChars, Math.floor(elapsed * 95));
-  context.font = '800 18px "Malgun Gothic", "Noto Sans KR", monospace';
-  context.fillStyle = '#ffffff';
-  quoteLines.forEach((line, li) => {
-    const shown = line.slice(0, Math.max(0, remainingChars));
-    remainingChars -= line.length;
-    context.fillText(shown, boxX + 22, boxY + 34 + li * 28, boxW - 44);
-  });
-  context.restore();
-
   // 6. IMPACT FRAME: Expanding Shockwave Ring & 8-Point Star-Flare at Detonation!
   if (impactActive && impactBurstT < 1) {
     context.save();
@@ -9203,19 +13666,66 @@ function drawUltimateCutscene(context, cs, w, h) {
     context.fillText(impactActive ? 'STATUS :: DETONATION!' : 'STATUS :: OVERDRIVE CHARGING...', w - 18, h - barH + 20);
   }
 
+  // 8. Iconic Undertale-Style Character Dialogue Box Rendered ON TOP of Letterbox Bars!
+  const rawQuote = String(cs.ultQuote || '');
+  if (rawQuote) {
+    const quoteLines = rawQuote.split('\n');
+    const boxW = Math.min(w - 36, 760);
+    const boxH = quoteLines.length > 1 ? 102 : 74;
+    const boxX = (w - boxW) / 2;
+    const boxY = Math.max(barH + 14, h - barH - boxH - 12) + (1 - easeOut) * 32;
+    context.save();
+    context.shadowColor = dynAccent;
+    context.shadowBlur = 18;
+    context.fillStyle = 'rgba(0, 0, 0, 0.96)';
+    context.fillRect(boxX, boxY, boxW, boxH);
+    context.shadowBlur = 0;
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 4;
+    context.strokeRect(boxX, boxY, boxW, boxH);
+    // Speaker name pill on top-left corner of dialogue box
+    const speakerLabel = `${cs.heroIcon || cs.ultIcon || '★'} ${cs.heroName || cs.weaponName}`;
+    context.font = '900 14px Arial';
+    const spW = context.measureText(speakerLabel).width + 24;
+    context.fillStyle = dynAccent;
+    context.fillRect(boxX + 12, boxY - 15, spW, 24);
+    context.fillStyle = '#020617';
+    context.textAlign = 'left';
+    context.fillText(speakerLabel, boxX + 24, boxY + 2);
+    // Typewriter reveal text (crisp Undertale pacing!)
+    const totalChars = rawQuote.replace(/\n/g, '').length;
+    let remainingChars = Math.min(totalChars, Math.floor(elapsed * 78));
+    context.font = '900 19px "Malgun Gothic", "Noto Sans KR", monospace';
+    context.fillStyle = '#ffffff';
+    quoteLines.forEach((line, li) => {
+      const shown = line.slice(0, Math.max(0, remainingChars));
+      remainingChars -= line.length;
+      context.fillText(shown, boxX + 22, boxY + 38 + li * 30, boxW - 44);
+    });
+    context.restore();
+  }
+
   context.restore();
 }
 
 function drawGame(context, game, canvas) {
   const player = game.player;
   const stage = stages[game.stageIndex];
-  const cameraX = clamp(player.x - canvas.width / 2, 0, world.width - canvas.width);
-  const cameraY = clamp(player.y - canvas.height / 2, 0, world.height - canvas.height);
+  const dpr = canvas._dpr || 1;
+  const cssW = canvas._cssWidth || canvas.width;
+  const cssH = canvas._cssHeight || canvas.height;
+  const viewScale = canvas._viewScale || 1;
+  const viewW = cssW / viewScale;
+  const viewH = cssH / viewScale;
+  const cameraX = clamp(player.x - viewW / 2, 0, Math.max(0, world.width - viewW));
+  const cameraY = clamp(player.y - viewH / 2, 0, Math.max(0, world.height - viewH));
   const shakeX = game.shake ? randomBetween(-game.shake, game.shake) : 0;
   const shakeY = game.shake ? randomBetween(-game.shake, game.shake) : 0;
 
-  context.clearRect(0, 0, canvas.width, canvas.height);
+  context.setTransform(dpr, 0, 0, dpr, 0, 0);
+  context.clearRect(0, 0, cssW, cssH);
   context.save();
+  context.scale(viewScale, viewScale);
   context.translate(-cameraX + shakeX, -cameraY + shakeY);
 
   context.fillStyle = stage.background;
@@ -9245,16 +13755,47 @@ function drawGame(context, game, canvas) {
 
   (game.fireZones ?? []).forEach((zone) => {
     context.save();
-    const flicker = 0.85 + Math.sin(game.time * 16 + zone.x) * 0.15;
-    context.globalAlpha = clamp(zone.life * 0.5, 0.2, 0.55);
-    context.fillStyle = zone.poison ? '#22c55e' : zone.awakened ? '#38bdf8' : '#f97316';
+    const flicker = 0.92 + Math.sin(game.time * 16 + zone.x) * 0.08;
+    const zr = zone.radius * flicker;
+    const baseClr = zone.poison ? '#22c55e' : zone.awakened ? '#38bdf8' : '#f97316';
+    const hotClr = zone.poison ? '#bbf7d0' : zone.awakened ? '#facc15' : '#fef08a';
+    const edgeClr = zone.poison ? '#15803d' : zone.awakened ? '#0284c7' : '#dc2626';
+    const zoneAlpha = clamp(zone.life * 0.6, 0.25, 0.82);
+
+    // Volumetric radial magma / toxic vortex glow!
+    const grad = context.createRadialGradient(zone.x, zone.y, zr * 0.08, zone.x, zone.y, zr);
+    grad.addColorStop(0, hotClr);
+    grad.addColorStop(0.42, baseClr);
+    grad.addColorStop(0.85, edgeClr);
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    context.globalAlpha = zoneAlpha * 0.65;
+    context.fillStyle = grad;
     context.beginPath();
-    context.arc(zone.x, zone.y, zone.radius * flicker, 0, Math.PI * 2);
+    context.arc(zone.x, zone.y, zr, 0, Math.PI * 2);
     context.fill();
-    context.globalAlpha = 0.72;
-    context.strokeStyle = zone.poison ? '#bbf7d0' : zone.awakened ? '#facc15' : '#ef4444';
+
+    // Rotating glowing perimeter ring
+    context.globalAlpha = zoneAlpha * 0.9;
+    context.strokeStyle = hotClr;
+    context.shadowColor = baseClr;
+    context.shadowBlur = 16;
     context.lineWidth = 3;
+    context.setLineDash([12, 8]);
+    context.beginPath();
+    context.arc(zone.x, zone.y, zr * 0.9, game.time * 2.2, game.time * 2.2 + Math.PI * 2);
     context.stroke();
+    context.setLineDash([]);
+
+    // 8 Dancing rising flame tongues / toxic bubbles around the zone!
+    for (let f = 0; f < 8; f += 1) {
+      const fa = (Math.PI * 2 * f) / 8 + game.time * 1.4;
+      const fx = zone.x + Math.cos(fa) * zr * 0.68;
+      const fy = zone.y + Math.sin(fa) * zr * 0.68 - Math.abs(Math.sin(game.time * 10 + f)) * 8;
+      context.fillStyle = f % 2 === 0 ? hotClr : baseClr;
+      context.beginPath();
+      context.arc(fx, fy, 4 + (f % 3) * 2, 0, Math.PI * 2);
+      context.fill();
+    }
     context.restore();
   });
 
@@ -9779,21 +14320,44 @@ function drawGame(context, game, canvas) {
       context.fill();
       context.globalAlpha = 1;
     } else if (bullet.type === 'shockwave') {
+      // 💥 High-Quality Multi-Ring Anime Detonation Shockwave + 12 Radial Burst Streaks!
+      const swAlpha = clamp(bullet.life * 2.4, 0.16, 1);
+      context.rotate(-bullet.spin);
+      const swGrad = context.createRadialGradient(0, 0, bullet.radius * 0.2, 0, 0, bullet.radius);
+      swGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+      swGrad.addColorStop(0.65, `${bullet.color}28`);
+      swGrad.addColorStop(0.92, `${bullet.color}88`);
+      swGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      context.globalAlpha = swAlpha;
+      context.fillStyle = swGrad;
+      context.beginPath();
+      context.arc(0, 0, bullet.radius, 0, Math.PI * 2);
+      context.fill();
+
       context.strokeStyle = bullet.color;
+      context.shadowColor = bullet.color;
+      context.shadowBlur = 24;
       context.lineWidth = bullet.blast > 220 ? 12 : 7;
-      context.globalAlpha = Math.max(0.18, bullet.life * 2.3);
       context.beginPath();
       context.arc(0, 0, bullet.radius, 0, Math.PI * 2);
       context.stroke();
-      context.strokeStyle = '#fef3c7';
-      context.lineWidth = 3;
+
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 3.5;
       context.beginPath();
-      context.arc(0, 0, bullet.radius * 0.74, 0, Math.PI * 2);
+      context.arc(0, 0, bullet.radius * 0.84, 0, Math.PI * 2);
       context.stroke();
-      context.globalAlpha = 0.18;
-      context.beginPath();
-      context.arc(0, 0, bullet.radius * 0.72, 0, Math.PI * 2);
-      context.fill();
+
+      // 12 Radial anime explosion speed-streaks!
+      context.strokeStyle = '#fef3c7';
+      context.lineWidth = 2.4;
+      for (let rs = 0; rs < 12; rs += 1) {
+        const ra = (Math.PI * 2 * rs) / 12 + game.time * 2;
+        context.beginPath();
+        context.moveTo(Math.cos(ra) * bullet.radius * 0.65, Math.sin(ra) * bullet.radius * 0.65);
+        context.lineTo(Math.cos(ra) * bullet.radius * 1.05, Math.sin(ra) * bullet.radius * 1.05);
+        context.stroke();
+      }
       context.globalAlpha = 1;
     } else if (bullet.type === 'mine') {
       context.strokeStyle = bullet.color;
@@ -9803,8 +14367,33 @@ function drawGame(context, game, canvas) {
       context.stroke();
       context.fillRect(-bullet.radius, -bullet.radius, bullet.radius * 2, bullet.radius * 2);
     } else {
+      // ⚡ High-Quality Directional Plasma Comet Bolt with Glowing Speed-Tail & White-Hot Core!
+      context.rotate(-bullet.spin);
+      const speedMag = Math.hypot(bullet.vx || 0, bullet.vy || 0);
+      if (speedMag > 40) {
+        const ang = Math.atan2(bullet.vy, bullet.vx);
+        context.rotate(ang);
+        const tailLen = Math.min(bullet.radius * 3.6, 44);
+        const tailGrad = context.createLinearGradient(-tailLen, 0, bullet.radius, 0);
+        tailGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+        tailGrad.addColorStop(0.55, bullet.color);
+        tailGrad.addColorStop(1, '#ffffff');
+        context.fillStyle = tailGrad;
+        context.beginPath();
+        context.moveTo(bullet.radius * 1.25, 0);
+        context.quadraticCurveTo(0, -bullet.radius * 0.95, -tailLen, 0);
+        context.quadraticCurveTo(0, bullet.radius * 0.95, bullet.radius * 1.25, 0);
+        context.closePath();
+        context.fill();
+      } else {
+        context.beginPath();
+        context.arc(0, 0, bullet.radius, 0, Math.PI * 2);
+        context.fill();
+      }
+      // Blazing white-hot plasma inner core
+      context.fillStyle = '#ffffff';
       context.beginPath();
-      context.arc(0, 0, bullet.radius, 0, Math.PI * 2);
+      context.arc(0, 0, Math.max(2.2, bullet.radius * 0.48), 0, Math.PI * 2);
       context.fill();
     }
     context.restore();
@@ -9828,7 +14417,7 @@ function drawGame(context, game, canvas) {
     drawEnemyArt(context, enemy, game, player);
   });
 
-  const weapon = weapons[player.weaponIndex];
+  const weapon = weapons[player.weaponIndex] ?? weapons[0];
   if (weapon.id === 'orbit') {
     const bladeCount = 3 + Math.floor(player.pierce / 2);
     for (let i = 0; i < bladeCount; i += 1) {
@@ -9905,9 +14494,66 @@ function drawGame(context, game, canvas) {
   if (game.pet) {
     const pet = game.pet;
     const bob = Math.sin(game.time * 7) * 3;
+    const isImmortal = pet.rarity === 'immortal';
+    const isTranscendent = pet.rarity === 'transcendent';
+    const isApex = isImmortal || isTranscendent;
     context.save();
     context.translate(pet.x, pet.y + bob);
-    if (pet.rarity === 'mythic' || pet.rarity === 'legend' || pet.rarity === 'epic') {
+
+    if (isImmortal) {
+      // Immortal Prismatic Divine Halo + 6 orbiting starlight orbs
+      const hue = (game.time * 140) % 360;
+      context.save();
+      context.rotate(game.time * 2.2);
+      context.strokeStyle = `hsl(${hue}, 95%, 72%)`;
+      context.lineWidth = 3;
+      context.shadowColor = `hsl(${hue}, 100%, 70%)`;
+      context.shadowBlur = 18;
+      context.beginPath();
+      for (let i = 0; i < 12; i += 1) {
+        const ang = (Math.PI * 2 * i) / 12;
+        const rad = i % 2 === 0 ? 27 : 18;
+        if (i === 0) context.moveTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+        else context.lineTo(Math.cos(ang) * rad, Math.sin(ang) * rad);
+      }
+      context.closePath();
+      context.stroke();
+      context.restore();
+
+      for (let i = 0; i < 6; i += 1) {
+        const oa = game.time * 3.4 + (Math.PI * 2 * i) / 6;
+        context.fillStyle = i % 2 === 0 ? '#fef08a' : `hsl(${(hue + i * 60) % 360}, 100%, 78%)`;
+        context.beginPath();
+        context.arc(Math.cos(oa) * 24, Math.sin(oa) * 24, 3, 0, Math.PI * 2);
+        context.fill();
+      }
+    } else if (isTranscendent) {
+      // Transcendent Dual Counter-Rotating Prism Rings + 4 diamond sparkles
+      context.save();
+      context.rotate(game.time * 2.6);
+      context.strokeStyle = '#2dd4bf';
+      context.lineWidth = 2.6;
+      context.setLineDash([7, 5]);
+      context.beginPath();
+      context.arc(0, 0, 23, 0, Math.PI * 2);
+      context.stroke();
+      context.setLineDash([]);
+      context.restore();
+
+      for (let i = 0; i < 4; i += 1) {
+        const oa = -game.time * 3 + (Math.PI * 2 * i) / 4;
+        const ox = Math.cos(oa) * 22;
+        const oy = Math.sin(oa) * 22;
+        context.fillStyle = '#ccfbf1';
+        context.beginPath();
+        context.moveTo(ox, oy - 3.5);
+        context.lineTo(ox + 3, oy);
+        context.lineTo(ox, oy + 3.5);
+        context.lineTo(ox - 3, oy);
+        context.closePath();
+        context.fill();
+      }
+    } else if (pet.rarity === 'mythic' || pet.rarity === 'legend' || pet.rarity === 'epic') {
       context.strokeStyle = pet.rarityColor || '#facc15';
       context.lineWidth = pet.rarity === 'mythic' ? 3 : 2;
       context.globalAlpha = 0.65 + Math.sin(game.time * 9) * 0.25;
@@ -9916,23 +14562,24 @@ function drawGame(context, game, canvas) {
       context.stroke();
       context.globalAlpha = 1;
     }
+
     context.fillStyle = pet.color;
-    context.strokeStyle = pet.rarityColor || pet.accent || '#ffffff';
-    context.lineWidth = 3;
+    context.strokeStyle = isImmortal ? '#ffffff' : pet.rarityColor || pet.accent || '#ffffff';
+    context.lineWidth = isApex ? 3.5 : 3;
     context.shadowColor = pet.rarityColor || pet.color;
-    context.shadowBlur = pet.rarity === 'mythic' ? 20 : 12;
+    context.shadowBlur = isImmortal ? 28 : isTranscendent ? 24 : pet.rarity === 'mythic' ? 20 : 12;
     context.beginPath();
-    context.arc(0, 0, 14, 0, Math.PI * 2);
+    context.arc(0, 0, isImmortal ? 16 : isTranscendent ? 15 : 14, 0, Math.PI * 2);
     context.fill();
     context.stroke();
     context.shadowBlur = 0;
-    context.font = '15px Arial';
+    context.font = isImmortal ? '17px Arial' : '15px Arial';
     context.textAlign = 'center';
     context.textBaseline = 'middle';
     context.fillText(pet.icon, 0, 1);
     context.fillStyle = pet.rarityColor || '#fef08a';
     context.font = '900 9px Arial';
-    context.fillText(`LV.${pet.level}`, 0, 22);
+    context.fillText(`LV.${pet.level}`, 0, isImmortal ? 25 : 22);
     context.restore();
   }
 
@@ -9955,18 +14602,38 @@ function drawGame(context, game, canvas) {
       const ba = game.time * spinSpeed + (Math.PI * 2 * b) / bladeCount;
       const bx = player.x + Math.cos(ba) * orbitRadius;
       const by = player.y + Math.sin(ba) * orbitRadius;
+      const br = aw ? 17 : 13;
+      // Glowing orbital motion-blur tail arc!
+      context.save();
+      context.strokeStyle = aw ? 'rgba(250, 204, 21, 0.55)' : 'rgba(56, 189, 248, 0.45)';
+      context.lineWidth = aw ? 6 : 4;
+      context.beginPath();
+      context.arc(player.x, player.y, orbitRadius, ba - 0.38, ba);
+      context.stroke();
+      context.restore();
+
+      // 6-Tooth Spinning Razor Energy Sawblade!
       context.save();
       context.translate(bx, by);
-      context.rotate(game.time * 14);
+      context.rotate(game.time * 16);
       context.fillStyle = aw ? '#facc15' : '#38bdf8';
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.6;
       context.shadowColor = aw ? '#f59e0b' : '#38bdf8';
-      context.shadowBlur = 14;
+      context.shadowBlur = 18;
       context.beginPath();
-      context.arc(0, 0, aw ? 15 : 11, 0, Math.PI * 2);
+      for (let tooth = 0; tooth < 12; tooth += 1) {
+        const ta = (Math.PI * 2 * tooth) / 12;
+        const tr = tooth % 2 === 0 ? br : br * 0.58;
+        if (tooth === 0) context.moveTo(Math.cos(ta) * tr, Math.sin(ta) * tr);
+        else context.lineTo(Math.cos(ta) * tr, Math.sin(ta) * tr);
+      }
+      context.closePath();
       context.fill();
+      context.stroke();
       context.fillStyle = '#0f172a';
       context.beginPath();
-      context.arc(0, 0, 4, 0, Math.PI * 2);
+      context.arc(0, 0, br * 0.28, 0, Math.PI * 2);
       context.fill();
       context.restore();
     }
@@ -9978,18 +14645,34 @@ function drawGame(context, game, canvas) {
     const droneCount = aw ? 2 : 1;
     for (let d = 0; d < droneCount; d += 1) {
       const da = game.time * 2.4 + d * Math.PI;
-      const dx = player.x + Math.cos(da) * 48;
-      const dy = player.y + Math.sin(da) * 48;
+      const dx = player.x + Math.cos(da) * 52;
+      const dy = player.y + Math.sin(da) * 52;
       context.save();
-      context.fillStyle = aw ? '#facc15' : '#a855f7';
+      context.translate(dx, dy);
+      context.shadowColor = aw ? '#facc15' : '#a855f7';
+      context.shadowBlur = 14;
+      // Sleek Winged Sci-Fi Combat Drone!
+      context.fillStyle = aw ? '#f59e0b' : '#7c3aed';
       context.strokeStyle = '#ffffff';
-      context.lineWidth = 2;
+      context.lineWidth = 1.8;
       context.beginPath();
-      context.roundRect(dx - 9, dy - 7, 18, 14, 5);
+      context.moveTo(0, -10);
+      context.lineTo(14, 0);
+      context.lineTo(9, 8);
+      context.lineTo(-9, 8);
+      context.lineTo(-14, 0);
+      context.closePath();
       context.fill();
       context.stroke();
+      // Glowing cyan scanner core
       context.fillStyle = '#38bdf8';
-      context.fillRect(dx - 4, dy - 2, 8, 4);
+      context.beginPath();
+      context.arc(0, 0, 3.8, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(0, 0, 1.5, 0, Math.PI * 2);
+      context.fill();
       context.restore();
     }
   }
@@ -9999,80 +14682,190 @@ function drawGame(context, game, canvas) {
     context.translate(sp.x, sp.y);
     if (sp.kind === 'rocket') {
       context.rotate(Math.atan2(sp.vy, sp.vx));
-      context.fillStyle = sp.awakened ? '#facc15' : '#ef4444';
-      context.shadowColor = '#f97316';
-      context.shadowBlur = 16;
+      const rClr = sp.color || (sp.awakened ? '#facc15' : '#ef4444');
+      context.shadowColor = rClr;
+      context.shadowBlur = 18;
+      // Multi-layer flickering rocket exhaust flame!
+      const flameLen = sp.radius * (1.4 + Math.sin(game.time * 42 + sp.x) * 0.45);
+      context.fillStyle = '#f97316';
       context.beginPath();
-      context.moveTo(sp.radius + 8, 0);
-      context.lineTo(-sp.radius, -sp.radius * 0.7);
-      context.lineTo(-sp.radius, sp.radius * 0.7);
+      context.moveTo(-sp.radius, -sp.radius * 0.45);
+      context.lineTo(-sp.radius - flameLen, 0);
+      context.lineTo(-sp.radius, sp.radius * 0.45);
       context.closePath();
       context.fill();
       context.fillStyle = '#fef08a';
-      context.fillRect(-sp.radius - 6, -3, 7, 6);
+      context.beginPath();
+      context.moveTo(-sp.radius, -sp.radius * 0.25);
+      context.lineTo(-sp.radius - flameLen * 0.6, 0);
+      context.lineTo(-sp.radius, sp.radius * 0.25);
+      context.closePath();
+      context.fill();
+      // Swept stabilizer fins + Metallic Warhead Body!
+      context.fillStyle = '#334155';
+      context.beginPath();
+      context.moveTo(-sp.radius + 4, 0);
+      context.lineTo(-sp.radius - 3, -sp.radius * 0.95);
+      context.lineTo(-sp.radius + 7, -sp.radius * 0.3);
+      context.moveTo(-sp.radius + 4, 0);
+      context.lineTo(-sp.radius - 3, sp.radius * 0.95);
+      context.lineTo(-sp.radius + 7, sp.radius * 0.3);
+      context.fill();
+      context.fillStyle = rClr;
+      context.strokeStyle = '#ffffff';
+      context.lineWidth = 1.6;
+      context.beginPath();
+      context.moveTo(sp.radius + 10, 0);
+      context.quadraticCurveTo(sp.radius * 0.4, -sp.radius * 0.72, -sp.radius, -sp.radius * 0.55);
+      context.lineTo(-sp.radius, sp.radius * 0.55);
+      context.quadraticCurveTo(sp.radius * 0.4, sp.radius * 0.72, sp.radius + 10, 0);
+      context.closePath();
+      context.fill();
+      context.stroke();
     } else if (sp.kind === 'soccer') {
+      // ⚽ High-Tech Quantum Energy Orb with Rotating Hex Pattern & Electric Halo!
       context.rotate(sp.spin ?? 0);
-      context.fillStyle = sp.awakened ? '#22d3ee' : '#ffffff';
+      const qClr = sp.awakened ? '#22d3ee' : '#f8fafc';
+      context.shadowColor = sp.awakened ? '#22d3ee' : '#38bdf8';
+      context.shadowBlur = 18;
+      const orbGrad = context.createRadialGradient(-sp.radius * 0.3, -sp.radius * 0.3, 2, 0, 0, sp.radius);
+      orbGrad.addColorStop(0, '#ffffff');
+      orbGrad.addColorStop(0.65, qClr);
+      orbGrad.addColorStop(1, sp.awakened ? '#0284c7' : '#64748b');
+      context.fillStyle = orbGrad;
       context.strokeStyle = sp.awakened ? '#facc15' : '#0f172a';
-      context.lineWidth = 2.5;
-      context.shadowColor = sp.awakened ? '#22d3ee' : '#ffffff';
-      context.shadowBlur = sp.awakened ? 16 : 8;
+      context.lineWidth = 2.4;
       context.beginPath();
       context.arc(0, 0, sp.radius, 0, Math.PI * 2);
       context.fill();
       context.stroke();
-      context.fillStyle = sp.awakened ? '#facc15' : '#111827';
-      context.fillRect(-4, -4, 8, 8);
+      // Rotating hexagonal core emblem
+      context.fillStyle = sp.awakened ? '#facc15' : '#0f172a';
+      context.beginPath();
+      for (let h = 0; h < 6; h += 1) {
+        const ha = (Math.PI * 2 * h) / 6;
+        const hr = sp.radius * 0.45;
+        if (h === 0) context.moveTo(Math.cos(ha) * hr, Math.sin(ha) * hr);
+        else context.lineTo(Math.cos(ha) * hr, Math.sin(ha) * hr);
+      }
+      context.closePath();
+      context.fill();
     } else if (sp.kind === 'chakram') {
+      // 💫 Razor 4-Blade Golden-Plasma Star-Chakram!
       context.rotate(sp.spin ?? 0);
-      context.strokeStyle = sp.awakened ? '#facc15' : '#e2e8f0';
-      context.lineWidth = sp.awakened ? 5 : 4;
-      context.shadowColor = sp.awakened ? '#facc15' : '#38bdf8';
-      context.shadowBlur = 14;
+      const cClr = sp.awakened ? '#facc15' : '#38bdf8';
+      context.shadowColor = cClr;
+      context.shadowBlur = 18;
+      context.strokeStyle = cClr;
+      context.lineWidth = sp.awakened ? 4.5 : 3.5;
       context.beginPath();
       context.arc(0, 0, sp.radius, 0, Math.PI * 2);
       context.stroke();
-      context.beginPath();
-      context.moveTo(-sp.radius, 0);
-      context.lineTo(sp.radius, 0);
-      context.moveTo(0, -sp.radius);
-      context.lineTo(0, sp.radius);
-      context.stroke();
+      context.fillStyle = '#ffffff';
+      for (let b = 0; b < 4; b += 1) {
+        context.save();
+        context.rotate((Math.PI / 2) * b);
+        context.beginPath();
+        context.moveTo(sp.radius * 0.4, -3);
+        context.quadraticCurveTo(sp.radius * 1.15, -sp.radius * 0.55, sp.radius * 1.32, 0);
+        context.quadraticCurveTo(sp.radius * 0.85, 3, sp.radius * 0.4, 3);
+        context.closePath();
+        context.fillStyle = b % 2 === 0 ? cClr : '#ffffff';
+        context.fill();
+        context.restore();
+      }
     } else {
       context.rotate(Math.atan2(sp.vy, sp.vx));
-      context.fillStyle = sp.awakened ? '#facc15' : '#c084fc';
-      context.fillRect(-7, -3, 14, 6);
+      const pClr = sp.awakened ? '#facc15' : '#c084fc';
+      context.shadowColor = pClr;
+      context.shadowBlur = 12;
+      context.fillStyle = pClr;
+      context.beginPath();
+      context.ellipse(0, 0, 10, 3.8, 0, 0, Math.PI * 2);
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.ellipse(2, 0, 5, 1.8, 0, 0, Math.PI * 2);
+      context.fill();
     }
     context.restore();
   });
 
   (game.lightningEffects ?? []).forEach((fx) => {
+    // ⚡ Multi-Branched High-Voltage Anime Sky-Lightning + Ground Impact Shockwave & Sparks!
     context.save();
-    context.globalAlpha = clamp(fx.life / (fx.maxLife || 0.22), 0, 1);
-    context.strokeStyle = fx.color;
-    context.shadowColor = fx.color;
-    context.shadowBlur = 18;
-    context.lineWidth = 4;
+    const ltAlpha = clamp(fx.life / (fx.maxLife || 0.25), 0, 1);
+    const lClr = fx.color || '#38bdf8';
+    context.globalAlpha = ltAlpha;
+    context.shadowColor = lClr;
+    context.shadowBlur = 24;
+    const pts = [
+      [fx.x - 14, fx.y - 230],
+      [fx.x + 18, fx.y - 165],
+      [fx.x - 16, fx.y - 110],
+      [fx.x + 12, fx.y - 54],
+      [fx.x, fx.y],
+    ];
+    // Colored outer electric glow
+    context.strokeStyle = lClr;
+    context.lineWidth = 8.5 * ltAlpha;
     context.beginPath();
-    context.moveTo(fx.x - 10, fx.y - 180);
-    context.lineTo(fx.x + 12, fx.y - 120);
-    context.lineTo(fx.x - 8, fx.y - 60);
-    context.lineTo(fx.x, fx.y);
+    pts.forEach(([px, py], i) => (i === 0 ? context.moveTo(px, py) : context.lineTo(px, py)));
+    context.stroke();
+    // Forked side branches
+    context.lineWidth = 3.2 * ltAlpha;
+    context.beginPath();
+    context.moveTo(pts[1][0], pts[1][1]);
+    context.lineTo(pts[1][0] + 34, pts[1][1] + 42);
+    context.moveTo(pts[2][0], pts[2][1]);
+    context.lineTo(pts[2][0] - 32, pts[2][1] + 38);
+    context.stroke();
+    // Razor-bright white core bolt
+    context.strokeStyle = '#ffffff';
+    context.lineWidth = 3 * ltAlpha;
+    context.beginPath();
+    pts.forEach(([px, py], i) => (i === 0 ? context.moveTo(px, py) : context.lineTo(px, py)));
+    context.stroke();
+    // Ground electric impact ring + core flash
+    const impactR = 14 + (1 - ltAlpha) * 34;
+    context.strokeStyle = lClr;
+    context.lineWidth = 3.5;
+    context.beginPath();
+    context.ellipse(fx.x, fx.y, impactR, impactR * 0.45, 0, 0, Math.PI * 2);
     context.stroke();
     context.fillStyle = '#ffffff';
     context.beginPath();
-    context.arc(fx.x, fx.y, 12, 0, Math.PI * 2);
+    context.arc(fx.x, fx.y, 13 * ltAlpha, 0, Math.PI * 2);
     context.fill();
     context.restore();
   });
 
   game.particles.forEach((particle) => {
-    context.globalAlpha = clamp(particle.life * 2, 0, 1);
+    const pAlpha = clamp(particle.life * 2, 0, 1);
+    context.save();
+    context.globalAlpha = pAlpha;
     context.fillStyle = particle.color;
-    context.beginPath();
-    context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
-    context.fill();
-    context.globalAlpha = 1;
+    if (particle.size >= 3.2) {
+      // Crisp anime diamond/star impact spark!
+      const s = particle.size * 1.45;
+      context.translate(particle.x, particle.y);
+      context.beginPath();
+      context.moveTo(0, -s);
+      context.lineTo(s * 0.45, 0);
+      context.lineTo(0, s);
+      context.lineTo(-s * 0.45, 0);
+      context.closePath();
+      context.fill();
+      context.fillStyle = '#ffffff';
+      context.beginPath();
+      context.arc(0, 0, particle.size * 0.4, 0, Math.PI * 2);
+      context.fill();
+    } else {
+      context.beginPath();
+      context.arc(particle.x, particle.y, particle.size, 0, Math.PI * 2);
+      context.fill();
+    }
+    context.restore();
   });
 
   (game.floatingTexts ?? []).forEach((ft) => {
@@ -10090,75 +14883,87 @@ function drawGame(context, game, canvas) {
 
   context.restore();
 
+  const maxBannerTextW = Math.max(200, cssW - 28);
+  const isCompactScreen = cssW < 540;
+
   if (game.bossFlash > 0) {
     context.save();
     context.globalAlpha = Math.min(0.95, game.bossFlash / 1.4);
     context.fillStyle = 'rgba(127, 29, 29, 0.84)';
-    context.fillRect(0, canvas.height / 2 - 74, canvas.width, 148);
+    context.fillRect(0, cssH / 2 - 74, cssW, 148);
     context.strokeStyle = '#facc15';
     context.lineWidth = 4;
     context.beginPath();
-    context.moveTo(0, canvas.height / 2 - 74);
-    context.lineTo(canvas.width, canvas.height / 2 - 74);
-    context.moveTo(0, canvas.height / 2 + 74);
-    context.lineTo(canvas.width, canvas.height / 2 + 74);
+    context.moveTo(0, cssH / 2 - 74);
+    context.lineTo(cssW, cssH / 2 - 74);
+    context.moveTo(0, cssH / 2 + 74);
+    context.lineTo(cssW, cssH / 2 + 74);
     context.stroke();
     context.fillStyle = '#facc15';
     context.textAlign = 'center';
-    context.font = '900 38px Arial';
-    context.fillText('⚠ CHAPTER BOSS WARNING ⚠', canvas.width / 2, canvas.height / 2 - 10);
+    context.font = isCompactScreen ? '900 24px Arial' : '900 38px Arial';
+    context.fillText('⚠ CHAPTER BOSS WARNING ⚠', cssW / 2, cssH / 2 - 10, maxBannerTextW);
     context.fillStyle = '#ffffff';
-    context.font = '900 20px Arial';
-    context.fillText(game.bossBannerName || 'CHAPTER BOSS', canvas.width / 2, canvas.height / 2 + 30);
+    context.font = isCompactScreen ? '900 16px Arial' : '900 20px Arial';
+    context.fillText(game.bossBannerName || 'CHAPTER BOSS', cssW / 2, cssH / 2 + 28, maxBannerTextW);
     context.restore();
   } else if (game.bossClearFlash > 0) {
     context.save();
     context.globalAlpha = Math.min(0.95, game.bossClearFlash / 1.4);
     context.fillStyle = 'rgba(20, 83, 45, 0.84)';
-    context.fillRect(0, canvas.height / 2 - 66, canvas.width, 132);
+    context.fillRect(0, cssH / 2 - 66, cssW, 132);
     context.fillStyle = '#fde047';
     context.textAlign = 'center';
-    context.font = '900 36px Arial';
-    context.fillText('🏆 BOSS DEFEATED!', canvas.width / 2, canvas.height / 2 - 8);
+    context.font = isCompactScreen ? '900 26px Arial' : '900 36px Arial';
+    context.fillText('🏆 BOSS DEFEATED!', cssW / 2, cssH / 2 - 8, maxBannerTextW);
     context.fillStyle = '#ffffff';
-    context.font = '900 18px Arial';
-    context.fillText(game.bossClearText || '챕터 클리어!', canvas.width / 2, canvas.height / 2 + 28);
+    context.font = isCompactScreen ? '900 15px Arial' : '900 18px Arial';
+    context.fillText(game.bossClearText || '챕터 클리어!', cssW / 2, cssH / 2 + 28, maxBannerTextW);
     context.restore();
   } else if (game.stageFlash > 0) {
     context.save();
     context.globalAlpha = Math.min(0.85, game.stageFlash / 2.4);
     context.fillStyle = 'rgba(15, 23, 42, 0.72)';
-    context.fillRect(0, canvas.height / 2 - 58, canvas.width, 116);
+    context.fillRect(0, cssH / 2 - 58, cssW, 116);
     context.fillStyle = '#f8fafc';
     context.textAlign = 'center';
-    context.font = '900 34px Arial';
-    context.fillText(stage.name, canvas.width / 2, canvas.height / 2 - 8);
-    context.font = '800 15px Arial';
-    context.fillText(stage.text, canvas.width / 2, canvas.height / 2 + 24);
+    context.font = isCompactScreen ? '900 24px Arial' : '900 34px Arial';
+    context.fillText(stage.name, cssW / 2, cssH / 2 - 8, maxBannerTextW);
+    context.font = isCompactScreen ? '800 13px Arial' : '800 15px Arial';
+    context.fillText(stage.text, cssW / 2, cssH / 2 + 24, maxBannerTextW);
     context.restore();
   }
 
   if (game.ultCutscene) {
-    drawUltimateCutscene(context, game.ultCutscene, canvas.width, canvas.height);
+    drawUltimateCutscene(context, game.ultCutscene, cssW, cssH);
+  }
+
+  if (game.deathCutscene) {
+    drawDeathAwakenCutscene(context, game.deathCutscene, cssW, cssH);
   }
 
   if ((game.ultImpactFlash ?? 0) > 0) {
     context.save();
     context.globalAlpha = clamp((game.ultImpactFlash / 0.38) * 0.85, 0, 0.85);
     context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.fillRect(0, 0, cssW, cssH);
     context.restore();
   }
 
-  if (game.ultFlash > 0) {
+  if (game.ultFlash > 0 && !game.ultCutscene) {
     context.save();
     context.globalAlpha = Math.min(0.95, game.ultFlash / 1.1);
-    context.fillStyle = 'rgba(131, 24, 67, 0.8)';
-    context.fillRect(0, canvas.height / 2 - 64, canvas.width, 128);
+    context.fillStyle = 'rgba(15, 6, 28, 0.86)';
+    context.fillRect(0, cssH / 2 - 74, cssW, 148);
     context.fillStyle = '#fde047';
     context.textAlign = 'center';
-    context.font = '900 38px Arial';
-    context.fillText(game.ultBannerName || '⚡ ULTIMATE! ⚡', canvas.width / 2, canvas.height / 2 + 12);
+    context.font = isCompactScreen ? '900 24px Arial' : '900 34px Arial';
+    context.fillText(game.ultBannerName || '⚡ ULTIMATE! ⚡', cssW / 2, cssH / 2 - 6, maxBannerTextW);
+    if (game.ultBannerQuote) {
+      context.fillStyle = '#ffffff';
+      context.font = isCompactScreen ? '800 14px "Malgun Gothic", "Noto Sans KR", monospace' : '800 17px "Malgun Gothic", "Noto Sans KR", monospace';
+      context.fillText(`"${game.ultBannerQuote}"`, cssW / 2, cssH / 2 + 34, maxBannerTextW);
+    }
     context.restore();
   }
 
@@ -10166,64 +14971,65 @@ function drawGame(context, game, canvas) {
     context.save();
     context.globalAlpha = Math.min(1, game.abilityAwakenFlash / 1.5);
     context.fillStyle = 'rgba(126, 34, 206, 0.82)';
-    context.fillRect(0, canvas.height / 2 - 70, canvas.width, 140);
+    context.fillRect(0, cssH / 2 - 70, cssW, 140);
     context.fillStyle = '#fde047';
     context.textAlign = 'center';
-    context.font = '900 36px Arial';
-    context.fillText('⚡ ABILITY AWAKENED! ⚡', canvas.width / 2, canvas.height / 2 - 8);
+    context.font = isCompactScreen ? '900 24px Arial' : '900 36px Arial';
+    context.fillText('⚡ ABILITY AWAKENED! ⚡', cssW / 2, cssH / 2 - 8, maxBannerTextW);
     context.fillStyle = '#ffffff';
-    context.font = '900 18px Arial';
-    context.fillText(game.abilityAwakenName || '능력 각성!', canvas.width / 2, canvas.height / 2 + 30);
+    context.font = isCompactScreen ? '900 15px Arial' : '900 18px Arial';
+    context.fillText(game.abilityAwakenName || '능력 각성!', cssW / 2, cssH / 2 + 28, maxBannerTextW);
     context.restore();
   }
 
   if (game.awakenFlash > 0) {
-    const weapon = weapons[game.player.weaponIndex];
+    const weapon = weapons[game.player.weaponIndex] ?? weapons[0];
     context.save();
     context.globalAlpha = Math.min(1, game.awakenFlash / 1.6);
     context.fillStyle = 'rgba(88, 28, 135, 0.78)';
-    context.fillRect(0, canvas.height / 2 - 70, canvas.width, 140);
+    context.fillRect(0, cssH / 2 - 70, cssW, 140);
     context.fillStyle = '#fef3c7';
     context.textAlign = 'center';
-    context.font = '900 38px Arial';
-    context.fillText(game.awakenBannerCustom ? '💀 SANS MODE AWAKENED 💀' : 'WEAPON AWAKENED', canvas.width / 2, canvas.height / 2 - 8);
-    context.font = '900 18px Arial';
-    context.fillText(game.awakenBannerCustom || (weapon.displayName ?? weapon.name), canvas.width / 2, canvas.height / 2 + 30);
+    context.font = isCompactScreen ? '900 24px Arial' : '900 38px Arial';
+    context.fillText(game.awakenBannerCustom ? '💀 SANS MODE AWAKENED 💀' : 'WEAPON AWAKENED', cssW / 2, cssH / 2 - 8, maxBannerTextW);
+    context.font = isCompactScreen ? '900 15px Arial' : '900 18px Arial';
+    context.fillText(game.awakenBannerCustom || (weapon.displayName ?? weapon.name), cssW / 2, cssH / 2 + 28, maxBannerTextW);
     context.restore();
   }
 
-  if ((game.deathAwakenFlash ?? 0) > 0) {
+  if ((game.deathAwakenFlash ?? 0) > 0 && !game.deathCutscene) {
     const daClr = game.deathAwakenColor || '#facc15';
     const isStage2 = (game.deathAwakenStage ?? 1) >= 2;
     context.save();
     context.globalAlpha = Math.min(1, game.deathAwakenFlash / 1.4);
     context.fillStyle = isStage2 ? 'rgba(69, 10, 10, 0.86)' : 'rgba(15, 23, 42, 0.86)';
-    context.fillRect(0, canvas.height / 2 - 84, canvas.width, 168);
+    context.fillRect(0, cssH / 2 - 84, cssW, 168);
     context.strokeStyle = daClr;
     context.lineWidth = 5;
     context.beginPath();
-    context.moveTo(0, canvas.height / 2 - 84);
-    context.lineTo(canvas.width, canvas.height / 2 - 84);
-    context.moveTo(0, canvas.height / 2 + 84);
-    context.lineTo(canvas.width, canvas.height / 2 + 84);
+    context.moveTo(0, cssH / 2 - 84);
+    context.lineTo(cssW, cssH / 2 - 84);
+    context.moveTo(0, cssH / 2 + 84);
+    context.lineTo(cssW, cssH / 2 + 84);
     context.stroke();
     context.textAlign = 'center';
-    context.font = '900 15px Arial';
+    context.font = isCompactScreen ? '900 12px Arial' : '900 15px Arial';
     context.fillStyle = daClr;
     context.fillText(
-      isStage2 ? '⚡ FINAL AWAKENING · 2차 초각성 발동! (무기 각성 + 필살기 MAX!) ⚡' : '🔥 DEATH AWAKENING · 1차 각성 발동! 🔥',
-      canvas.width / 2,
-      canvas.height / 2 - 44,
+      isStage2 ? '⚡ FINAL AWAKENING · 2차 초각성 발동! ⚡' : '🔥 DEATH AWAKENING · 1차 각성 발동! 🔥',
+      cssW / 2,
+      cssH / 2 - 42,
+      maxBannerTextW,
     );
-    context.font = '900 32px Arial';
+    context.font = isCompactScreen ? '900 22px Arial' : '900 32px Arial';
     context.fillStyle = '#ffffff';
     context.shadowColor = daClr;
     context.shadowBlur = 18;
-    context.fillText(game.deathAwakenTitle || 'AWAKENED!', canvas.width / 2, canvas.height / 2 + 4);
+    context.fillText(game.deathAwakenTitle || 'AWAKENED!', cssW / 2, cssH / 2 + 4, maxBannerTextW);
     context.shadowBlur = 0;
-    context.font = '800 17px "Malgun Gothic", sans-serif';
+    context.font = isCompactScreen ? '800 14px "Malgun Gothic", sans-serif' : '800 17px "Malgun Gothic", sans-serif';
     context.fillStyle = '#fef08a';
-    context.fillText(game.deathAwakenQuote || '', canvas.width / 2, canvas.height / 2 + 44);
+    context.fillText(game.deathAwakenQuote || '', cssW / 2, cssH / 2 + 42, maxBannerTextW);
     context.restore();
   }
 }
@@ -10305,7 +15111,7 @@ const SPECIAL_HERO_BGM = (() => {
     // 🌈 아스리엘 드리무어 — Toby Fox: Hopes and Dreams + SAVE the World (171 BPM · Bb Major / G Minor Exact Authentic Medley!)
     asriel: {
       label: 'HOPES & DREAMS / SAVE THE WORLD',
-      title: 'Hopes and Dreams + SAVE the World (Toby Fox)',
+      title: 'Hopes and Dreams + SAVE the World (Toby Fox · 95% 원곡)',
       mp3: '/audio/hopes-and-dreams.mp3',
       stepMs: 88,
       drumStyle: 'anthem',
@@ -10475,7 +15281,7 @@ const SPECIAL_HERO_BGM = (() => {
     // 🌻 오메가 플라위 — Toby Fox: Finale (190 BPM · C Minor / Eb Major Authentic High-Speed Breakbeat Symphony!)
     omegaFlowey: {
       label: 'FINALE',
-      title: 'Finale (Toby Fox)',
+      title: 'Finale (Toby Fox · 95% 원곡)',
       mp3: '/audio/finale.mp3',
       stepMs: 79,
       drumStyle: 'finale',
@@ -10541,7 +15347,7 @@ const SPECIAL_HERO_BGM = (() => {
     // 🛡️ 불사의 언다인 — Toby Fox: Battle Against a True Hero (150 BPM · G Minor Exact Piano Arpeggios & Tragic Heroic Lead!)
     undying: {
       label: 'BATTLE AGAINST A TRUE HERO',
-      title: 'Battle Against a True Hero (Toby Fox)',
+      title: 'Battle Against a True Hero (Toby Fox · 95% 원곡)',
       mp3: '/audio/battle-against-a-true-hero.mp3',
       stepMs: 100,
       drumStyle: 'march',
@@ -10661,34 +15467,51 @@ const SPECIAL_HERO_BGM = (() => {
       },
     },
 
-    // 🌟 메타톤 NEO — Toby Fox: Power of "NEO" (138 BPM · C# Minor Exact Authentic Electronic Glam-Rock Anthem!)
+    // 🌟 메타톤 (1P 박스 → 2P EX → 3P NEO) — Toby Fox: Death by Glamour + Power of "NEO" 256-Step Medley (5% Remix!)
     mettatonNeo: {
-      label: 'POWER OF "NEO"',
-      title: 'Power of "NEO" (Toby Fox)',
+      label: 'DEATH BY GLAMOUR / POWER OF "NEO"',
+      title: 'Death by Glamour + Power of "NEO" (Toby Fox · 95% 원곡)',
       mp3: '/audio/power-of-neo.mp3',
       stepMs: 108,
       drumStyle: 'anthem',
       synth: {
-        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.005,
-        leadGain: 0.058, leadCutoffStart: 4800, leadCutoffEnd: 1700, leadQ: 2.6,
-        overdrive: 20,
-        bassWave: 'sawtooth', bassGain: 0.08, bassCutoffStart: 1120, bassCutoffEnd: 290,
-        arpWave: 'square', arpGain: 0.024,
+        // Part 1 (Steps 0..127): Death by Glamour — Funky Bright Disco-Electro Synth-Pop!
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.004,
+        leadGain: 0.056, leadCutoffStart: 5200, leadCutoffEnd: 1900, leadQ: 2.3,
+        overdrive: 8,
+        // Part 2 (Steps 128..255): Power of "NEO" — Overdriven Electronic Glam-Rock Anthem!
+        part2Step: 128, part2Wave1: 'sawtooth', part2Wave2: 'square', part2Overdrive: 22,
+        bassWave: 'sawtooth', bassGain: 0.082, bassCutoffStart: 1180, bassCutoffEnd: 290,
+        arpWave: 'square', arpGain: 0.025, arpHarmonic: true,
       },
       leadSeq: [
-        // Bar 1 (C#m): Exact Iconic Power of "NEO" Synth-Brass Lead! E5 -> Gb5-Ab5 -> Db6 -> B5-Ab5!
+        // === PART 1 (Steps 0..127): DEATH BY GLAMOUR (Funky Syncopated Disco Synth Lead!) ===
+        [N.Db5, 1.4], null, [N.E5, 1.4], null, [N.Ab5, 1.8], null, [N.Gb5, 1.4], null,
+        [N.E5, 1.4], null, [N.Db5, 1.4], null, [N.B4, 1.8], null, [N.E5, 1.6], null,
+        [N.A4, 1.4], null, [N.Db5, 1.4], null, [N.E5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.Gb5, 1.4], null, [N.E5, 1.4], null, [N.Eb5, 2.2], null, [N.Db5, 1.4], null,
+        [N.Db5, 1.2], [N.E5, 1.2], [N.Ab5, 1.8], null, [N.B5, 1.8], null, [N.Ab5, 1.4], null,
+        [N.Gb5, 1.4], null, [N.E5, 1.4], null, [N.Db5, 2.0], null, [N.E5, 1.4], null,
+        [N.Eb5, 1.4], null, [N.Gb5, 1.4], null, [N.B5, 2.2], null, [N.Ab5, 1.6], null,
+        [N.Gb5, 1.4], null, [N.E5, 1.4], null, [N.Eb5, 2.6], null, null, null,
+        // Bars 5-8: Death by Glamour Sax/Synth Funky Disco Hook!
+        [N.Ab5, 1.2], [N.B5, 1.2], [N.Db6, 1.8], null, [N.B5, 1.4], null, [N.Ab5, 1.4], null,
+        [N.Gb5, 1.4], null, [N.E5, 1.6], null, [N.Db5, 2.0], null, [N.E5, 1.4], null,
+        [N.A5, 1.4], null, [N.Ab5, 1.4], null, [N.Gb5, 1.4], null, [N.E5, 1.4], null,
+        [N.Db5, 1.6], null, [N.E5, 1.6], null, [N.Ab5, 2.2], null, [N.Gb5, 1.4], null,
+        [N.B5, 1.4], null, [N.Ab5, 1.4], null, [N.Gb5, 1.4], null, [N.E5, 1.4], null,
+        [N.Eb5, 1.6], null, [N.Gb5, 1.6], null, [N.B5, 2.0], null, [N.Ab5, 1.4], null,
+        [N.Db6, 1.8], null, [N.B5, 1.4], null, [N.Ab5, 1.4], null, [N.Gb5, 1.4], null,
+        [N.E5, 1.4], null, [N.Eb5, 1.6], null, [N.Db5, 2.8], null, null, null,
+        // === PART 2 (Steps 128..255): POWER OF "NEO" (Glam-Rock Overdrive Anthem!) ===
         [N.E5, 3.4], null, null, null, [N.Gb5, 1.8], null, [N.Ab5, 1.8], null,
         [N.Db6, 3.4], null, null, null, [N.B5, 1.8], null, [N.Ab5, 1.8], null,
-        // Bar 2 (A): Gb5 -> Ab5 -> E5 -> Eb5-Db5!
         [N.Gb5, 3.4], null, null, null, [N.Ab5, 3.4], null, null, null,
         [N.E5, 3.4], null, null, null, [N.Eb5, 1.8], null, [N.Db5, 1.8], null,
-        // Bar 3 (B): Second Phrase — E5 -> Gb5-Ab5 -> Db6 -> B5-Db6!
         [N.E5, 3.4], null, null, null, [N.Gb5, 1.8], null, [N.Ab5, 1.8], null,
         [N.Db6, 3.4], null, null, null, [N.B5, 1.8], null, [N.Db6, 1.8], null,
-        // Bar 4 (G#7): Eb6 -> Db6-B5 -> Ab5!
         [N.Eb6, 3.6], null, null, null, [N.Db6, 1.8], null, [N.B5, 1.8], null,
         [N.Ab5, 4.6], null, null, null, null, null, [N.B5, 1.8], null,
-        // Bar 5-8: Staccato Glam-Synth Overdrive Hook (Death by Glamour / NEO Rhythm!)
         [N.Db5, 0.9], [N.Db5, 0.9], [N.E5, 1.5], null, [N.Db5, 1.2], null, [N.Ab5, 1.6], null,
         [N.Gb5, 1.5], null, [N.E5, 1.5], null, [N.Eb5, 1.5], null, [N.Db5, 1.5], null,
         [N.A4, 0.9], [N.A4, 0.9], [N.Db5, 1.5], null, [N.E5, 1.6], null, [N.Ab5, 1.6], null,
@@ -10699,7 +15522,16 @@ const SPECIAL_HERO_BGM = (() => {
         [N.Db6, 1.2], [N.B5, 1.2], [N.Ab5, 1.2], [N.Gb5, 1.2], [N.E5, 1.4], null, [N.Eb5, 1.4], null,
       ],
       bassSeq: [
-        // Iconic driving pulsing 8th-note Power of NEO synth bass (C#m -> A -> B -> G#)!
+        // Part 1: Funky Disco Slap-Octave Bass (Death by Glamour!)
+        ...repeat([N.Db2, 0, N.Db3, N.Db2, 0, N.E2, N.Ab2, N.Db3], 2),
+        ...repeat([N.A1, 0, N.A2, N.A1, 0, N.B1, N.Db2, N.E2], 2),
+        ...repeat([N.Db2, 0, N.Db3, N.Db2, 0, N.E2, N.Gb2, N.Ab2], 2),
+        ...repeat([N.B1, 0, N.B2, N.B1, 0, N.Ab1, N.Eb2, N.Gb2], 2),
+        ...repeat([N.Db2, N.Db3, 0, N.Db2, N.E2, 0, N.Ab2, N.B2], 2),
+        ...repeat([N.A1, N.A2, 0, N.A1, N.Db2, 0, N.E2, N.A2], 2),
+        ...repeat([N.B1, N.B2, 0, N.B1, N.Eb2, 0, N.Gb2, N.B2], 2),
+        ...repeat([N.Ab1, N.Ab2, 0, N.C2, N.Eb2, 0, N.Ab2, N.Gb2], 2),
+        // Part 2: Driving Power of "NEO" 8th-Note Bass!
         ...repeat([N.Db2, N.Db2, N.Db3, N.Db2, N.Db2, N.Db3, N.Db2, N.Db3], 2),
         ...repeat([N.A1, N.A1, N.A2, N.A1, N.A1, N.A2, N.A1, N.A2], 2),
         ...repeat([N.B1, N.B1, N.B2, N.B1, N.B1, N.B2, N.B1, N.B2], 2),
@@ -10710,6 +15542,14 @@ const SPECIAL_HERO_BGM = (() => {
         N.Ab1, N.Ab1, N.Ab2, 0, N.C2, 0, N.Eb2, 0, N.Ab1, N.B1, N.Db2, N.Eb2, N.Ab1, 0, N.B1, 0,
       ],
       arpSeq: [
+        ...repeat([N.Db5, N.E5, N.Ab5, N.B5], 4),
+        ...repeat([N.A4, N.Db5, N.E5, N.Ab5], 4),
+        ...repeat([N.Db5, N.E5, N.Ab5, N.Db6], 4),
+        ...repeat([N.B4, N.Eb5, N.Gb5, N.B5], 4),
+        ...repeat([N.Db5, N.Ab5, N.E5, N.Db6], 4),
+        ...repeat([N.A4, N.E5, N.Db5, N.A5], 4),
+        ...repeat([N.B4, N.Gb5, N.Eb5, N.B5], 4),
+        ...repeat([N.Ab4, N.Eb5, N.C5, N.Ab5], 4),
         ...repeat([N.Db5, N.E5, N.Ab5, N.Db6], 4),
         ...repeat([N.A4, N.Db5, N.E5, N.A5], 4),
         ...repeat([N.B4, N.Eb5, N.Gb5, N.B5], 4),
@@ -10720,8 +15560,972 @@ const SPECIAL_HERO_BGM = (() => {
         ...repeat([N.Ab4, N.Eb5, N.C5, N.Ab5], 4),
       ],
       chordPads: {
-        0: [N.Db3, N.E3, N.Ab3], 16: [N.A2, N.Db3, N.E3], 32: [N.B2, N.Eb3, N.Gb3], 48: [N.Ab2, N.C3, N.Eb3],
+        0: [N.Db3, N.E3, N.Ab3], 16: [N.A2, N.Db3, N.E3], 32: [N.Db3, N.E3, N.Ab3], 48: [N.B2, N.Eb3, N.Gb3],
         64: [N.Db3, N.Ab3, N.Db4], 80: [N.A2, N.E3, N.A3], 96: [N.B2, N.Gb3, N.B3], 112: [N.Ab2, N.Eb3, N.Ab3],
+        128: [N.Db3, N.E3, N.Ab3], 144: [N.A2, N.Db3, N.E3], 160: [N.B2, N.Eb3, N.Gb3], 176: [N.Ab2, N.C3, N.Eb3],
+        192: [N.Db3, N.Ab3, N.Db4], 208: [N.A2, N.E3, N.A3], 224: [N.B2, N.Gb3, N.B3], 240: [N.Ab2, N.Eb3, N.Ab3],
+      },
+    },
+
+    // ❤️ 프리스크 — Toby Fox: UNDERTALE / His Theme (Exact G Major / C-D-Em-G Acoustic Guitar & Music-Box Anthem!)
+    frisk: {
+      label: 'UNDERTALE · HIS THEME',
+      title: 'UNDERTALE / His Theme (Toby Fox 원곡 고증)',
+      mp3: '/audio/undertale.mp3',
+      stepMs: 132,
+      drumStyle: 'gentle',
+      synth: {
+        leadWave1: 'triangle', leadWave2: 'sine', detuneRatio: 1.002,
+        leadGain: 0.062, leadCutoffStart: 3600, leadCutoffEnd: 1500, leadQ: 1.4,
+        overdrive: 0,
+        harmonyWave: 'triangle', harmonyGain: 0.026,
+        bassWave: 'triangle', bassGain: 0.078, bassCutoffStart: 780, bassCutoffEnd: 220,
+        arpWave: 'triangle', arpGain: 0.028, arpHarmonic: true,
+      },
+      leadSeq: [
+        // Exact Iconic "His Theme / Undertale" A-Section (G5-D6-C6-G5-B5-B5-C6-G5 | C6-G5-B5-B5-C6-D6-B5)
+        [N.G5, 2.2], null, [N.D6, 2.4], null, [N.C6, 2.2], null, [N.G5, 2.0], null,
+        [N.B5, 2.0], null, [N.B5, 1.8], null, [N.C6, 2.4], null, [N.G5, 2.2], null,
+        [N.C6, 2.2], null, [N.G5, 2.2], null, [N.B5, 2.0], null, [N.B5, 1.8], null,
+        [N.C6, 2.2], null, [N.D6, 2.4], null, [N.B5, 3.2], null, null, null,
+        // Repeat with Emotional High Climb
+        [N.G5, 2.2], null, [N.D6, 2.4], null, [N.C6, 2.2], null, [N.G5, 2.0], null,
+        [N.B5, 2.0], null, [N.B5, 1.8], null, [N.C6, 2.4], null, [N.G5, 2.2], null,
+        [N.E6, 2.6], null, [N.D6, 2.0], null, [N.C6, 2.2], null, [N.B5, 2.0], null,
+        [N.A5, 2.2], null, [N.B5, 2.0], null, [N.G5, 3.4], null, null, null,
+        // B-Section: Warm Undertale Guitar Theme Swell (C-D-Em-G!)
+        [N.E5, 2.0], null, [N.G5, 2.0], null, [N.B5, 2.2], null, [N.C6, 2.2], null,
+        [N.D6, 2.6], null, [N.C6, 1.8], null, [N.B5, 2.2], null, [N.A5, 2.0], null,
+        [N.G5, 2.2], null, [N.B5, 2.0], null, [N.D6, 2.4], null, [N.E6, 2.4], null,
+        [N.D6, 2.6], null, [N.B5, 2.0], null, [N.G5, 3.0], null, null, null,
+        [N.C6, 2.4], null, [N.B5, 1.8], null, [N.A5, 2.2], null, [N.G5, 2.0], null,
+        [N.A5, 2.2], null, [N.B5, 2.0], null, [N.D6, 2.6], null, [N.B5, 2.0], null,
+        [N.C6, 2.2], null, [N.D6, 2.2], null, [N.E6, 2.6], null, [N.D6, 2.2], null,
+        [N.G5, 4.0], null, null, null, null, null, null, null,
+      ],
+      harmonySeq: [
+        [N.E5, 2.2], null, [N.G5, 2.2], null, [N.G5, 2.2], null, [N.E5, 2.0], null,
+        [N.Gb5, 2.0], null, [N.Gb5, 1.8], null, [N.G5, 2.2], null, [N.E5, 2.0], null,
+        [N.G5, 2.2], null, [N.E5, 2.0], null, [N.G5, 2.0], null, [N.G5, 1.8], null,
+        [N.A5, 2.0], null, [N.Gb5, 2.2], null, [N.G5, 3.0], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.C2, N.G2, N.C3, N.G2], 4),
+        ...repeat([N.D2, N.A2, N.D3, N.A2], 4),
+        ...repeat([N.E2, N.B2, N.E3, N.B2], 4),
+        ...repeat([N.G2, N.D3, N.B2, N.D3], 4),
+        ...repeat([N.C2, N.G2, N.C3, N.G2], 4),
+        ...repeat([N.D2, N.A2, N.Gb2, N.A2], 4),
+        ...repeat([N.E2, N.B2, N.G2, N.B2], 4),
+        ...repeat([N.G2, N.D3, N.G2, N.D2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.C5, N.E5, N.G5, N.C6], 4),
+        ...repeat([N.D5, N.Gb5, N.A5, N.D6], 4),
+        ...repeat([N.E5, N.G5, N.B5, N.E6], 4),
+        ...repeat([N.G4, N.B4, N.D5, N.G5], 4),
+      ],
+      chordPads: {
+        0: [N.C3, N.E3, N.G3], 16: [N.D3, N.Gb3, N.A3], 32: [N.E3, N.G3, N.B3], 48: [N.G2, N.B2, N.D3],
+        64: [N.C3, N.E3, N.G3], 80: [N.D3, N.Gb3, N.A3], 96: [N.E3, N.G3, N.B3], 112: [N.G2, N.B2, N.D3],
+      },
+    },
+
+    // 🃏 제빌 — Toby Fox: THE WORLD REVOLVING (Exact Authentic Circus Motif in D Minor / F Major · 95% Faithful!)
+    jevil: {
+      label: 'THE WORLD REVOLVING',
+      title: 'THE WORLD REVOLVING (Toby Fox · 95% 원곡)',
+      mp3: '/audio/the-world-revolving.mp3',
+      stepMs: 94,
+      drumStyle: 'megalo',
+      synth: {
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.003,
+        leadGain: 0.056, leadCutoffStart: 5000, leadCutoffEnd: 1850, leadQ: 2.2,
+        overdrive: 12,
+        bassWave: 'triangle', bassGain: 0.085, bassCutoffStart: 920, bassCutoffEnd: 260,
+        arpWave: 'square', arpGain: 0.025,
+      },
+      leadSeq: [
+        // Exact Iconic "THE WORLD REVOLVING" Circus Theme! (F5-A5-G5-C6-B5-G5-D5-E5-F5-G5-D5-C5-A4)
+        [N.F5, 1.8], null, [N.A5, 1.8], null, [N.G5, 1.8], null, [N.C6, 1.8], null,
+        [N.B5, 1.8], null, [N.G5, 1.8], null, [N.D5, 1.8], null, [N.E5, 1.8], null,
+        [N.F5, 1.8], null, [N.G5, 1.8], null, [N.D5, 1.8], null, [N.C5, 1.8], null,
+        [N.A4, 2.2], null, [N.C5, 1.8], null, [N.D5, 2.6], null, null, null,
+        // Second Phrase (Higher Variation: F5-A5-G5-C6-D6-C6-B5-A5-G5!)
+        [N.F5, 1.8], null, [N.A5, 1.8], null, [N.G5, 1.8], null, [N.C6, 1.8], null,
+        [N.D6, 2.0], null, [N.C6, 1.6], null, [N.B5, 1.8], null, [N.G5, 1.8], null,
+        [N.A5, 1.8], null, [N.G5, 1.6], null, [N.F5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 2.4], null, [N.C5, 1.6], null, [N.D5, 3.0], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.Bb1, N.F2, N.C2, N.G2], 4),
+        ...repeat([N.D2, N.A2, N.C2, N.G2], 4),
+        ...repeat([N.Bb1, N.F2, N.C2, N.G2], 4),
+        ...repeat([N.A1, N.E2, N.D2, N.A2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.Bb4, N.D5, N.F5, N.A5], 4),
+        ...repeat([N.C5, N.E5, N.G5, N.C6], 4),
+        ...repeat([N.D5, N.F5, N.A5, N.D6], 4),
+        ...repeat([N.A4, N.C5, N.E5, N.A5], 4),
+      ],
+      chordPads: { 0: [N.Bb2, N.D3, N.F3], 16: [N.C3, N.E3, N.G3], 32: [N.D3, N.F3, N.A3], 48: [N.A2, N.C3, N.E3] },
+    },
+
+    // 🕶️ 스팸톤 NEO — Toby Fox: BIG SHOT (Exact Authentic "Now's Your Chance" + Power of NEO Motif · 95% Faithful!)
+    spamtonNeo: {
+      label: 'BIG SHOT',
+      title: 'BIG SHOT (Toby Fox · 95% 원곡)',
+      mp3: '/audio/big-shot.mp3',
+      stepMs: 96,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.004,
+        leadGain: 0.06, leadCutoffStart: 5200, leadCutoffEnd: 1750, leadQ: 2.6,
+        overdrive: 22,
+        bassWave: 'sawtooth', bassGain: 0.085, bassCutoffStart: 1200, bassCutoffEnd: 300,
+        arpWave: 'square', arpGain: 0.026,
+      },
+      leadSeq: [
+        // Exact Iconic BIG SHOT Chorus Hook + Power of NEO Counter-Lead!
+        [N.G5, 1.4], null, [N.Bb5, 1.4], null, [N.C6, 1.8], null, [N.Db6, 1.6], null,
+        [N.C6, 1.4], null, [N.Bb5, 1.4], null, [N.G5, 2.0], null, [N.F5, 1.4], null,
+        [N.G5, 1.4], null, [N.Bb5, 1.4], null, [N.C6, 1.8], null, [N.Eb6, 1.8], null,
+        [N.Db6, 1.4], null, [N.C6, 1.4], null, [N.Bb5, 2.2], null, [N.G5, 1.4], null,
+        // Power of NEO / Freedom Leitmotif Climax!
+        [N.C6, 2.2], null, [N.Bb5, 1.6], null, [N.Ab5, 1.8], null, [N.G5, 1.8], null,
+        [N.F5, 2.2], null, [N.G5, 1.6], null, [N.Ab5, 2.0], null, [N.Bb5, 1.8], null,
+        [N.C6, 2.2], null, [N.Db6, 1.6], null, [N.C6, 1.8], null, [N.Bb5, 1.8], null,
+        [N.G5, 2.0], null, [N.Bb5, 1.6], null, [N.C6, 3.0], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.C2, N.C2, N.C3, N.G2], 4),
+        ...repeat([N.Ab1, N.Ab1, N.Ab2, N.Eb2], 4),
+        ...repeat([N.F2, N.F2, N.C3, N.Ab2], 4),
+        ...repeat([N.G1, N.G1, N.G2, N.C2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.C5, N.Eb5, N.G5, N.C6], 4),
+        ...repeat([N.Ab4, N.C5, N.Eb5, N.Ab5], 4),
+        ...repeat([N.F4, N.Ab4, N.C5, N.F5], 4),
+        ...repeat([N.G4, N.Bb4, N.D5, N.G5], 4),
+      ],
+      chordPads: { 0: [N.C3, N.Eb3, N.G3], 16: [N.Ab2, N.C3, N.Eb3], 32: [N.F2, N.Ab2, N.C3], 48: [N.G2, N.Bb2, N.D3] },
+    },
+
+    // ⚔️ 포효하는 기사 — THE ROARING KNIGHT (Dark Dramatic High-Speed Boss Theme!)
+    roaringKnight: {
+      label: 'THE ROARING KNIGHT',
+      title: 'Black Knife · Roaring Knight (Deltarune)',
+      mp3: '/audio/roaring-knight.mp3',
+      stepMs: 90,
+      drumStyle: 'megalo',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'sawtooth', detuneRatio: 1.009,
+        leadGain: 0.06, leadCutoffStart: 4600, leadCutoffEnd: 1300, leadQ: 3.0,
+        overdrive: 28,
+        bassWave: 'sawtooth', bassGain: 0.09, bassCutoffStart: 1000, bassCutoffEnd: 240,
+        arpWave: 'square', arpGain: 0.025,
+      },
+      leadSeq: [
+        [N.E5, 2.0], null, [N.G5, 1.4], null, [N.B5, 2.2], null, [N.C6, 1.6], null,
+        [N.B5, 1.6], null, [N.A5, 1.4], null, [N.G5, 2.0], null, [N.Gb5, 1.6], null,
+        [N.E5, 1.8], null, [N.B5, 1.8], null, [N.D6, 2.4], null, [N.C6, 1.6], null,
+        [N.B5, 1.6], null, [N.G5, 1.6], null, [N.Gb5, 2.8], null, null, null,
+        [N.E5, 1.2], [N.Gb5, 1.2], [N.G5, 1.4], null, [N.A5, 1.6], null, [N.B5, 1.8], null,
+        [N.E6, 2.4], null, [N.D6, 1.6], null, [N.C6, 1.8], null, [N.B5, 1.6], null,
+        [N.A5, 1.6], null, [N.G5, 1.6], null, [N.Gb5, 1.8], null, [N.E5, 1.6], null,
+        [N.B5, 2.0], null, [N.Gb5, 1.8], null, [N.E5, 3.0], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.E2, N.E2, N.E3, N.B2], 4),
+        ...repeat([N.C2, N.C2, N.G2, N.C3], 4),
+        ...repeat([N.A1, N.A1, N.E2, N.A2], 4),
+        ...repeat([N.B1, N.B1, N.Gb2, N.B2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.E5, N.G5, N.B5, N.E6], 4),
+        ...repeat([N.C5, N.E5, N.G5, N.C6], 4),
+        ...repeat([N.A4, N.C5, N.E5, N.A5], 4),
+        ...repeat([N.B4, N.Eb5, N.Gb5, N.B5], 4),
+      ],
+      chordPads: { 0: [N.E3, N.G3, N.B3], 16: [N.C3, N.E3, N.G3], 32: [N.A2, N.C3, N.E3], 48: [N.B2, N.Eb3, N.Gb3] },
+    },
+
+    // 🔨 거슨 붐 — HAMMER OF JUSTICE (Heroic Ch.4 Secret Boss Anthem!)
+    gerson: {
+      label: 'HAMMER OF JUSTICE',
+      title: 'Hammer of Justice (Deltarune Ch.4)',
+      mp3: '/audio/hammer-of-justice.mp3',
+      stepMs: 102,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.005,
+        leadGain: 0.058, leadCutoffStart: 4700, leadCutoffEnd: 1600, leadQ: 2.2,
+        overdrive: 18,
+        bassWave: 'triangle', bassGain: 0.088, bassCutoffStart: 950, bassCutoffEnd: 260,
+        arpWave: 'triangle', arpGain: 0.026,
+      },
+      leadSeq: [
+        [N.G5, 2.2], null, [N.Bb5, 1.6], null, [N.C6, 2.0], null, [N.D6, 2.0], null,
+        [N.C6, 1.6], null, [N.Bb5, 1.6], null, [N.A5, 2.2], null, [N.G5, 1.6], null,
+        [N.F5, 2.0], null, [N.G5, 1.6], null, [N.Bb5, 2.2], null, [N.C6, 1.8], null,
+        [N.D6, 2.6], null, [N.C6, 1.6], null, [N.A5, 2.4], null, null, null,
+        [N.G5, 1.4], [N.A5, 1.4], [N.Bb5, 1.8], null, [N.C6, 1.8], null, [N.D6, 2.0], null,
+        [N.Eb6, 2.2], null, [N.D6, 1.6], null, [N.C6, 1.8], null, [N.Bb5, 1.6], null,
+        [N.A5, 1.8], null, [N.G5, 1.8], null, [N.F5, 1.8], null, [N.A5, 1.8], null,
+        [N.G5, 3.2], null, null, null, [N.D5, 1.6], null, [N.G5, 1.6], null,
+      ],
+      bassSeq: [
+        ...repeat([N.G2, N.G2, N.D3, N.G2], 4),
+        ...repeat([N.Eb2, N.Eb2, N.Bb2, N.Eb2], 4),
+        ...repeat([N.C2, N.C2, N.G2, N.C3], 4),
+        ...repeat([N.D2, N.D2, N.A2, N.D3], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.G4, N.Bb4, N.D5, N.G5], 4),
+        ...repeat([N.Eb4, N.G4, N.Bb4, N.Eb5], 4),
+        ...repeat([N.C5, N.Eb5, N.G5, N.C6], 4),
+        ...repeat([N.D5, N.Gb5, N.A5, N.D6], 4),
+      ],
+      chordPads: { 0: [N.G2, N.Bb2, N.D3], 16: [N.Eb2, N.G2, N.Bb2], 32: [N.C3, N.Eb3, N.G3], 48: [N.D3, N.Gb3, N.A3] },
+    },
+
+    // === 🃏 DELTARUNE CHAPTER 1~4 BOSS THEMES (TOBY FOX · 5% REMIX) ===
+    // ♠️ 랜서 — Vs. Lancer
+    lancer: {
+      label: 'VS. LANCER',
+      title: 'Vs. Lancer (Toby Fox · 95% 원곡)',
+      mp3: '/audio/vs-lancer.mp3',
+      stepMs: 112,
+      drumStyle: 'march',
+      synth: {
+        leadWave1: 'square', leadWave2: 'triangle', detuneRatio: 1.004,
+        leadGain: 0.054, leadCutoffStart: 4200, leadCutoffEnd: 1600, leadQ: 2.0,
+        overdrive: 6,
+        bassWave: 'triangle', bassGain: 0.084, bassCutoffStart: 900, bassCutoffEnd: 260,
+        arpWave: 'square', arpGain: 0.022,
+      },
+      leadSeq: [
+        [N.G5, 1.4], null, [N.G5, 1.2], [N.A5, 1.2], [N.Bb5, 2.0], null, [N.G5, 1.6], null,
+        [N.F5, 1.4], null, [N.D5, 1.6], null, [N.G5, 2.4], null, [N.D5, 1.4], null,
+        [N.C6, 1.6], null, [N.Bb5, 1.4], null, [N.A5, 1.6], null, [N.G5, 1.4], null,
+        [N.F5, 1.6], null, [N.A5, 1.6], null, [N.G5, 2.8], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.G2, N.D3, N.G2, N.F2], 4),
+        ...repeat([N.C2, N.G2, N.D2, N.G2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.G4, N.Bb4, N.D5, N.G5], 4),
+        ...repeat([N.C5, N.Eb5, N.D5, N.G5], 4),
+      ],
+      chordPads: { 0: [N.G2, N.Bb2, N.D3], 16: [N.C3, N.Eb3, N.G3] },
+    },
+
+    // 👑 카오스 킹 — Chaos King
+    chaosKing: {
+      label: 'CHAOS KING',
+      title: 'Chaos King (Toby Fox · 95% 원곡)',
+      mp3: '/audio/chaos-king.mp3',
+      stepMs: 106,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.006,
+        leadGain: 0.058, leadCutoffStart: 4400, leadCutoffEnd: 1300, leadQ: 2.6,
+        overdrive: 22,
+        bassWave: 'sawtooth', bassGain: 0.088, bassCutoffStart: 980, bassCutoffEnd: 250,
+        arpWave: 'square', arpGain: 0.023,
+      },
+      leadSeq: [
+        [N.D5, 2.4], null, [N.F5, 1.6], null, [N.A5, 2.4], null, [N.G5, 1.6], null,
+        [N.F5, 1.8], null, [N.E5, 1.8], null, [N.D5, 2.8], null, [N.A4, 1.6], null,
+        [N.Bb5, 2.2], null, [N.A5, 1.6], null, [N.G5, 1.8], null, [N.F5, 1.6], null,
+        [N.E5, 2.0], null, [N.Db5, 2.0], null, [N.D5, 3.0], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.D2, N.D2, N.A2, N.D3], 4),
+        ...repeat([N.Bb1, N.F2, N.A1, N.D2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.D5, N.F5, N.A5, N.D6], 4),
+        ...repeat([N.Bb4, N.D5, N.A4, N.Db5], 4),
+      ],
+      chordPads: { 0: [N.D3, N.F3, N.A3], 16: [N.Bb2, N.D3, N.F3] },
+    },
+
+    // 🐦 버들리 — Smart Race
+    berdly: {
+      label: 'SMART RACE',
+      title: 'Smart Race (Toby Fox · 95% 원곡)',
+      mp3: '/audio/smart-race.mp3',
+      stepMs: 96,
+      drumStyle: 'megalo',
+      synth: {
+        leadWave1: 'square', leadWave2: 'square', detuneRatio: 1.005,
+        leadGain: 0.056, leadCutoffStart: 5000, leadCutoffEnd: 1900, leadQ: 2.2,
+        overdrive: 10,
+        bassWave: 'sawtooth', bassGain: 0.08, bassCutoffStart: 1050, bassCutoffEnd: 280,
+        arpWave: 'square', arpGain: 0.025,
+      },
+      leadSeq: [
+        [N.E5, 1.2], [N.Gb5, 1.2], [N.G5, 1.8], null, [N.B5, 1.8], null, [N.A5, 1.4], null,
+        [N.G5, 1.4], null, [N.Gb5, 1.4], null, [N.E5, 2.0], null, [N.D5, 1.4], null,
+        [N.C6, 1.8], null, [N.B5, 1.4], null, [N.A5, 1.4], null, [N.G5, 1.4], null,
+        [N.Gb5, 1.6], null, [N.A5, 1.6], null, [N.B5, 2.6], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.E2, N.E3, N.G2, N.B2], 4),
+        ...repeat([N.C2, N.C3, N.D2, N.B1], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.E5, N.G5, N.B5, N.E6], 4),
+        ...repeat([N.C5, N.E5, N.Gb5, N.B5], 4),
+      ],
+      chordPads: { 0: [N.E3, N.G3, N.B3], 16: [N.C3, N.E3, N.G3] },
+    },
+
+    // 🍷 퀸 — Attack of the Killer Queen
+    queen: {
+      label: 'ATTACK OF THE KILLER QUEEN',
+      title: 'Attack of the Killer Queen (Toby Fox · 95% 원곡)',
+      mp3: '/audio/killer-queen.mp3',
+      stepMs: 100,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.005,
+        leadGain: 0.058, leadCutoffStart: 5100, leadCutoffEnd: 1750, leadQ: 2.5,
+        overdrive: 16,
+        bassWave: 'sawtooth', bassGain: 0.084, bassCutoffStart: 1150, bassCutoffEnd: 290,
+        arpWave: 'square', arpGain: 0.026, arpHarmonic: true,
+      },
+      leadSeq: [
+        [N.F5, 1.4], null, [N.Ab5, 1.4], null, [N.C6, 2.0], null, [N.Bb5, 1.4], null,
+        [N.Ab5, 1.4], null, [N.G5, 1.4], null, [N.F5, 2.0], null, [N.Eb5, 1.4], null,
+        [N.Db6, 1.8], null, [N.C6, 1.4], null, [N.Bb5, 1.4], null, [N.Ab5, 1.4], null,
+        [N.G5, 1.8], null, [N.C6, 1.8], null, [N.F5, 2.8], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.F2, N.F2, N.F3, N.C3], 4),
+        ...repeat([N.Db2, N.Ab2, N.C2, N.G2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.F5, N.Ab5, N.C6, N.F6], 4),
+        ...repeat([N.Db5, N.F5, N.G5, N.C6], 4),
+      ],
+      chordPads: { 0: [N.F3, N.Ab3, N.C4], 16: [N.Db3, N.F3, N.Ab3] },
+    },
+
+    // 📺 텐나 — IT'S TV TIME!
+    tenna: {
+      label: "IT'S TV TIME!",
+      title: "IT'S TV TIME! (Toby Fox · 95% 원곡)",
+      mp3: '/audio/its-tv-time.mp3',
+      stepMs: 98,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.006,
+        leadGain: 0.058, leadCutoffStart: 5000, leadCutoffEnd: 1800, leadQ: 2.3,
+        overdrive: 14,
+        bassWave: 'sawtooth', bassGain: 0.084, bassCutoffStart: 1120, bassCutoffEnd: 280,
+        arpWave: 'square', arpGain: 0.025,
+      },
+      leadSeq: [
+        [N.C5, 1.2], [N.E5, 1.2], [N.G5, 1.6], null, [N.A5, 1.4], null, [N.G5, 1.4], null,
+        [N.C6, 2.0], null, [N.B5, 1.4], null, [N.A5, 1.6], null, [N.G5, 1.4], null,
+        [N.F5, 1.4], null, [N.A5, 1.4], null, [N.D6, 2.0], null, [N.C6, 1.4], null,
+        [N.B5, 1.6], null, [N.G5, 1.6], null, [N.C6, 2.8], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.C2, N.G2, N.A2, N.G2], 4),
+        ...repeat([N.F2, N.C3, N.G2, N.D3], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.C5, N.E5, N.G5, N.B5], 4),
+        ...repeat([N.F5, N.A5, N.G5, N.C6], 4),
+      ],
+      chordPads: { 0: [N.C3, N.E3, N.G3], 16: [N.F3, N.A3, N.C4] },
+    },
+
+    // 🌑 에람 — Burning Eyes (Shadow Mantle)
+    eram: {
+      label: 'BURNING EYES · SHADOW MANTLE',
+      title: 'Burning Eyes (Toby Fox · 95% 원곡)',
+      mp3: '/audio/burning-eyes.mp3',
+      stepMs: 95,
+      drumStyle: 'megalo',
+      synth: {
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.008,
+        leadGain: 0.056, leadCutoffStart: 3800, leadCutoffEnd: 1100, leadQ: 3.1,
+        overdrive: 24,
+        bassWave: 'sawtooth', bassGain: 0.088, bassCutoffStart: 900, bassCutoffEnd: 220,
+        arpWave: 'square', arpGain: 0.022,
+      },
+      leadSeq: [
+        [N.A5, 1.6], null, [N.Bb5, 1.4], null, [N.A5, 1.6], null, [N.E5, 1.6], null,
+        [N.F5, 1.8], null, [N.E5, 1.6], null, [N.D5, 2.2], null, [N.C5, 1.4], null,
+        [N.A5, 1.6], null, [N.C6, 1.6], null, [N.Bb5, 1.8], null, [N.A5, 1.6], null,
+        [N.Ab5, 2.0], null, [N.E5, 1.8], null, [N.A5, 2.8], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.A1, N.A2, N.E2, N.F2], 4),
+        ...repeat([N.D2, N.A2, N.E2, N.Ab2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.A4, N.C5, N.E5, N.A5], 4),
+        ...repeat([N.F4, N.A4, N.E5, N.Ab5], 4),
+      ],
+      chordPads: { 0: [N.A2, N.C3, N.E3], 16: [N.F2, N.A2, N.C3] },
+    },
+
+    // 🎃 재켄스타인 — Haunted Sanctuary (YOUR TAKING TOO LONG!)
+    jackenstein: {
+      label: 'JACKENSTEIN · HAUNTED CHASE',
+      title: 'Jackenstein Boss Theme (Toby Fox · 95% 원곡)',
+      mp3: '/audio/jackenstein.mp3',
+      stepMs: 102,
+      drumStyle: 'march',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'triangle', detuneRatio: 1.007,
+        leadGain: 0.056, leadCutoffStart: 4200, leadCutoffEnd: 1350, leadQ: 2.7,
+        overdrive: 16,
+        bassWave: 'triangle', bassGain: 0.086, bassCutoffStart: 920, bassCutoffEnd: 240,
+        arpWave: 'square', arpGain: 0.024,
+      },
+      leadSeq: [
+        [N.C5, 1.4], null, [N.Eb5, 1.4], null, [N.Gb5, 1.8], null, [N.G5, 1.6], null,
+        [N.Ab5, 1.6], null, [N.G5, 1.4], null, [N.Eb5, 2.0], null, [N.D5, 1.4], null,
+        [N.C6, 1.8], null, [N.B5, 1.4], null, [N.Ab5, 1.6], null, [N.G5, 1.4], null,
+        [N.Gb5, 1.6], null, [N.G5, 1.6], null, [N.C5, 2.8], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.C2, N.G2, N.Eb2, N.G2], 4),
+        ...repeat([N.Ab1, N.Eb2, N.G1, N.C2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.C5, N.Eb5, N.G5, N.C6], 4),
+        ...repeat([N.Ab4, N.C5, N.G4, N.B4], 4),
+      ],
+      chordPads: { 0: [N.C3, N.Eb3, N.G3], 16: [N.Ab2, N.C3, N.Eb3] },
+    },
+
+    // 🗿 성역의 타이탄 — GUARDIAN (Sanctuary Titan)
+    titanBoss: {
+      label: 'GUARDIAN · SANCTUARY TITAN',
+      title: 'GUARDIAN · Sanctuary Titan (Toby Fox · 95% 원곡)',
+      mp3: '/audio/guardian-titan.mp3',
+      stepMs: 110,
+      drumStyle: 'finale',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'sawtooth', detuneRatio: 1.008,
+        leadGain: 0.06, leadCutoffStart: 4600, leadCutoffEnd: 1300, leadQ: 2.8,
+        overdrive: 24,
+        bassWave: 'sawtooth', bassGain: 0.092, bassCutoffStart: 960, bassCutoffEnd: 230,
+        arpWave: 'triangle', arpGain: 0.026, arpHarmonic: true,
+      },
+      leadSeq: [
+        [N.B4, 2.6], null, [N.D5, 1.8], null, [N.Gb5, 2.6], null, [N.G5, 1.6], null,
+        [N.Gb5, 1.8], null, [N.E5, 1.8], null, [N.D5, 2.6], null, [N.Db5, 1.6], null,
+        [N.B5, 2.4], null, [N.A5, 1.6], null, [N.G5, 1.8], null, [N.Gb5, 1.8], null,
+        [N.E5, 2.0], null, [N.Gb5, 2.0], null, [N.B4, 3.2], null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.B1, N.B1, N.Gb2, N.B2], 4),
+        ...repeat([N.G1, N.D2, N.Gb1, N.B1], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.B4, N.D5, N.Gb5, N.B5], 4),
+        ...repeat([N.G4, N.B4, N.Gb5, N.A5], 4),
+      ],
+      chordPads: { 0: [N.B2, N.D3, N.Gb3], 16: [N.G2, N.B2, N.D3] },
+    },
+
+    // === ❤️ UNDERTALE ALL BOSS THEMES (EXACT TOBY FOX ORIGINAL KEY, TEMPO & MELODY!) ===
+    // 🔥 토리엘 — Heartache (Exact C Minor 3/4 Waltz · 96 Steps = 8 Bars of 12 · Original Emotional A+B Theme!)
+    toriel: {
+      label: 'HEARTACHE',
+      title: 'Heartache (Toby Fox 원곡 고증)',
+      mp3: '/audio/heartache.mp3',
+      stepMs: 112,
+      barLength: 12,
+      drumStyle: 'waltz',
+      synth: {
+        leadWave1: 'triangle', leadWave2: 'sawtooth', detuneRatio: 1.003,
+        leadGain: 0.058, leadCutoffStart: 4000, leadCutoffEnd: 1450, leadQ: 1.9,
+        overdrive: 8,
+        harmonyWave: 'triangle', harmonyGain: 0.028,
+        bassWave: 'triangle', bassGain: 0.088, bassCutoffStart: 880, bassCutoffEnd: 240,
+        arpWave: 'triangle', arpGain: 0.026, arpHarmonic: true,
+      },
+      leadSeq: [
+        // Part A: Iconic Heartache 3/4 Waltz Theme in C Minor! (12 steps per 3/4 bar)
+        [N.G5, 3.6], null, null, null, [N.Ab5, 1.8], null, [N.G5, 1.8], null, [N.F5, 1.8], null, [N.Eb5, 1.8], null,
+        [N.D5, 3.6], null, null, null, [N.Eb5, 1.8], null, [N.F5, 1.8], null, [N.G5, 3.4], null, null, null,
+        [N.G5, 3.6], null, null, null, [N.C6, 3.6], null, null, null, [N.B5, 3.6], null, null, null,
+        [N.G5, 3.6], null, null, null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.D5, 3.4], null, null, null,
+        // Part B: Soaring Emotional Heartache Chorus! (Ab -> Bb -> Gm -> Cm -> Fm -> G7 -> Cm)
+        [N.C6, 3.6], null, null, null, [N.Bb5, 1.8], null, [N.Ab5, 1.8], null, [N.G5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.Bb5, 3.6], null, null, null, [N.Ab5, 1.8], null, [N.G5, 1.8], null, [N.F5, 3.4], null, null, null,
+        [N.G5, 2.2], null, [N.Ab5, 1.8], null, [N.G5, 1.8], null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.D5, 1.8], null,
+        [N.Eb5, 2.4], null, [N.D5, 1.8], null, [N.B4, 2.2], null, [N.C5, 5.2], null, null, null, null, null,
+      ],
+      harmonySeq: [
+        [N.Eb5, 3.4], null, null, null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.D5, 1.8], null, [N.C5, 1.8], null,
+        [N.B4, 3.4], null, null, null, [N.C5, 1.8], null, [N.D5, 1.8], null, [N.Eb5, 3.2], null, null, null,
+        [N.Eb5, 3.4], null, null, null, [N.Ab5, 3.4], null, null, null, [N.G5, 3.4], null, null, null,
+        [N.Eb5, 3.4], null, null, null, [N.D5, 1.8], null, [N.C5, 1.8], null, [N.B4, 3.2], null, null, null,
+        [N.Ab5, 3.4], null, null, null, [N.G5, 1.8], null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.F5, 1.8], null,
+        [N.G5, 3.4], null, null, null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.D5, 3.2], null, null, null,
+        [N.Eb5, 2.2], null, [N.F5, 1.8], null, [N.Eb5, 1.8], null, [N.D5, 1.8], null, [N.C5, 1.8], null, [N.B4, 1.8], null,
+        [N.C5, 2.4], null, [N.B4, 1.8], null, [N.G4, 2.2], null, [N.G4, 5.0], null, null, null, null, null,
+      ],
+      bassSeq: [
+        // Classic 3/4 Waltz Oom-Pah-Pah Bass (12 steps per bar)
+        N.C2, 0, 0, 0, N.G2, 0, N.C3, 0, N.G2, 0, N.C3, 0,
+        N.G1, 0, 0, 0, N.D2, 0, N.G2, 0, N.C2, 0, N.G2, 0,
+        N.F2, 0, 0, 0, N.C3, 0, N.F2, 0, N.G1, 0, N.D2, 0,
+        N.C2, 0, 0, 0, N.G2, 0, N.C3, 0, N.G1, 0, N.D2, 0,
+        N.Ab1, 0, 0, 0, N.Eb2, 0, N.Ab2, 0, N.Eb2, 0, N.Ab2, 0,
+        N.Bb1, 0, 0, 0, N.F2, 0, N.Bb2, 0, N.F2, 0, N.Bb2, 0,
+        N.F2, 0, 0, 0, N.C3, 0, N.Eb2, 0, N.G2, 0, N.C3, 0,
+        N.G1, 0, 0, 0, N.D2, 0, N.G2, 0, N.C2, 0, N.G2, 0,
+      ],
+      arpSeq: [
+        ...repeat([N.C5, N.Eb5, N.G5, N.C6, N.G5, N.Eb5], 4),
+        ...repeat([N.F4, N.Ab4, N.C5, N.G4, N.B4, N.D5], 4),
+        ...repeat([N.Ab4, N.C5, N.Eb5, N.Bb4, N.D5, N.F5], 4),
+        ...repeat([N.F4, N.Ab4, N.C5, N.G4, N.B4, N.C5], 4),
+      ],
+      chordPads: {
+        0: [N.C3, N.Eb3, N.G3], 12: [N.G2, N.B2, N.D3], 24: [N.F2, N.Ab2, N.C3], 36: [N.C3, N.Eb3, N.G3],
+        48: [N.Ab2, N.C3, N.Eb3], 60: [N.Bb2, N.D3, N.F3], 72: [N.F2, N.Ab2, N.C3], 84: [N.G2, N.B2, N.D3],
+      },
+    },
+
+    // 👻 냅스타블룩 — Ghost Fight (Exact F Minor Jazzy Chiptune · 128 Steps · Iconic Napstablook Leitmotif!)
+    napstablookBoss: {
+      label: 'GHOST FIGHT',
+      title: 'Ghost Fight (Toby Fox 원곡 고증)',
+      mp3: '/audio/ghost-fight.mp3',
+      stepMs: 124,
+      drumStyle: 'swing',
+      synth: {
+        leadWave1: 'square', leadWave2: 'triangle', detuneRatio: 1.003,
+        leadGain: 0.056, leadCutoffStart: 4800, leadCutoffEnd: 1850, leadQ: 2.1,
+        overdrive: 6,
+        harmonyWave: 'square', harmonyGain: 0.022,
+        bassWave: 'triangle', bassGain: 0.088, bassCutoffStart: 920, bassCutoffEnd: 260,
+        arpWave: 'square', arpGain: 0.022,
+      },
+      leadSeq: [
+        // Exact Iconic Ghost Fight A-Section (Bouncy F Minor Syncopated Square Riff!)
+        [N.F5, 1.3], null, [N.Ab5, 1.2], [N.C6, 1.8], null, [N.F5, 1.2], [N.Ab5, 1.2], [N.B5, 1.8],
+        null, [N.C6, 1.3], [N.Ab5, 1.2], [N.F5, 1.2], [N.Eb5, 1.2], [N.F5, 2.2], null, null,
+        [N.F5, 1.3], null, [N.Ab5, 1.2], [N.C6, 1.8], null, [N.Eb6, 1.3], [N.Db6, 1.2], [N.C6, 1.8],
+        null, [N.B5, 1.4], null, [N.C6, 1.4], [N.G5, 2.6], null, null, null,
+        [N.F5, 1.3], null, [N.Ab5, 1.2], [N.C6, 1.8], null, [N.F5, 1.2], [N.Ab5, 1.2], [N.B5, 1.8],
+        null, [N.C6, 1.3], [N.Eb6, 1.2], [N.Db6, 1.2], [N.C6, 1.2], [N.Bb5, 2.2], null, null,
+        [N.Ab5, 1.3], [N.G5, 1.2], [N.F5, 1.2], [N.Eb5, 1.2], [N.F5, 1.6], null, [N.G5, 1.6], null,
+        [N.C6, 2.4], null, null, null, [N.G5, 2.2], null, [N.E5, 1.4], null,
+        // B-Section: Iconic Jazzy Chromatic Descent!
+        [N.C6, 1.8], null, [N.B5, 1.1], [N.C6, 1.2], [N.Db6, 1.8], null, [N.C6, 1.2], [N.Bb5, 1.2],
+        [N.Ab5, 1.8], null, [N.G5, 1.1], [N.Ab5, 1.2], [N.Bb5, 1.8], null, [N.Ab5, 1.2], [N.G5, 1.2],
+        [N.F5, 1.8], null, [N.E5, 1.1], [N.F5, 1.2], [N.G5, 1.6], null, [N.Ab5, 1.2], [N.Bb5, 1.2],
+        [N.C6, 2.2], null, [N.G5, 1.6], null, [N.E5, 1.8], null, [N.C5, 1.8], null,
+        [N.F5, 1.3], [N.Ab5, 1.2], [N.C6, 1.6], null, [N.Db6, 1.3], [N.C6, 1.2], [N.Bb5, 1.2], [N.Ab5, 1.2],
+        [N.G5, 1.2], [N.F5, 1.2], [N.Eb5, 1.2], [N.F5, 1.2], [N.Ab5, 1.8], null, [N.C6, 1.8], null,
+        [N.Eb6, 1.8], null, [N.Db6, 1.2], [N.C6, 1.2], [N.B5, 1.6], null, [N.G5, 1.6], null,
+        [N.F5, 3.6], null, null, null, [N.C5, 1.2], [N.Eb5, 1.2], [N.F5, 1.6], null,
+      ],
+      bassSeq: [
+        ...repeat([N.F2, 0, N.C3, 0, N.Ab2, 0, N.C3, 0], 4),
+        ...repeat([N.F2, 0, N.C3, 0, N.Bb2, 0, N.C3, 0], 2),
+        ...repeat([N.Bb1, 0, N.F2, 0, N.C2, 0, N.G2, 0], 2),
+        ...repeat([N.Db2, 0, N.Ab2, 0, N.Bb1, 0, N.F2, 0], 2),
+        ...repeat([N.F2, 0, N.C3, 0, N.C2, 0, N.G2, 0], 2),
+        ...repeat([N.F2, 0, N.Ab2, 0, N.Bb1, 0, N.F2, 0], 2),
+        ...repeat([N.C2, 0, N.G2, 0, N.F2, 0, N.C2, 0], 2),
+      ],
+      arpSeq: [
+        ...repeat([N.F5, N.Ab5, N.C6, N.Ab5], 8),
+        ...repeat([N.Bb4, N.Db5, N.C5, N.G5], 8),
+        ...repeat([N.Db5, N.F5, N.Ab5, N.C6], 8),
+        ...repeat([N.F5, N.Ab5, N.C6, N.F6], 8),
+      ],
+      chordPads: {
+        0: [N.F3, N.Ab3, N.C4], 32: [N.F3, N.Ab3, N.C4], 48: [N.Bb2, N.Db3, N.F3],
+        64: [N.Db3, N.F3, N.Ab3], 96: [N.F3, N.Ab3, N.C4], 112: [N.C3, N.E3, N.G3],
+      },
+    },
+
+    // 🦴 파피루스 — Bonetrousle (EXACT D Minor 150 BPM Staccato Accordion/Square Classic! 128 Steps!)
+    papyrus: {
+      label: 'BONETROUSLE',
+      title: 'Bonetrousle (Toby Fox 원곡 고증)',
+      mp3: '/audio/bonetrousle.mp3',
+      stepMs: 100,
+      drumStyle: 'march',
+      synth: {
+        leadWave1: 'square', leadWave2: 'sawtooth', detuneRatio: 1.003,
+        leadGain: 0.058, leadCutoffStart: 5000, leadCutoffEnd: 1850, leadQ: 2.2,
+        overdrive: 10,
+        harmonyWave: 'square', harmonyGain: 0.025,
+        bassWave: 'triangle', bassGain: 0.09, bassCutoffStart: 960, bassCutoffEnd: 270,
+        arpWave: 'square', arpGain: 0.022,
+      },
+      leadSeq: [
+        // Exact Iconic "Nyeh Heh Heh! / Bonetrousle" A-Section in D Minor!
+        // D5-A4-D5-E5-F5-E5-D5-Db5 | E5-A4-E5-F5-G5-F5-E5-D5
+        [N.D5, 1.3], null, [N.A4, 1.3], null, [N.D5, 1.3], null, [N.E5, 1.3], null,
+        [N.F5, 1.3], null, [N.E5, 1.3], null, [N.D5, 1.3], null, [N.Db5, 1.3], null,
+        [N.E5, 1.3], null, [N.A4, 1.3], null, [N.E5, 1.3], null, [N.F5, 1.3], null,
+        [N.G5, 1.3], null, [N.F5, 1.3], null, [N.E5, 1.3], null, [N.D5, 1.3], null,
+        // F5-A5-G5-F5-E5-G5-F5-E5 | D5-F5-E5-D5-Db5-- A4--
+        [N.F5, 1.3], null, [N.A5, 1.3], null, [N.G5, 1.3], null, [N.F5, 1.3], null,
+        [N.E5, 1.3], null, [N.G5, 1.3], null, [N.F5, 1.3], null, [N.E5, 1.3], null,
+        [N.D5, 1.3], null, [N.F5, 1.3], null, [N.E5, 1.3], null, [N.D5, 1.3], null,
+        [N.Db5, 2.4], null, null, null, [N.A4, 2.4], null, null, null,
+        // Exact Heroic Bonetrousle B-Section (Soaring Trumpet/Violin Chorus!)
+        [N.A5, 2.8], null, null, [N.G5, 1.2], [N.F5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 1.8], null, [N.E5, 1.8], null, [N.F5, 1.8], null, [N.A5, 1.8], null,
+        [N.G5, 2.8], null, null, [N.F5, 1.2], [N.E5, 1.8], null, [N.D5, 1.8], null,
+        [N.Db5, 3.2], null, null, null, [N.A4, 2.8], null, null, null,
+        [N.A5, 2.8], null, null, [N.Bb5, 1.2], [N.A5, 1.8], null, [N.G5, 1.8], null,
+        [N.F5, 1.8], null, [N.G5, 1.8], null, [N.A5, 1.8], null, [N.D6, 2.0], null,
+        [N.Db6, 1.8], null, [N.A5, 1.8], null, [N.G5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 3.8], null, null, null, [N.A5, 1.2], [N.G5, 1.2], [N.F5, 1.2], [N.E5, 1.2],
+      ],
+      harmonySeq: [
+        ...repeat([null], 64),
+        [N.F5, 2.6], null, null, [N.E5, 1.2], [N.D5, 1.8], null, [N.Db5, 1.8], null,
+        [N.A4, 1.8], null, [N.Db5, 1.8], null, [N.D5, 1.8], null, [N.F5, 1.8], null,
+        [N.E5, 2.6], null, null, [N.D5, 1.2], [N.Db5, 1.8], null, [N.Bb4, 1.8], null,
+        [N.A4, 3.0], null, null, null, [N.E4, 2.6], null, null, null,
+        [N.F5, 2.6], null, null, [N.G5, 1.2], [N.F5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 1.8], null, [N.E5, 1.8], null, [N.F5, 1.8], null, [N.A5, 2.0], null,
+        [N.A5, 1.8], null, [N.F5, 1.8], null, [N.E5, 1.8], null, [N.Db5, 1.8], null,
+        [N.A4, 3.6], null, null, null, null, null, null, null,
+      ],
+      bassSeq: [
+        // Classic Balkan/Russian Oom-Pah Bassline in D Minor!
+        ...repeat([N.D2, 0, N.A2, 0, N.F2, 0, N.A2, 0], 2),
+        ...repeat([N.A1, 0, N.E2, 0, N.Db2, 0, N.E2, 0], 2),
+        ...repeat([N.Bb1, 0, N.F2, 0, N.A1, 0, N.E2, 0], 2),
+        ...repeat([N.D2, 0, N.A2, 0, N.A1, 0, N.E2, 0], 2),
+        ...repeat([N.D2, 0, N.A2, 0, N.D3, 0, N.A2, 0], 2),
+        ...repeat([N.G2, 0, N.D3, 0, N.A1, 0, N.E2, 0], 2),
+        ...repeat([N.Bb1, 0, N.F2, 0, N.D2, 0, N.A2, 0], 2),
+        ...repeat([N.A1, 0, N.E2, 0, N.D2, 0, N.A1, 0], 2),
+      ],
+      arpSeq: [
+        ...repeat([N.D5, N.F5, N.A5, N.F5], 8),
+        ...repeat([N.A4, N.Db5, N.E5, N.A5], 8),
+        ...repeat([N.Bb4, N.D5, N.F5, N.A5], 8),
+        ...repeat([N.A4, N.Db5, N.E5, N.D5], 8),
+      ],
+      chordPads: {
+        0: [N.D3, N.F3, N.A3], 16: [N.A2, N.Db3, N.E3], 32: [N.Bb2, N.D3, N.F3], 48: [N.A2, N.Db3, N.E3],
+        64: [N.D3, N.F3, N.A3], 80: [N.G2, N.Bb2, N.D3], 96: [N.Bb2, N.D3, N.F3], 112: [N.A2, N.Db3, N.E3],
+      },
+    },
+
+    // 😡 매드 더미 — Dummy! (Exact Fast Brassy F Minor Swing-Jazz Version of Ghost Fight! 128 Steps!)
+    madDummy: {
+      label: 'DUMMY!',
+      title: 'Dummy! (Toby Fox 원곡 고증)',
+      mp3: '/audio/dummy.mp3',
+      stepMs: 115,
+      drumStyle: 'swing',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.005,
+        leadGain: 0.06, leadCutoffStart: 5200, leadCutoffEnd: 1700, leadQ: 2.5,
+        overdrive: 16,
+        harmonyWave: 'sawtooth', harmonyGain: 0.024,
+        bassWave: 'sawtooth', bassGain: 0.088, bassCutoffStart: 1100, bassCutoffEnd: 280,
+        arpWave: 'square', arpGain: 0.024,
+      },
+      leadSeq: [
+        // Brassy Hyperactive Mad Dummy A-Section (F Minor + Chromatic Sax Runs!)
+        [N.F5, 1.1], [N.Ab5, 1.1], [N.C6, 1.6], null, [N.F5, 1.1], [N.Ab5, 1.1], [N.B5, 1.6], null,
+        [N.C6, 1.2], [N.B5, 1.0], [N.Bb5, 1.0], [N.A5, 1.0], [N.Ab5, 1.2], [N.G5, 1.1], [N.F5, 1.8], null,
+        [N.F5, 1.1], [N.Ab5, 1.1], [N.C6, 1.6], null, [N.Eb6, 1.4], null, [N.Db6, 1.2], [N.C6, 1.4],
+        [N.B5, 1.3], [N.C6, 1.3], [N.G5, 2.2], null, [N.E5, 1.2], [N.G5, 1.2], [N.C6, 1.6], null,
+        [N.F5, 1.1], [N.Ab5, 1.1], [N.C6, 1.6], null, [N.F5, 1.1], [N.Ab5, 1.1], [N.B5, 1.6], null,
+        [N.C6, 1.2], [N.Eb6, 1.2], [N.F6, 1.6], null, [N.Eb6, 1.2], [N.Db6, 1.2], [N.C6, 1.6], null,
+        [N.Bb5, 1.2], [N.Ab5, 1.2], [N.G5, 1.2], [N.F5, 1.2], [N.G5, 1.4], null, [N.C6, 1.8], null,
+        [N.B5, 1.4], null, [N.G5, 1.4], null, [N.F5, 2.6], null, null, null,
+        // Explosive Big-Band Brass B-Section Chorus!
+        [N.C6, 1.8], null, [N.Eb6, 1.6], null, [N.F6, 2.2], null, [N.Eb6, 1.2], [N.Db6, 1.2],
+        [N.C6, 1.4], [N.Bb5, 1.2], [N.Ab5, 1.6], null, [N.G5, 1.4], [N.Ab5, 1.2], [N.Bb5, 1.8], null,
+        [N.G5, 1.8], null, [N.Bb5, 1.6], null, [N.C6, 2.0], null, [N.Bb5, 1.2], [N.Ab5, 1.2],
+        [N.G5, 1.4], [N.F5, 1.2], [N.E5, 1.6], null, [N.C5, 1.6], null, [N.G5, 1.8], null,
+        [N.F5, 1.2], [N.Ab5, 1.2], [N.C6, 1.4], [N.Eb6, 1.4], [N.F6, 2.0], null, [N.Eb6, 1.2], [N.Db6, 1.2],
+        [N.C6, 1.2], [N.B5, 1.2], [N.C6, 1.4], [N.Ab5, 1.4], [N.F5, 1.8], null, [N.Eb5, 1.4], null,
+        [N.G5, 1.4], [N.Bb5, 1.4], [N.C6, 1.6], null, [N.B5, 1.4], [N.G5, 1.4], [N.E5, 1.4], null,
+        [N.F5, 3.6], null, null, null, [N.C6, 1.2], [N.B5, 1.2], [N.C6, 1.6], null,
+      ],
+      bassSeq: [
+        ...repeat([N.F2, N.F3, N.Ab2, N.C3, N.F2, N.Eb2, N.Db2, N.C2], 4),
+        ...repeat([N.Bb1, N.F2, N.Db2, N.F2, N.C2, N.G2, N.E2, N.G2], 4),
+        ...repeat([N.F2, N.C3, N.Ab2, N.C3, N.Eb2, N.Bb2, N.Db2, N.Ab2], 4),
+        ...repeat([N.G2, N.C3, N.E2, N.G2, N.F2, N.C3, N.F2, N.C2], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.F5, N.Ab5, N.C6, N.F6], 8),
+        ...repeat([N.Bb4, N.Db5, N.G5, N.C6], 8),
+        ...repeat([N.F5, N.Ab5, N.C6, N.Eb6], 8),
+        ...repeat([N.G5, N.Bb5, N.E5, N.C6], 8),
+      ],
+      chordPads: {
+        0: [N.F3, N.Ab3, N.C4], 32: [N.Bb2, N.Db3, N.F3], 64: [N.F3, N.Ab3, N.C4], 96: [N.C3, N.E3, N.G3],
+      },
+    },
+
+    // 🔱 일반 언다인 — Spear of Justice (EXACT B Minor 131 BPM Heroic Brass March! 128 Steps!)
+    undyneNormal: {
+      label: 'SPEAR OF JUSTICE',
+      title: 'Spear of Justice (Toby Fox 원곡 고증)',
+      mp3: '/audio/spear-of-justice.mp3',
+      stepMs: 114,
+      drumStyle: 'march',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.004,
+        leadGain: 0.06, leadCutoffStart: 4900, leadCutoffEnd: 1650, leadQ: 2.3,
+        overdrive: 16,
+        harmonyWave: 'square', harmonyGain: 0.026,
+        bassWave: 'sawtooth', bassGain: 0.088, bassCutoffStart: 1050, bassCutoffEnd: 270,
+        arpWave: 'square', arpGain: 0.023,
+      },
+      leadSeq: [
+        // Exact Iconic Spear of Justice A-Section in B Minor! (B4-Gb5-E5-D5-Db5-D5-E5 | Gb5-A5-G5-Gb5-E5-D5)
+        [N.B4, 3.4], null, null, null, [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 1.8], null, [N.Db5, 1.8], null, [N.D5, 1.8], null, [N.E5, 1.8], null,
+        [N.Gb5, 3.4], null, null, null, [N.A5, 1.8], null, [N.G5, 1.8], null,
+        [N.Gb5, 3.4], null, null, null, [N.E5, 1.8], null, [N.D5, 1.8], null,
+        [N.B4, 3.4], null, null, null, [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 1.8], null, [N.Db5, 1.8], null, [N.D5, 1.8], null, [N.Gb5, 1.8], null,
+        [N.E5, 3.4], null, null, null, [N.D5, 1.8], null, [N.Db5, 1.8], null,
+        [N.B4, 3.8], null, null, null, [N.A4, 2.8], null, null, null,
+        // Exact Iconic Fast Climbing Trumpet B-Section! (D5-E5-Gb5-G5-Gb5-E5-D5 -> A5-B5!)
+        [N.D5, 1.4], null, [N.E5, 1.4], null, [N.Gb5, 2.8], null, null, null,
+        [N.G5, 1.4], null, [N.Gb5, 1.4], null, [N.E5, 1.4], null, [N.D5, 1.4], null,
+        [N.E5, 1.4], null, [N.Gb5, 1.4], null, [N.G5, 2.8], null, null, null,
+        [N.A5, 1.4], null, [N.G5, 1.4], null, [N.Gb5, 1.4], null, [N.E5, 1.4], null,
+        [N.Gb5, 1.4], null, [N.G5, 1.4], null, [N.A5, 2.8], null, null, null,
+        [N.B5, 3.4], null, null, null, [N.A5, 1.4], null, [N.G5, 1.4], null,
+        [N.Gb5, 3.2], null, null, null, [N.E5, 1.6], null, [N.Db5, 1.6], null,
+        [N.B4, 4.4], null, null, null, [N.Gb5, 1.2], [N.A5, 1.2], [N.B5, 1.6], null,
+      ],
+      harmonySeq: [
+        [N.Gb4, 3.2], null, null, null, [N.D5, 1.8], null, [N.Db5, 1.8], null,
+        [N.B4, 1.8], null, [N.A4, 1.8], null, [N.B4, 1.8], null, [N.Db5, 1.8], null,
+        [N.D5, 3.2], null, null, null, [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 3.2], null, null, null, [N.Db5, 1.8], null, [N.B4, 1.8], null,
+        ...repeat([null], 32),
+        [N.B4, 1.4], null, [N.Db5, 1.4], null, [N.D5, 2.6], null, null, null,
+        [N.E5, 1.4], null, [N.D5, 1.4], null, [N.Db5, 1.4], null, [N.B4, 1.4], null,
+        [N.Db5, 1.4], null, [N.D5, 1.4], null, [N.E5, 2.6], null, null, null,
+        [N.Gb5, 1.4], null, [N.E5, 1.4], null, [N.D5, 1.4], null, [N.Db5, 1.4], null,
+        [N.D5, 1.4], null, [N.E5, 1.4], null, [N.Gb5, 2.6], null, null, null,
+        [N.G5, 3.2], null, null, null, [N.Gb5, 1.4], null, [N.E5, 1.4], null,
+        [N.D5, 3.0], null, null, null, [N.Db5, 1.6], null, [N.A4, 1.6], null,
+        [N.Gb4, 4.0], null, null, null, null, null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.B1, N.B1, N.Gb2, N.B2, N.B1, N.B1, N.A1, N.B1], 2),
+        ...repeat([N.G1, N.G1, N.D2, N.G2, N.A1, N.A1, N.E2, N.A2], 2),
+        ...repeat([N.B1, N.B1, N.Gb2, N.B2, N.G1, N.G1, N.D2, N.G2], 2),
+        ...repeat([N.E2, N.E2, N.B2, N.Gb2, N.B1, N.B1, N.Gb1, N.A1], 2),
+        ...repeat([N.D2, N.D2, N.A2, N.D3, N.G1, N.G1, N.D2, N.G2], 2),
+        ...repeat([N.E2, N.E2, N.B2, N.E3, N.A1, N.A1, N.E2, N.A2], 2),
+        ...repeat([N.G1, N.G1, N.D2, N.G2, N.E2, N.E2, N.B2, N.E3], 2),
+        ...repeat([N.Gb1, N.Gb1, N.Db2, N.Gb2, N.B1, N.B1, N.Gb2, N.B1], 2),
+      ],
+      arpSeq: [
+        ...repeat([N.B4, N.D5, N.Gb5, N.B5], 8),
+        ...repeat([N.G4, N.B4, N.D5, N.A5], 8),
+        ...repeat([N.D5, N.Gb5, N.A5, N.D6], 8),
+        ...repeat([N.Gb4, N.A4, N.Db5, N.B5], 8),
+      ],
+      chordPads: {
+        0: [N.B2, N.D3, N.Gb3], 16: [N.G2, N.B2, N.D3], 32: [N.B2, N.D3, N.Gb3], 48: [N.E2, N.G2, N.B2],
+        64: [N.D3, N.Gb3, N.A3], 80: [N.E3, N.G3, N.B3], 96: [N.G2, N.B2, N.D3], 112: [N.Gb2, N.Bb2, N.Db3],
+      },
+    },
+
+    // 🕷️ 머펫 — Spider Dance (EXACT F Minor Rapid 16th-Note Harpsichord/Chiptune! 128 Steps!)
+    muffet: {
+      label: 'SPIDER DANCE',
+      title: 'Spider Dance (Toby Fox 원곡 고증)',
+      mp3: '/audio/spider-dance.mp3',
+      stepMs: 112,
+      drumStyle: 'swing',
+      synth: {
+        leadWave1: 'square', leadWave2: 'triangle', detuneRatio: 1.003,
+        leadGain: 0.056, leadCutoffStart: 5400, leadCutoffEnd: 2000, leadQ: 2.2,
+        overdrive: 8,
+        harmonyWave: 'triangle', harmonyGain: 0.025,
+        bassWave: 'triangle', bassGain: 0.086, bassCutoffStart: 980, bassCutoffEnd: 260,
+        arpWave: 'square', arpGain: 0.024, arpHarmonic: true,
+      },
+      leadSeq: [
+        // Exact Iconic Rapid 16th-Note Spider Dance Harpsichord Hook in F Minor!
+        [N.C6, 1.0], [N.F5, 1.0], [N.Ab5, 1.0], [N.C6, 1.0], [N.B5, 1.0], [N.C6, 1.0], [N.Ab5, 1.0], [N.F5, 1.0],
+        [N.G5, 1.5], null, [N.Ab5, 1.5], null, [N.F5, 1.5], null, [N.Eb5, 1.5], null,
+        [N.C6, 1.0], [N.F5, 1.0], [N.Ab5, 1.0], [N.C6, 1.0], [N.Db6, 1.0], [N.C6, 1.0], [N.Bb5, 1.0], [N.Ab5, 1.0],
+        [N.G5, 1.6], null, [N.E5, 1.6], null, [N.C5, 2.8], null, null, null,
+        [N.C6, 1.0], [N.F5, 1.0], [N.Ab5, 1.0], [N.C6, 1.0], [N.B5, 1.0], [N.C6, 1.0], [N.Eb6, 1.6], null,
+        [N.Db6, 1.4], null, [N.C6, 1.4], null, [N.Bb5, 1.4], null, [N.Ab5, 1.4], null,
+        [N.G5, 1.4], null, [N.Ab5, 1.4], null, [N.Bb5, 1.4], null, [N.G5, 1.4], null,
+        [N.F5, 2.8], null, null, null, [N.C5, 1.6], null, [N.E5, 1.6], null,
+        // Exact Bouncing Spider Dance B-Section Chorus!
+        [N.F5, 1.6], null, [N.Ab5, 1.0], [N.C6, 1.0], [N.F6, 1.8], null, [N.Eb6, 1.5], null,
+        [N.Db6, 1.5], null, [N.C6, 1.5], null, [N.Bb5, 1.5], null, [N.Ab5, 1.5], null,
+        [N.G5, 1.6], null, [N.Bb5, 1.0], [N.C6, 1.0], [N.Eb6, 1.8], null, [N.Db6, 1.5], null,
+        [N.C6, 1.5], null, [N.Bb5, 1.5], null, [N.G5, 2.8], null, null, null,
+        [N.Ab5, 1.6], null, [N.C6, 1.0], [N.Eb6, 1.0], [N.F6, 1.8], null, [N.Eb6, 1.5], null,
+        [N.Db6, 1.5], null, [N.C6, 1.5], null, [N.Bb5, 1.5], null, [N.Ab5, 1.5], null,
+        [N.G5, 1.5], null, [N.C6, 1.5], null, [N.E5, 1.5], null, [N.G5, 1.5], null,
+        [N.F5, 3.8], null, null, null, [N.C6, 1.0], [N.Ab5, 1.0], [N.F5, 1.5], null,
+      ],
+      bassSeq: [
+        ...repeat([N.F2, 0, N.C3, 0, N.F2, 0, N.E2, 0], 4),
+        ...repeat([N.Bb1, 0, N.F2, 0, N.C2, 0, N.G2, 0], 4),
+        ...repeat([N.F2, 0, N.C3, 0, N.Db2, 0, N.Ab2, 0], 4),
+        ...repeat([N.Bb1, 0, N.F2, 0, N.C2, 0, N.F2, 0], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.F5, N.Ab5, N.C6, N.F6], 8),
+        ...repeat([N.Bb4, N.Db5, N.C5, N.E5], 8),
+        ...repeat([N.Ab4, N.C5, N.Db5, N.F5], 8),
+        ...repeat([N.G4, N.C5, N.E5, N.F5], 8),
+      ],
+      chordPads: {
+        0: [N.F3, N.Ab3, N.C4], 32: [N.Bb2, N.Db3, N.F3], 64: [N.Db3, N.F3, N.Ab3], 96: [N.C3, N.E3, N.G3],
+      },
+    },
+
+    // 👑 아스고어 — Bergentrückung + ASGORE (EXACT F# Minor 128-Step Full 2-Part Royal Rock Medley!)
+    asgore: {
+      label: 'BERGENTRÜCKUNG · ASGORE',
+      title: 'Bergentrückung + ASGORE (Toby Fox 원곡 고증)',
+      mp3: '/audio/asgore.mp3',
+      stepMs: 118,
+      drumStyle: 'anthem',
+      synth: {
+        leadWave1: 'sawtooth', leadWave2: 'square', detuneRatio: 1.003,
+        leadGain: 0.06, leadCutoffStart: 4900, leadCutoffEnd: 1650, leadQ: 2.3,
+        overdrive: 20,
+        part2Step: 64, part2Wave1: 'sawtooth', part2Wave2: 'sawtooth', part2Overdrive: 26,
+        harmonyWave: 'triangle', harmonyGain: 0.028,
+        bassWave: 'sawtooth', bassGain: 0.09, bassCutoffStart: 1080, bassCutoffEnd: 270,
+        arpWave: 'triangle', arpGain: 0.026, arpHarmonic: true,
+      },
+      leadSeq: [
+        // Part 1: EXACT Bergentrückung Fanfare in F# Minor! (Gb5-F5-Gb5-Ab5-A5-Ab5-Gb5-E5 | D5-E5-Gb5-A5-Ab5-E5)
+        [N.Gb5, 2.6], null, null, [N.F5, 1.1], [N.Gb5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.A5, 2.6], null, null, [N.Ab5, 1.1], [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.D5, 2.6], null, null, [N.E5, 1.1], [N.Gb5, 1.8], null, [N.A5, 1.8], null,
+        [N.Ab5, 3.6], null, null, null, [N.E5, 3.2], null, null, null,
+        [N.Gb5, 2.6], null, null, [N.F5, 1.1], [N.Gb5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.A5, 1.8], null, [N.B5, 1.8], null, [N.Db6, 3.4], null, null, null,
+        [N.B5, 1.8], null, [N.A5, 1.8], null, [N.Ab5, 1.8], null, [N.Gb5, 1.8], null,
+        [N.F5, 3.6], null, null, null, [N.Db5, 3.2], null, null, null,
+        // Part 2: EXACT ASGORE Main Heroic Rock Theme in F# Minor! (Determination + Heartache Royal Climax!)
+        [N.Db6, 2.6], null, null, [N.B5, 1.1], [N.A5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.Gb5, 1.8], null, [N.Ab5, 1.8], null, [N.A5, 1.8], null, [N.B5, 1.8], null,
+        [N.A5, 2.6], null, null, [N.Ab5, 1.1], [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.Ab5, 3.4], null, null, null, [N.B5, 3.2], null, null, null,
+        [N.Db6, 2.6], null, null, [N.E6, 1.1], [N.D6, 1.8], null, [N.Db6, 1.8], null,
+        [N.B5, 1.8], null, [N.A5, 1.8], null, [N.Gb5, 1.8], null, [N.A5, 1.8], null,
+        [N.Ab5, 2.6], null, null, [N.Gb5, 1.1], [N.F5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.Gb5, 4.8], null, null, null, [N.Db5, 1.4], [N.E5, 1.4], [N.Gb5, 1.6], null,
+      ],
+      harmonySeq: [
+        [N.Db5, 2.4], null, null, [N.Db5, 1.1], [N.Db5, 1.8], null, [N.E5, 1.8], null,
+        [N.Gb5, 2.4], null, null, [N.E5, 1.1], [N.Db5, 1.8], null, [N.B4, 1.8], null,
+        [N.A4, 2.4], null, null, [N.B4, 1.1], [N.D5, 1.8], null, [N.Gb5, 1.8], null,
+        [N.E5, 3.2], null, null, null, [N.B4, 3.0], null, null, null,
+        [N.Db5, 2.4], null, null, [N.Db5, 1.1], [N.Db5, 1.8], null, [N.E5, 1.8], null,
+        [N.Gb5, 1.8], null, [N.Ab5, 1.8], null, [N.A5, 3.2], null, null, null,
+        [N.Gb5, 1.8], null, [N.Gb5, 1.8], null, [N.F5, 1.8], null, [N.Db5, 1.8], null,
+        [N.Db5, 3.2], null, null, null, [N.Ab4, 3.0], null, null, null,
+        [N.A5, 2.4], null, null, [N.Ab5, 1.1], [N.Gb5, 1.8], null, [N.E5, 1.8], null,
+        [N.Db5, 1.8], null, [N.E5, 1.8], null, [N.Gb5, 1.8], null, [N.Ab5, 1.8], null,
+        [N.Gb5, 2.4], null, null, [N.E5, 1.1], [N.D5, 1.8], null, [N.B4, 1.8], null,
+        [N.E5, 3.2], null, null, null, [N.Ab5, 3.0], null, null, null,
+        [N.A5, 2.4], null, null, [N.Db6, 1.1], [N.B5, 1.8], null, [N.A5, 1.8], null,
+        [N.Gb5, 1.8], null, [N.Gb5, 1.8], null, [N.D5, 1.8], null, [N.Gb5, 1.8], null,
+        [N.F5, 2.4], null, null, [N.Db5, 1.1], [N.Db5, 1.8], null, [N.F5, 1.8], null,
+        [N.Db5, 4.4], null, null, null, null, null, null, null,
+      ],
+      bassSeq: [
+        ...repeat([N.Gb1, N.Gb1, N.Db2, N.Gb2, N.Gb1, N.Gb1, N.E2, N.Gb2], 2),
+        ...repeat([N.D2, N.D2, N.A2, N.D3, N.E2, N.E2, N.B2, N.E3], 2),
+        ...repeat([N.Gb1, N.Gb1, N.Db2, N.Gb2, N.D2, N.D2, N.A2, N.D3], 2),
+        ...repeat([N.B1, N.B1, N.Gb2, N.B2, N.Db2, N.Db2, N.Ab2, N.Db3], 2),
+        ...repeat([N.Gb1, N.Gb1, N.Db2, N.Gb2, N.Gb1, N.Gb1, N.A1, N.B1], 2),
+        ...repeat([N.D2, N.D2, N.A2, N.D3, N.E2, N.E2, N.B2, N.E3], 2),
+        ...repeat([N.Gb1, N.Gb1, N.Db2, N.Gb2, N.D2, N.D2, N.A2, N.D3], 2),
+        ...repeat([N.Db2, N.Db2, N.Ab2, N.Db3, N.Gb1, N.Gb1, N.Db2, N.Gb1], 2),
+      ],
+      arpSeq: [
+        ...repeat([N.Gb4, N.A4, N.Db5, N.Gb5], 8),
+        ...repeat([N.D5, N.Gb5, N.E5, N.Ab5], 8),
+        ...repeat([N.Gb5, N.A5, N.Db6, N.Gb5], 8),
+        ...repeat([N.Db5, N.F5, N.Ab5, N.Gb5], 8),
+      ],
+      chordPads: {
+        0: [N.Gb2, N.A2, N.Db3], 16: [N.D3, N.Gb3, N.A3], 32: [N.Gb2, N.A2, N.Db3], 48: [N.Db3, N.F3, N.Ab3],
+        64: [N.Gb2, N.A2, N.Db3], 80: [N.D3, N.Gb3, N.A3], 96: [N.E3, N.Ab3, N.B3], 112: [N.Db3, N.F3, N.Ab3],
+      },
+    },
+
+    // 🧪 융합체 · 아말감 — Amalgam (EXACT EarthBound-Style Eerie Syncopated True Lab Theme! 96 Steps!)
+    amalgamate: {
+      label: 'AMALGAM',
+      title: 'Amalgam (Toby Fox 원곡 고증)',
+      mp3: '/audio/amalgam.mp3',
+      stepMs: 116,
+      drumStyle: 'gothic',
+      pitchWarp: true,
+      synth: {
+        leadWave1: 'square', leadWave2: 'triangle', detuneRatio: 1.008,
+        leadGain: 0.056, leadCutoffStart: 3700, leadCutoffEnd: 1050, leadQ: 3.0,
+        overdrive: 12,
+        harmonyWave: 'triangle', harmonyGain: 0.024,
+        bassWave: 'triangle', bassGain: 0.092, bassCutoffStart: 860, bassCutoffEnd: 210,
+        arpWave: 'square', arpGain: 0.02,
+      },
+      leadSeq: [
+        // Eerie Off-Beat EarthBound/True Lab Syncopated Riff!
+        [N.Eb5, 1.4], null, null, [N.Gb5, 1.4], null, [N.A5, 1.8], null, [N.Ab5, 1.4],
+        null, [N.Gb5, 1.4], null, [N.F5, 1.6], [N.Eb5, 2.0], null, [N.Bb4, 1.4], null,
+        [N.Eb5, 1.4], null, null, [N.Gb5, 1.4], null, [N.B5, 1.8], null, [N.Bb5, 1.4],
+        null, [N.A5, 1.4], null, [N.Ab5, 1.4], [N.Gb5, 2.2], null, null, null,
+        // Melting Chromatic True Lab Distortion Bridge
+        [N.Bb5, 1.6], null, [N.A5, 1.2], [N.Ab5, 1.2], [N.G5, 1.6], null, [N.Gb5, 1.6], null,
+        [N.F5, 1.4], null, [N.E5, 1.4], null, [N.Eb5, 2.4], null, [N.D5, 1.6], null,
+        [N.Eb5, 1.4], [N.Gb5, 1.4], [N.Bb5, 1.8], null, [N.Db6, 1.8], null, [N.B5, 1.6], null,
+        [N.Bb5, 1.6], null, [N.Ab5, 1.4], null, [N.Gb5, 2.4], null, null, null,
+        // Uncanny Final Resolution Loop
+        [N.Eb5, 1.6], null, [N.F5, 1.4], null, [N.Gb5, 1.6], null, [N.A5, 1.8], null,
+        [N.Bb5, 1.8], null, [N.A5, 1.4], null, [N.Ab5, 1.6], null, [N.Gb5, 1.4], null,
+        [N.F5, 1.6], null, [N.D5, 1.6], null, [N.Eb5, 3.4], null, null, null,
+        [N.Bb4, 1.2], [N.D5, 1.2], [N.Eb5, 1.6], null, [N.Gb5, 1.2], [N.F5, 1.2], [N.Eb5, 1.8], null,
+      ],
+      bassSeq: [
+        ...repeat([N.Eb2, 0, N.Bb2, N.Eb2, N.Gb2, 0, N.A2, 0], 4),
+        ...repeat([N.B1, 0, N.Gb2, N.B1, N.Bb1, 0, N.F2, 0], 4),
+        ...repeat([N.Eb2, 0, N.Bb2, 0, N.D2, 0, N.Eb2, 0], 4),
+      ],
+      arpSeq: [
+        ...repeat([N.Eb5, N.Gb5, N.A5, N.Bb5], 8),
+        ...repeat([N.B4, N.Eb5, N.Ab5, N.Bb5], 8),
+        ...repeat([N.Eb5, N.Gb5, N.Bb5, N.D5], 8),
+      ],
+      chordPads: {
+        0: [N.Eb3, N.Gb3, N.Bb3], 32: [N.B2, N.Eb3, N.Gb3], 64: [N.Eb3, N.Gb3, N.A3], 80: [N.Bb2, N.D3, N.F3],
       },
     },
   };
@@ -10784,25 +16588,39 @@ export default function TangtangPage({ playerName = '' }) {
 
   useEffect(() => {
     const GRANT_120K_KEY = 'gangyoon-tangtang-grant-120k-v1';
+    const NONLOCAL_RECLAIM_KEY = 'gangyoon-tangtang-nonlocal-reset-v1';
+    const localOwner = isLocalOwnerHost();
     let shouldGrant120k = false;
+    let shouldReclaim120k = false;
     try {
-      shouldGrant120k = !window.localStorage.getItem(GRANT_120K_KEY);
+      if (localOwner) {
+        shouldGrant120k = !window.localStorage.getItem(GRANT_120K_KEY);
+      } else {
+        shouldReclaim120k =
+          window.localStorage.getItem(GRANT_120K_KEY) === '1' &&
+          !window.localStorage.getItem(NONLOCAL_RECLAIM_KEY);
+      }
     } catch {
       shouldGrant120k = false;
+      shouldReclaim120k = false;
     }
 
     try {
       const saved = JSON.parse(window.localStorage.getItem(BLACK_MARKET_KEY) || '{}');
+      const baseGold = Number.isFinite(Number(saved.gold))
+        ? Math.max(0, Number(saved.gold))
+        : DEFAULT_BLACK_MARKET.gold;
       const loaded = {
-        gold:
-          (Number.isFinite(Number(saved.gold)) ? Math.max(0, Number(saved.gold)) : DEFAULT_BLACK_MARKET.gold) +
-          (shouldGrant120k ? 120000 : 0),
+        gold: Math.max(
+          0,
+          baseGold + (shouldGrant120k ? 120000 : 0) - (shouldReclaim120k ? 120000 : 0),
+        ),
         owned: saved.owned && typeof saved.owned === 'object' ? saved.owned : {},
         equipped: saved.equipped && typeof saved.equipped === 'object' ? saved.equipped : {},
       };
       bmStateRef.current = loaded;
       setBmState(loaded);
-      if (shouldGrant120k) {
+      if (shouldGrant120k || shouldReclaim120k) {
         window.localStorage.setItem(BLACK_MARKET_KEY, JSON.stringify(loaded));
       }
     } catch {
@@ -10811,10 +16629,14 @@ export default function TangtangPage({ playerName = '' }) {
 
     try {
       const savedMeta = JSON.parse(window.localStorage.getItem(LOBBY_META_KEY) || '{}');
+      const baseCoins = Number.isFinite(Number(savedMeta.coins))
+        ? Math.max(0, Number(savedMeta.coins))
+        : DEFAULT_LOBBY_META.coins;
       const loadedMeta = {
-        coins:
-          (Number.isFinite(Number(savedMeta.coins)) ? Math.max(0, Number(savedMeta.coins)) : DEFAULT_LOBBY_META.coins) +
-          (shouldGrant120k ? 120000 : 0),
+        coins: Math.max(
+          0,
+          baseCoins + (shouldGrant120k ? 120000 : 0) - (shouldReclaim120k ? 120000 : 0),
+        ),
         ownedPets: {
           corgi: true,
           ...(savedMeta.ownedPets && typeof savedMeta.ownedPets === 'object' ? savedMeta.ownedPets : {}),
@@ -10841,6 +16663,10 @@ export default function TangtangPage({ playerName = '' }) {
       if (shouldGrant120k) {
         window.localStorage.setItem(LOBBY_META_KEY, JSON.stringify(loadedMeta));
         window.localStorage.setItem(GRANT_120K_KEY, '1');
+      } else if (shouldReclaim120k) {
+        window.localStorage.setItem(LOBBY_META_KEY, JSON.stringify(loadedMeta));
+        window.localStorage.removeItem(GRANT_120K_KEY);
+        window.localStorage.setItem(NONLOCAL_RECLAIM_KEY, '1');
       }
       const preview = createGame(0, bmStateRef.current.equipped, 0, loadedMeta);
       gameRef.current = preview;
@@ -10927,7 +16753,12 @@ export default function TangtangPage({ playerName = '' }) {
       const guaranteeEpic = count === 10 && i === count - 1;
       const pet = rollSinglePet(guaranteeEpic);
       const rarityInfo = PET_RARITIES[pet.rarity];
-      if (pet.rarity === 'legend' || pet.rarity === 'mythic') {
+      if (
+        pet.rarity === 'legend' ||
+        pet.rarity === 'mythic' ||
+        pet.rarity === 'transcendent' ||
+        pet.rarity === 'immortal'
+      ) {
         bestHighTier = true;
       }
 
@@ -11156,9 +16987,13 @@ export default function TangtangPage({ playerName = '' }) {
       bgm.intervalId = null;
     }
 
-    const { leadSeq, bassSeq, arpSeq, chordPads, stepMs, drumStyle, synth, pitchWarp } = track;
-    const stepDur = stepMs / 1000;
+    const { leadSeq, harmonySeq, bassSeq, arpSeq, chordPads, stepMs, drumStyle, synth, pitchWarp } = track;
+    // Exact Original Concert Pitch & BPM for maximum faithfulness to Toby Fox originals!
+    const remixPitch = track.remixPitch ?? 1.0;
+    const effectiveStepMs = Math.max(48, Math.round(stepMs * (track.remixTempo ?? 1.0)));
+    const stepDur = effectiveStepMs / 1000;
     const totalSteps = leadSeq.length;
+    const barLen = track.barLength ?? 16;
 
     let noiseBuf = null;
     function getNoiseBuffer(ctx) {
@@ -11196,16 +17031,21 @@ export default function TangtangPage({ playerName = '' }) {
       const ctx = getAudioContext();
       if (!ctx) return;
 
-      const step = bgm.step % totalSteps;
+      let step = bgm.step % totalSteps;
+      // Mettaton 3-Phase Dynamic BGM: Phase 1-2 jams to Death by Glamour + NEO medley, Phase 3 (NEO) locks into Power of "NEO"!
+      if (heroId === 'mettatonNeo' && !bgm.preview && (gameRef.current.player?.awakeningStage ?? 0) >= 2 && synth.part2Step) {
+        step = synth.part2Step + (bgm.step % (totalSteps - synth.part2Step));
+      }
       bgm.step += 1;
       const now = ctx.currentTime;
-      const barStep = step % 16;
+      const barStep = step % barLen;
       const inPart2 = Boolean(synth.part2Step && step >= synth.part2Step);
 
       // 1. Lead Synth (Dual-Oscillator + Authentic EarthBound/SNES Overdrive Shaper + Dynamic Filter!)
       const leadEntry = leadSeq[step];
       if (leadEntry) {
-        const [rawFreq, mult] = leadEntry;
+        const [baseFreq, mult] = leadEntry;
+        const rawFreq = baseFreq * remixPitch;
         const dur = stepDur * mult;
         const filter = ctx.createBiquadFilter();
         filter.type = 'lowpass';
@@ -11253,8 +17093,35 @@ export default function TangtangPage({ playerName = '' }) {
         osc2.stop(now + dur + 0.015);
       }
 
+      // 1b. Optional Harmony / Counter-Melody Layer (Authentic Toby Fox 2-Voice Polyphony!)
+      const harmEntry = harmonySeq ? harmonySeq[step % harmonySeq.length] : null;
+      if (harmEntry) {
+        const [hBaseFreq, hMult] = harmEntry;
+        const hFreq = hBaseFreq * remixPitch;
+        const hDur = stepDur * hMult;
+        const hFilter = ctx.createBiquadFilter();
+        hFilter.type = 'lowpass';
+        hFilter.frequency.setValueAtTime(Math.max(1600, synth.leadCutoffStart * 0.72), now);
+        hFilter.frequency.exponentialRampToValueAtTime(Math.max(800, synth.leadCutoffEnd * 0.7), now + hDur);
+
+        const hGain = ctx.createGain();
+        hGain.gain.setValueAtTime(0.0001, now);
+        hGain.gain.linearRampToValueAtTime((synth.harmonyGain ?? synth.leadGain * 0.48), now + 0.008);
+        hGain.gain.exponentialRampToValueAtTime(0.0001, now + hDur);
+
+        const hOsc = ctx.createOscillator();
+        hOsc.type = synth.harmonyWave ?? 'triangle';
+        hOsc.frequency.setValueAtTime(hFreq, now);
+        hOsc.connect(hFilter);
+        hFilter.connect(hGain);
+        hGain.connect(ctx.destination);
+        hOsc.start(now);
+        hOsc.stop(now + hDur + 0.015);
+      }
+
       // 2. Piano / Harp / Bell Arpeggio Counter-Layer (with sparkling octave overtone!)
-      const arpFreq = arpSeq ? arpSeq[step % arpSeq.length] : 0;
+      const rawArpFreq = arpSeq ? arpSeq[step % arpSeq.length] : 0;
+      const arpFreq = rawArpFreq ? rawArpFreq * remixPitch : 0;
       if (arpFreq && synth.arpWave) {
         const aOsc = ctx.createOscillator();
         const aGain = ctx.createGain();
@@ -11285,7 +17152,8 @@ export default function TangtangPage({ playerName = '' }) {
       }
 
       // 3. Punchy Layered Bassline (Sawtooth Growl + Warm Triangle Sub!)
-      const bassFreq = bassSeq[step];
+      const rawBassFreq = bassSeq && bassSeq.length > 0 ? bassSeq[step % bassSeq.length] : 0;
+      const bassFreq = rawBassFreq ? rawBassFreq * remixPitch : 0;
       if (bassFreq) {
         const bFilter = ctx.createBiquadFilter();
         bFilter.type = 'lowpass';
@@ -11316,15 +17184,22 @@ export default function TangtangPage({ playerName = '' }) {
       }
 
       // 4. Chord Stabs / Orchestral Pads
-      const chord = chordPads[step] || (step >= 64 && step % 4 === 0 ? chordPads[Math.floor(step / 16) * 16] : null);
+      const chord =
+        chordPads[step] ||
+        (step >= 64 && step % (barLen === 12 ? 6 : 4) === 0
+          ? chordPads[Math.floor(step / barLen) * barLen]
+          : null);
       if (chord) {
-        const isClimaxStab = step >= 64;
+        const isClimaxStab = step >= 64 && drumStyle !== 'gentle';
         const cDur = isClimaxStab ? stepDur * 1.35 : stepDur * 2.8;
         chord.forEach((freq) => {
           const cOsc = ctx.createOscillator();
           const cGain = ctx.createGain();
-          cOsc.type = drumStyle === 'march' || drumStyle === 'finale' ? 'triangle' : 'sawtooth';
-          cOsc.frequency.setValueAtTime(freq, now);
+          cOsc.type =
+            drumStyle === 'march' || drumStyle === 'finale' || drumStyle === 'waltz' || drumStyle === 'gentle'
+              ? 'triangle'
+              : 'sawtooth';
+          cOsc.frequency.setValueAtTime(freq * remixPitch, now);
           cGain.gain.setValueAtTime(0.0001, now);
           cGain.gain.linearRampToValueAtTime(isClimaxStab ? 0.015 : 0.011, now + 0.012);
           cGain.gain.exponentialRampToValueAtTime(0.0001, now + cDur);
@@ -11341,7 +17216,22 @@ export default function TangtangPage({ playerName = '' }) {
       let hatHit = false;
       let glitchBurst = false;
 
-      if (drumStyle === 'finale') {
+      if (drumStyle === 'waltz') {
+        // Authentic 3/4 Waltz (12 steps/bar: OOM-PAH-PAH for Toriel's Heartache!)
+        kickHit = barStep === 0 || (step >= 48 && barStep === 6);
+        snareHit = barStep === 4 || barStep === 8;
+        hatHit = barStep % 2 === 0;
+      } else if (drumStyle === 'gentle') {
+        // Warm Acoustic Pulse (Frisk: UNDERTALE / His Theme)
+        kickHit = barStep === 0 || barStep === 8;
+        snareHit = step >= 64 && (barStep === 4 || barStep === 12);
+        hatHit = barStep % 4 === 2;
+      } else if (drumStyle === 'swing') {
+        // Bouncy Jazzy Chiptune Groove (Ghost Fight / Dummy! / Spider Dance)
+        kickHit = barStep === 0 || barStep === 6 || barStep === 8 || barStep === 14;
+        snareHit = barStep === 4 || barStep === 12 || (step >= 64 && barStep === 10);
+        hatHit = barStep % 2 === 0 || barStep === 3 || barStep === 11;
+      } else if (drumStyle === 'finale') {
         // High-speed Toby Fox Finale breakbeat!
         kickHit = barStep === 0 || barStep === 3 || barStep === 8 || barStep === 10 || barStep === 14;
         snareHit = barStep === 4 || barStep === 12 || (step >= 64 && barStep === 15);
@@ -11445,7 +17335,7 @@ export default function TangtangPage({ playerName = '' }) {
         gSrc.start(now);
         gSrc.stop(now + 0.08);
       }
-    }, stepMs);
+    }, effectiveStepMs);
   }
 
   function startHeroBgm(heroId, { preview = false } = {}) {
@@ -11479,32 +17369,9 @@ export default function TangtangPage({ playerName = '' }) {
       });
     };
 
-    if (bgm.hasMp3[heroId] === true) {
-      playMp3();
-      return;
-    }
-    if (bgm.hasMp3[heroId] === false) {
-      startHeroChiptuneLoop(heroId);
-      return;
-    }
-
-    fetch(track.mp3, { method: 'HEAD' })
-      .then((res) => {
-        if (!bgm.active || bgm.heroId !== heroId || bgmMutedRef.current) return;
-        if (res.ok) {
-          bgm.hasMp3[heroId] = true;
-          playMp3();
-        } else {
-          bgm.hasMp3[heroId] = false;
-          startHeroChiptuneLoop(heroId);
-        }
-      })
-      .catch(() => {
-        bgm.hasMp3[heroId] = false;
-        if (bgm.active && bgm.heroId === heroId && !bgmMutedRef.current) {
-          startHeroChiptuneLoop(heroId);
-        }
-      });
+    // Play our 5% Remix Web Audio Chiptune Synthesizer immediately (zero 404 HEAD requests!)
+    bgm.hasMp3[heroId] = false;
+    startHeroChiptuneLoop(heroId);
   }
 
   function toggleBgmMute() {
@@ -11692,6 +17559,13 @@ export default function TangtangPage({ playerName = '' }) {
     }
   }
 
+  function activateSelfKillAwaken() {
+    getAudioContext();
+    if (triggerSelfKillAwakening(gameRef.current)) {
+      setHud({ ...gameRef.current, player: { ...gameRef.current.player } });
+    }
+  }
+
   function isGameUiPointer(event) {
     return Boolean(
       event.target.closest(
@@ -11772,13 +17646,32 @@ export default function TangtangPage({ playerName = '' }) {
   }
 
   useEffect(() => {
+    // Auto-switch to Auto-Aim on mobile/touch devices so gameplay feels effortless right away!
+    const isTouchMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(hover: none) and (pointer: coarse)')?.matches || window.innerWidth <= 900);
+    if (isTouchMobile) {
+      aimModeRef.current = 'auto';
+      setAimMode('auto');
+      gameRef.current.aimMode = 'auto';
+    }
+
     const canvas = canvasRef.current;
     const context = canvas.getContext('2d');
 
     function resize() {
       const rect = canvas.getBoundingClientRect();
-      canvas.width = Math.floor(rect.width);
-      canvas.height = Math.floor(rect.height);
+      const cssW = Math.max(1, Math.floor(rect.width));
+      const cssH = Math.max(1, Math.floor(rect.height));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      // Zoom out gently on narrow mobile screens so players see much more battlefield around them!
+      const viewScale = cssW < 720 ? clamp(cssW / 580, 0.64, 1) : 1;
+      canvas._cssWidth = cssW;
+      canvas._cssHeight = cssH;
+      canvas._dpr = dpr;
+      canvas._viewScale = viewScale;
+      canvas.width = Math.floor(cssW * dpr);
+      canvas.height = Math.floor(cssH * dpr);
     }
 
     function loop(timestamp) {
@@ -11890,12 +17783,16 @@ export default function TangtangPage({ playerName = '' }) {
 
     resize();
     window.addEventListener('resize', resize);
+    window.addEventListener('orientationchange', resize);
+    window.visualViewport?.addEventListener('resize', resize);
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     frameRef.current = requestAnimationFrame(loop);
 
     return () => {
       window.removeEventListener('resize', resize);
+      window.removeEventListener('orientationchange', resize);
+      window.visualViewport?.removeEventListener('resize', resize);
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       cancelAnimationFrame(frameRef.current);
@@ -11910,7 +17807,7 @@ export default function TangtangPage({ playerName = '' }) {
   const hpRatio = Math.min(100, (player.hp / player.maxHp) * 100);
   const minutes = Math.floor(hud.time / 60).toString().padStart(2, '0');
   const seconds = Math.floor(hud.time % 60).toString().padStart(2, '0');
-  const currentWeapon = weapons[player.weaponIndex];
+  const currentWeapon = weapons[player.weaponIndex] ?? weapons[0];
   const currentWeaponLevel = hud.weaponLevels[currentWeapon.id] ?? 0;
   const currentWeaponAwakened = Boolean(hud.awakenedWeapons[currentWeapon.id]);
   const currentCooldown = (currentWeapon.cooldown ?? 0.4) / player.fireRate;
@@ -11927,8 +17824,17 @@ export default function TangtangPage({ playerName = '' }) {
     ? '🔥 BOSS FIGHT!'
     : `보스까지 ${Math.floor(bossTimeLeft / 60)}:${String(bossTimeLeft % 60).padStart(2, '0')}`;
 
-  const ultPct = Math.floor(clamp(player.ultCharge ?? 0, 0, 100));
-  const ultReady = hud.running && ultPct >= 100;
+  const ultCooldownLeft = Math.max(0, player.ultCooldown ?? 0);
+  const ultReady = hud.running && ultCooldownLeft <= 0.01;
+  const ultPct = ultReady
+    ? 100
+    : Math.floor(clamp(((ULT_COOLDOWN_SECONDS - ultCooldownLeft) / ULT_COOLDOWN_SECONDS) * 100, 0, 99));
+  const activeHeroForHud = HEROES[hud.heroIndex ?? selectedHero] ?? HEROES[0];
+  const heroAwakeningStages = getHeroAwakeningList(activeHeroForHud.id);
+  const currentAwakenStage = player.awakeningStage ?? 0;
+  const maxAwakenStages = heroAwakeningStages.length;
+  const canSacrificeAwaken =
+    hud.running && !hud.over && !hud.pausedForUpgrade && currentAwakenStage < maxAwakenStages;
   const selectedHeroObj = HEROES[selectedHero] ?? HEROES[0];
   const signatureWeaponId = selectedHeroObj.signatureWeaponId || null;
   const isSansSelected = selectedHeroObj.id === 'sans';
@@ -11942,7 +17848,7 @@ export default function TangtangPage({ playerName = '' }) {
       index,
       unlocked: isHeroUnlocked(hero, bmState.owned, unlockStats),
     }))
-    .filter(({ hero, unlocked }) => !hero.blackMarketUnlockId || unlocked);
+    .filter(({ hero, unlocked }) => !hero.blackMarketUnlockId || hero.deltaruneBoss || hero.undertaleBoss || unlocked);
   const baseHeroEntries = visibleHeroEntries.filter(({ hero }) => !hero.signatureWeaponId);
   const specialHeroEntries = visibleHeroEntries.filter(({ hero }) => Boolean(hero.signatureWeaponId));
   const visibleWeaponEntries = weapons
@@ -11962,6 +17868,12 @@ export default function TangtangPage({ playerName = '' }) {
 
   return (
     <section className="survivorPage">
+      <Head>
+        <meta
+          name="viewport"
+          content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+        />
+      </Head>
       <div className="survivorTop">
         <div>
           <span>GANGYOON!LAB! · RPG Survival</span>
@@ -12118,12 +18030,29 @@ export default function TangtangPage({ playerName = '' }) {
                   : isCharaSynergyActive
                     ? '세계 삭제 · ERASE (9999999)'
                     : activeWeaponUlt.name}{' '}
-              ({ultReady ? 'SPACE 발동!' : `${ultPct}%`})
+              ({ultReady ? 'SPACE 발동!' : `쿨타임 ${Math.ceil(ultCooldownLeft)}초`})
             </span>
             <i className={bmStyles.ultTrack}>
               <b className={bmStyles.ultFill} style={{ width: `${ultPct}%` }} />
             </i>
           </button>
+
+          {maxAwakenStages > 0 && (
+            <button
+              type="button"
+              className={
+                canSacrificeAwaken
+                  ? `${bmStyles.sacrificePanelBtn} ${bmStyles.sacrificePanelBtnReady}`
+                  : bmStyles.sacrificePanelBtn
+              }
+              disabled={!canSacrificeAwaken}
+              onClick={activateSelfKillAwaken}
+            >
+              {canSacrificeAwaken
+                ? `💀 사망 & ${currentAwakenStage + 1}차 각성 (${currentAwakenStage}/${maxAwakenStages}) · 진행 유지`
+                : `⚡ 각성 완료 (${currentAwakenStage}/${maxAwakenStages})`}
+            </button>
+          )}
 
           <div className="buildStats">
             <div>
@@ -12284,8 +18213,24 @@ export default function TangtangPage({ playerName = '' }) {
                 disabled={!ultReady}
                 onClick={activateUltimate}
               >
-                {ultReady ? `${activeWeaponUlt.icon} 필살기!` : `⚡ ${ultPct}%`}
+                {ultReady ? `${activeWeaponUlt.icon} 필살기!` : `⏳ ${Math.ceil(ultCooldownLeft)}초`}
               </button>
+              {maxAwakenStages > 0 && (
+                <button
+                  type="button"
+                  className={
+                    canSacrificeAwaken
+                      ? `${bmStyles.arenaSacrificeBtn} ${bmStyles.arenaSacrificeBtnReady}`
+                      : bmStyles.arenaSacrificeBtn
+                  }
+                  disabled={!canSacrificeAwaken}
+                  onClick={activateSelfKillAwaken}
+                >
+                  {canSacrificeAwaken
+                    ? `💀 ${currentAwakenStage + 1}차 각성`
+                    : `⚡ 각성MAX`}
+                </button>
+              )}
             </div>
           )}
           {floatingStick && (
@@ -12301,11 +18246,50 @@ export default function TangtangPage({ playerName = '' }) {
               />
             </div>
           )}
-          <div className="mobileGameHud">
-            <span>{stage.name} · {activeBoss ? '🔥 BOSS' : `LV ${hud.level}`}</span>
-            <strong>{minutes}:{seconds}</strong>
-            <em>HP {Math.ceil(player.hp).toLocaleString()}</em>
-          </div>
+          {hud.running && (
+            <div className="mobileGameHud">
+              <div className="mobileHudTopRow">
+                <span>
+                  {activeBoss ? '🔥 BOSS' : `LV.${hud.level}`} · {stage.name}
+                </span>
+                <strong>{minutes}:{seconds} · 💀{hud.kills}</strong>
+                <div className="mobileHudQuickBtns">
+                  {SPECIAL_HERO_BGM[activeHeroObj.id] && (
+                    <button
+                      type="button"
+                      className="mobileHudMiniBtn"
+                      onClick={toggleBgmMute}
+                      aria-label="BGM 음소거 전환"
+                    >
+                      {bgmMuted ? '🔇' : '🎵'}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="mobileHudMiniBtn"
+                    onClick={() => returnToLobby('deploy')}
+                    aria-label="로비로 돌아가기"
+                  >
+                    🏠
+                  </button>
+                </div>
+              </div>
+              <div className="mobileHudBars">
+                <div className="mobileHudBarWrap">
+                  <i className="mobileHudHpTrack">
+                    <b style={{ width: `${hpRatio}%` }} />
+                  </i>
+                  <em>HP {Math.ceil(player.hp).toLocaleString()}/{player.maxHp.toLocaleString()}</em>
+                </div>
+                <div className="mobileHudBarWrap">
+                  <i className="mobileHudXpTrack">
+                    <b style={{ width: `${xpRatio}%` }} />
+                  </i>
+                  <em style={{ color: '#fde047' }}>🪙{hud.runCoins ?? 0}</em>
+                </div>
+              </div>
+            </div>
+          )}
           {activeBoss && (
             <div className={bmStyles.bossBarWrap} role="status" aria-label="챕터 보스 체력">
               <div className={bmStyles.bossBarHead}>
@@ -12641,6 +18625,11 @@ export default function TangtangPage({ playerName = '' }) {
                             : isCharaSynergyActive
                               ? '🔪 시너지 콤보 발동! 3.0초마다 [ERASE 3중 진홍 참격 & 10연 칼날] 추가 기술 발동 + 620px 9999999 초강화 필살기!'
                               : lobbyWeaponUlt.detail}
+                        {selectedHeroObj?.ultQuote && (
+                          <div style={{ marginTop: 4, color: '#f8fafc', fontStyle: 'italic' }}>
+                            💬 {selectedHeroObj.ultQuote.replace(/\n/g, ' ')}
+                          </div>
+                        )}
                       </div>
                     </>
                   )}
@@ -12649,9 +18638,11 @@ export default function TangtangPage({ playerName = '' }) {
                     <>
                       <div className={bmStyles.gachaBox}>
                         <div className={bmStyles.gachaHead}>
-                          <strong>🎲 펫 뽑기 (총 {PETS.length}종 · 5등급)</strong>
+                          <strong>
+                            🎲 펫 뽑기 (총 {PETS.length}종 · {PET_RARITY_ORDER.length}등급)
+                          </strong>
                           <span className={bmStyles.gachaRates}>
-                            일반 45% · 희귀 30% · 영웅 16% · 전설 7% · 신화 2%
+                            일반 44% · 희귀 30% · 영웅 16% · 전설 7% · 신화 2% · 초월 0.7% · 불멸 0.3%
                           </span>
                         </div>
                         <div className={bmStyles.gachaBtns}>
@@ -12678,7 +18669,13 @@ export default function TangtangPage({ playerName = '' }) {
                             {gachaResults.map((res, idx) => (
                               <div
                                 key={`${res.pet.id}-${idx}`}
-                                className={bmStyles.gachaChip}
+                                className={[
+                                  bmStyles.gachaChip,
+                                  res.pet.rarity === 'transcendent' ? bmStyles.gachaChipTranscendent : '',
+                                  res.pet.rarity === 'immortal' ? bmStyles.gachaChipImmortal : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' ')}
                                 style={{ borderColor: res.pet.rarityColor }}
                               >
                                 <span className={bmStyles.gachaChipIcon}>{res.pet.icon}</span>
@@ -12750,6 +18747,8 @@ export default function TangtangPage({ playerName = '' }) {
                                   bmStyles.petCard,
                                   equipped ? bmStyles.petCardEquipped : '',
                                   !owned ? bmStyles.petCardLocked : '',
+                                  pet.rarity === 'transcendent' ? bmStyles.petCardTranscendent : '',
+                                  pet.rarity === 'immortal' ? bmStyles.petCardImmortal : '',
                                 ]
                                   .filter(Boolean)
                                   .join(' ')}
@@ -13071,46 +19070,50 @@ export default function TangtangPage({ playerName = '' }) {
         </div>
       </div>
 
-      <div
-        className="touchStick"
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          stickPointerRef.current = event.pointerId;
-          getAudioContext();
-          updateFixedStick(event);
-        }}
-        onPointerMove={(event) => {
-          if (stickPointerRef.current !== event.pointerId) return;
-          updateFixedStick(event);
-        }}
-        onPointerUp={(event) => {
-          if (stickPointerRef.current !== event.pointerId) return;
-          stickPointerRef.current = null;
-          inputRef.current.touch = { x: 0, y: 0 };
-          setFixedStickOffset({ x: 0, y: 0 });
-        }}
-        onPointerCancel={(event) => {
-          if (stickPointerRef.current !== event.pointerId) return;
-          stickPointerRef.current = null;
-          inputRef.current.touch = { x: 0, y: 0 };
-          setFixedStickOffset({ x: 0, y: 0 });
-        }}
-        onContextMenu={(e) => e.preventDefault()}
-      >
-        <span
-          style={{
-            transform: `translate(${fixedStickOffset.x}px, ${fixedStickOffset.y}px)`,
-          }}
-        />
-      </div>
+      {hud.running && !hud.pausedForUpgrade && !hud.over && !blackMarketOpen && (
+        <>
+          <div
+            className="touchStick"
+            onPointerDown={(event) => {
+              event.currentTarget.setPointerCapture(event.pointerId);
+              stickPointerRef.current = event.pointerId;
+              getAudioContext();
+              updateFixedStick(event);
+            }}
+            onPointerMove={(event) => {
+              if (stickPointerRef.current !== event.pointerId) return;
+              updateFixedStick(event);
+            }}
+            onPointerUp={(event) => {
+              if (stickPointerRef.current !== event.pointerId) return;
+              stickPointerRef.current = null;
+              inputRef.current.touch = { x: 0, y: 0 };
+              setFixedStickOffset({ x: 0, y: 0 });
+            }}
+            onPointerCancel={(event) => {
+              if (stickPointerRef.current !== event.pointerId) return;
+              stickPointerRef.current = null;
+              inputRef.current.touch = { x: 0, y: 0 };
+              setFixedStickOffset({ x: 0, y: 0 });
+            }}
+            onContextMenu={(e) => e.preventDefault()}
+          >
+            <span
+              style={{
+                transform: `translate(${fixedStickOffset.x}px, ${fixedStickOffset.y}px)`,
+              }}
+            />
+          </div>
 
-      <div className="mobileWeaponPad" aria-label="장착 중인 무기">
-        <div>
-          <strong>🔒 {currentWeapon.displayName ?? currentWeapon.name}</strong>
-          <span>{currentWeaponAwakened ? 'AWAKEN' : `LV ${currentWeaponLevel}/5`} · {cooldownText}</span>
-          <i className="mobileCooldown"><b style={{ width: `${cooldownRatio}%` }} /></i>
-        </div>
-      </div>
+          <div className="mobileWeaponPad" aria-label="장착 중인 무기">
+            <div>
+              <strong>{currentWeapon.displayName ?? currentWeapon.name}</strong>
+              <span>{currentWeaponAwakened ? '⚡ AWAKEN' : `LV.${currentWeaponLevel}/5`} · {cooldownText}</span>
+              <i className="mobileCooldown"><b style={{ width: `${cooldownRatio}%` }} /></i>
+            </div>
+          </div>
+        </>
+      )}
 
       <style jsx>{`
         .survivorPage {
@@ -13561,10 +19564,13 @@ export default function TangtangPage({ playerName = '' }) {
 
         @media (max-width: 900px), (hover: none) and (pointer: coarse) {
           .survivorPage {
-            height: calc(100svh - var(--site-nav-height));
+            height: calc(100dvh - var(--site-nav-height));
             min-height: 0;
             overflow: hidden;
-            padding: 8px;
+            overscroll-behavior: none;
+            padding: 4px;
+            -webkit-touch-callout: none;
+            -webkit-tap-highlight-color: transparent;
           }
 
           .survivorTop {
@@ -13584,9 +19590,10 @@ export default function TangtangPage({ playerName = '' }) {
 
           .arenaWrap {
             width: 100%;
-            height: calc(100svh - var(--site-nav-height) - 16px);
+            height: calc(100dvh - var(--site-nav-height) - 8px);
             min-height: 0;
-            border-radius: 8px;
+            border-radius: 10px;
+            overscroll-behavior: none;
           }
 
           .mobileStagePicker {
@@ -13598,8 +19605,8 @@ export default function TangtangPage({ playerName = '' }) {
           }
 
           .mobileStagePicker button {
-            min-height: 32px;
-            padding: 0 10px;
+            min-height: 36px;
+            padding: 0 12px;
             border: 1px solid rgba(226, 232, 240, 0.25);
             border-radius: 999px;
             background: rgba(15, 23, 42, 0.78);
@@ -13615,21 +19622,86 @@ export default function TangtangPage({ playerName = '' }) {
           }
 
           .mobileGameHud {
-            min-height: 38px;
             position: absolute;
-            top: 8px;
-            right: 8px;
-            left: 8px;
-            z-index: 4;
+            top: 6px;
+            right: 6px;
+            left: 6px;
+            z-index: 14;
+            display: grid;
+            gap: 5px;
+            padding: 6px 8px;
+            border: 1px solid rgba(226, 232, 240, 0.2);
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.76);
+            backdrop-filter: blur(10px);
+          }
+
+          .mobileHudTopRow {
             display: grid;
             grid-template-columns: minmax(0, 1fr) auto auto;
             align-items: center;
-            gap: 8px;
-            padding: 7px 9px;
-            border: 1px solid rgba(226, 232, 240, 0.18);
-            border-radius: 8px;
-            background: rgba(15, 23, 42, 0.68);
-            backdrop-filter: blur(8px);
+            gap: 6px;
+          }
+
+          .mobileHudQuickBtns {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+          }
+
+          .mobileHudMiniBtn {
+            min-width: 30px;
+            height: 26px;
+            padding: 0 6px;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            border-radius: 7px;
+            background: rgba(30, 41, 59, 0.9);
+            color: #f8fafc;
+            font-size: 13px;
+            line-height: 1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+          }
+
+          .mobileHudBars {
+            display: grid;
+            grid-template-columns: 1.35fr 1fr;
+            gap: 6px;
+            align-items: center;
+          }
+
+          .mobileHudBarWrap {
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) auto;
+            align-items: center;
+            gap: 5px;
+          }
+
+          .mobileHudHpTrack,
+          .mobileHudXpTrack {
+            height: 7px;
+            display: block;
+            overflow: hidden;
+            border-radius: 999px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(148, 163, 184, 0.25);
+          }
+
+          .mobileHudHpTrack b,
+          .mobileHudXpTrack b {
+            height: 100%;
+            display: block;
+            border-radius: inherit;
+          }
+
+          .mobileHudHpTrack b {
+            background: linear-gradient(90deg, #ef4444, #fb7185);
+          }
+
+          .mobileHudXpTrack b {
+            background: linear-gradient(90deg, #38bdf8, #22c55e);
           }
 
           .mobileGameHud span,
@@ -13638,7 +19710,7 @@ export default function TangtangPage({ playerName = '' }) {
             min-width: 0;
             overflow: hidden;
             color: #f8fafc;
-            font-size: 12px;
+            font-size: 11px;
             font-style: normal;
             font-weight: 900;
             text-overflow: ellipsis;
@@ -13647,97 +19719,104 @@ export default function TangtangPage({ playerName = '' }) {
 
           .mobileGameHud em {
             color: #fecdd3;
+            font-size: 10px;
           }
 
           .startOverlay,
           .upgradeOverlay {
-            padding: 18px 14px 144px;
+            padding: 16px 12px max(24px, env(safe-area-inset-bottom));
           }
 
           .startOverlay strong,
           .upgradeOverlay > strong {
-            font-size: 25px;
+            font-size: 24px;
           }
 
           .startOverlay p {
-            max-width: 300px;
+            max-width: 310px;
             font-size: 13px;
           }
 
           .upgradeOverlay > div {
-            width: min(300px, 100%);
-            max-height: 52vh;
+            width: min(340px, 100%);
+            max-height: 68dvh;
             overflow-y: auto;
             grid-template-columns: 1fr;
+            gap: 10px;
           }
 
           .upgradeOverlay button {
-            min-height: 94px;
-            padding: 12px;
+            min-height: 86px;
+            padding: 12px 14px;
+            text-align: left;
           }
 
           .upgradeOverlay button span {
-            font-size: 17px;
+            font-size: 16px;
           }
 
+          .upgradeOverlay button em {
+            margin-top: 6px;
+            font-size: 12px;
+          }
+
+          /* Left-Thumb Fixed Virtual Joystick (dual-thumb mobile ergonomics!) */
           .touchStick {
-            width: 112px;
-            height: 112px;
+            width: 108px;
+            height: 108px;
             position: fixed;
-            right: 16px;
-            bottom: max(16px, env(safe-area-inset-bottom));
+            left: 14px;
+            bottom: max(14px, env(safe-area-inset-bottom));
             z-index: 20;
             display: grid;
             place-items: center;
-            border: 1px solid rgba(226, 232, 240, 0.24);
+            border: 2px solid rgba(250, 204, 21, 0.36);
             border-radius: 50%;
-            background: rgba(15, 23, 42, 0.62);
+            background: radial-gradient(circle, rgba(30, 41, 59, 0.56), rgba(15, 23, 42, 0.78));
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.4);
             touch-action: none;
             user-select: none;
           }
 
           .touchStick span {
-            width: 40px;
-            height: 40px;
+            width: 42px;
+            height: 42px;
             border-radius: 50%;
-            background: #facc15;
-            box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.16);
+            background: radial-gradient(circle at 35% 35%, #fef08a, #f59e0b);
+            box-shadow: 0 0 0 8px rgba(250, 204, 21, 0.18), 0 4px 12px rgba(0, 0, 0, 0.4);
             pointer-events: none;
           }
 
+          /* Compact Weapon Status Pill centered above safe-area bottom (never overlaps stick or skill dock!) */
           .mobileWeaponPad {
-            width: min(176px, calc(100vw - 150px));
-            min-height: 68px;
+            width: min(142px, calc(100vw - 260px));
+            min-height: 46px;
             position: fixed;
-            left: 14px;
-            bottom: max(16px, env(safe-area-inset-bottom));
-            z-index: 20;
+            left: 50%;
+            bottom: max(14px, env(safe-area-inset-bottom));
+            transform: translateX(-50%);
+            z-index: 18;
             display: grid;
             grid-template-columns: 1fr;
             align-items: center;
-            padding: 8px 12px;
-            border: 1px solid rgba(226, 232, 240, 0.24);
+            padding: 5px 8px;
+            border: 1px solid rgba(226, 232, 240, 0.22);
             border-radius: 10px;
-            background: rgba(15, 23, 42, 0.78);
-            backdrop-filter: blur(10px);
+            background: rgba(15, 23, 42, 0.74);
+            backdrop-filter: blur(8px);
+            pointer-events: none;
           }
 
-          .mobileWeaponPad button {
-            width: 36px;
-            height: 54px;
-            border: 0;
-            border-radius: 8px;
-            background: #facc15;
-            color: #111827;
-            font-size: 26px;
-            font-weight: 900;
-            line-height: 1;
+          @media (max-width: 430px) {
+            .mobileWeaponPad {
+              display: none;
+            }
           }
 
           .mobileWeaponPad div {
             min-width: 0;
             display: grid;
-            gap: 5px;
+            gap: 3px;
             text-align: center;
           }
 
@@ -13751,18 +19830,18 @@ export default function TangtangPage({ playerName = '' }) {
 
           .mobileWeaponPad strong {
             color: #f8fafc;
-            font-size: 12px;
+            font-size: 11px;
             font-weight: 900;
           }
 
           .mobileWeaponPad span {
             color: #93c5fd;
-            font-size: 11px;
+            font-size: 10px;
             font-weight: 900;
           }
 
           .mobileCooldown {
-            height: 7px;
+            height: 5px;
             display: block;
             overflow: hidden;
             border-radius: 999px;

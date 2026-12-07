@@ -1,0 +1,2571 @@
+/**
+ * UMRPG 고퀄 도트(픽셀 아트) 애니메이션 & 4챕터(집·공원·산·아지트) 배경/스프라이트 렌더러
+ */
+
+const spriteCache = new Map();
+
+const PALETTES = {
+  hero: {
+    k: '#0b0f1a', h: '#1e293b', s: '#fde0c2', e: '#0f172a',
+    r: '#ef4444', d: '#b91c1c', w: '#f8fafc', b: '#2563eb',
+    n: '#1d4ed8', y: '#facc15', c: '#38bdf8', g: '#94a3b8',
+  },
+  mom: {
+    k: '#1f2937', h: '#5b3a29', s: '#fde0c2', e: '#111827',
+    p: '#f472b6', w: '#fff7ed', b: '#60a5fa', y: '#fbbf24',
+  },
+  villain: {
+    k: '#09090b', p: '#581c87', v: '#9333ea', l: '#e879f9',
+    r: '#f43f5e', w: '#f8fafc', g: '#334155', y: '#facc15',
+  },
+  clock: {
+    k: '#0f172a', y: '#facc15', o: '#f59e0b', r: '#ef4444',
+    d: '#991b1b', w: '#f8fafc', v: '#c084fc', e: '#dc2626',
+  },
+  toaster: {
+    k: '#0f172a', g: '#cbd5e1', s: '#94a3b8', d: '#475569',
+    t: '#d97706', b: '#fde68a', r: '#ef4444', o: '#f97316', y: '#fef08a',
+  },
+  vacuum: {
+    k: '#09090b', r: '#dc2626', d: '#7f1d1d', g: '#64748b',
+    l: '#cbd5e1', p: '#a855f7', v: '#e879f9', y: '#facc15', w: '#f8fafc',
+  },
+  washer: {
+    k: '#09090b', w: '#f1f5f9', g: '#94a3b8', d: '#475569',
+    s: '#1e293b', c: '#38bdf8', b: '#0284c7', p: '#9333ea',
+    v: '#e879f9', r: '#f43f5e', y: '#facc15',
+  },
+  bench: {
+    k: '#0f172a', b: '#92400e', o: '#d97706', d: '#451a03',
+    g: '#334155', s: '#64748b', r: '#ef4444', y: '#facc15', l: '#4ade80',
+  },
+  vending: {
+    k: '#09090b', r: '#ef4444', d: '#991b1b', w: '#f8fafc',
+    c: '#38bdf8', g: '#4ade80', y: '#facc15', s: '#334155', p: '#a855f7',
+  },
+  clockknight: {
+    k: '#09090b', y: '#facc15', o: '#d97706', b: '#78350f',
+    w: '#f8fafc', g: '#94a3b8', s: '#334155', p: '#9333ea',
+    v: '#e879f9', r: '#f43f5e', c: '#38bdf8',
+  },
+  lantern: {
+    k: '#09090b', g: '#475569', d: '#1e293b', c: '#38bdf8',
+    b: '#0284c7', w: '#e0f2fe', y: '#fde047', p: '#a855f7',
+  },
+  tent: {
+    k: '#09090b', g: '#16a34a', d: '#14532d', l: '#4ade80',
+    s: '#94a3b8', w: '#f8fafc', r: '#f43f5e', y: '#facc15', p: '#a855f7',
+  },
+  pylon: {
+    k: '#09090b', g: '#94a3b8', s: '#475569', d: '#1e293b',
+    c: '#38bdf8', w: '#f8fafc', y: '#fde047', p: '#a855f7', r: '#f43f5e',
+  },
+  mirror: {
+    k: '#09090b', y: '#facc15', o: '#b45309', c: '#bae6fd',
+    b: '#38bdf8', w: '#ffffff', p: '#9333ea', v: '#e879f9', r: '#f43f5e',
+  },
+  dummy: {
+    k: '#0f172a', b: '#b45309', o: '#d97706', y: '#fde68a',
+    d: '#78350f', r: '#ef4444', w: '#f8fafc', p: '#a855f7',
+  },
+  dumbbell: {
+    k: '#09090b', g: '#94a3b8', s: '#475569', d: '#1e293b',
+    w: '#f8fafc', c: '#38bdf8', p: '#a855f7', r: '#f43f5e', y: '#facc15',
+  },
+  punchbag: {
+    k: '#09090b', r: '#dc2626', d: '#7f1d1d', o: '#f97316',
+    y: '#facc15', w: '#f8fafc', g: '#94a3b8', s: '#334155', p: '#a855f7',
+  },
+  shadow_self: {
+    k: '#09090b', h: '#1e1b4b', p: '#7e22ce', v: '#c084fc',
+    l: '#f0abfc', r: '#f43f5e', d: '#991b1b', s: '#e9d5e8',
+    w: '#f8fafc', y: '#fde047', c: '#38bdf8',
+  },
+  lab_syringe: {
+    k: '#09090b', w: '#e2e8f0', g: '#94a3b8', c: '#38bdf8',
+    p: '#a855f7', v: '#e879f9', r: '#f43f5e', y: '#fde047',
+  },
+  lab_capsule: {
+    k: '#09090b', g: '#64748b', s: '#334155', c: '#22d3ee',
+    b: '#0891b2', p: '#9333ea', v: '#e879f9', w: '#f8fafc', y: '#fde047',
+  },
+  lab_drone: {
+    k: '#09090b', w: '#f8fafc', g: '#94a3b8', s: '#334155',
+    r: '#f43f5e', c: '#38bdf8', p: '#a855f7', y: '#facc15',
+  },
+  lab_core: {
+    k: '#09090b', s: '#334155', g: '#94a3b8', c: '#22d3ee',
+    p: '#7e22ce', v: '#e879f9', r: '#f43f5e', y: '#fde047', w: '#ffffff',
+  },
+  mana_entity: {
+    k: '#09090b', w: '#ffffff', y: '#fde047', o: '#f59e0b',
+    c: '#38bdf8', b: '#0284c7', p: '#a855f7', v: '#f0abfc',
+  },
+  mom_boss: {
+    k: '#09090b', h: '#5b3a29', s: '#fde0c2', e: '#111827',
+    p: '#f472b6', w: '#fff7ed', b: '#60a5fa', y: '#fbbf24',
+    c: '#38bdf8', r: '#ef4444', g: '#94a3b8',
+  },
+  ally_mage: {
+    k: '#0b0f1a', h: '#3b2478', m: '#6d28d9', d: '#24144c',
+    s: '#fde6d2', f: '#fda4af', e: '#0f172a',
+    p: '#7e22ce', v: '#c084fc', l: '#f5d0fe', c: '#38bdf8',
+    y: '#fde047', o: '#f59e0b', w: '#ffffff', b: '#4338ca', r: '#f472b6',
+  },
+  ally_archer: {
+    k: '#0b0f1a', h: '#1e293b', m: '#94a3b8', q: '#e0f2fe',
+    s: '#f1f5f9', e: '#0f172a', g: '#10b981', l: '#6ee7b7',
+    d: '#065f46', w: '#ffffff', b: '#0e7490', y: '#fde047',
+    c: '#38bdf8', v: '#c084fc',
+  },
+  shopkeeper: {
+    k: '#0b0f1a', p: '#581c87', v: '#a855f7', y: '#facc15',
+    o: '#d97706', s: '#fde6d2', e: '#0f172a', w: '#ffffff',
+    r: '#ef4444', c: '#38bdf8', b: '#1e293b',
+  },
+  npc_cat: {
+    k: '#0b0f1a', o: '#f59e0b', y: '#fde68a', w: '#ffffff',
+    p: '#f472b6', e: '#0f172a', b: '#92400e', c: '#38bdf8',
+  },
+  npc_neighbor: {
+    k: '#0b0f1a', h: '#78350f', s: '#fde0c2', e: '#0f172a',
+    g: '#16a34a', l: '#86efac', b: '#1e40af', w: '#f8fafc', y: '#facc15',
+  },
+  npc_kid: {
+    k: '#0b0f1a', h: '#334155', s: '#fde0c2', e: '#0f172a',
+    c: '#0284c7', l: '#7dd3fc', y: '#facc15', r: '#ef4444', w: '#ffffff',
+  },
+  npc_hiker: {
+    k: '#0b0f1a', h: '#713f12', s: '#fde0c2', e: '#0f172a',
+    r: '#ea580c', o: '#fb923c', g: '#15803d', b: '#475569', y: '#fde047',
+  },
+  npc_spirit: {
+    k: '#0b0f1a', c: '#38bdf8', l: '#bae6fd', w: '#ffffff',
+    p: '#a855f7', v: '#e879f9', y: '#fde047', e: '#0f172a',
+  },
+  npc_robot: {
+    k: '#0b0f1a', g: '#94a3b8', d: '#334155', c: '#22d3ee',
+    w: '#f8fafc', y: '#facc15', r: '#f43f5e', p: '#a855f7',
+  },
+  object: {
+    k: '#0f172a', y: '#facc15', o: '#d97706', b: '#78350f',
+    w: '#f8fafc', c: '#38bdf8', r: '#ef4444', g: '#22c55e',
+    p: '#a855f7', s: '#94a3b8', d: '#334155',
+  },
+};
+
+const SPRITES = {
+  hero_idle: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khsesksehk....',
+    '..kssssssssk....',
+    '...krrrrrrk..kk.',
+    '..krrrwrrrrkkwwk',
+    '..krrrwrrrrkcwwk',
+    '..kddrwrrddkckk.',
+    '...kbbbbbbk.k...',
+    '...kbbkkbbk.....',
+    '...kbb..bbk.....',
+    '...knn..nnk.....',
+    '..kwwk..kwwk....',
+    '..kkkk..kkkk....',
+  ],
+  hero_walk1: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khsesksehk....',
+    '..kssssssssk....',
+    '...krrrrrrk..kk.',
+    '..krrrwrrrrkkwwk',
+    '.krrrwrrrrrkcwwk',
+    '..kddrwrrddkckk.',
+    '...kbbbbbbk.....',
+    '..kbbk..kbbk....',
+    '.kbbk....kbbk...',
+    '.kwwk....knnk...',
+    '.kkkk.....kwwk..',
+    '..........kkkk..',
+  ],
+  hero_walk2: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khsesksehk....',
+    '..kssssssssk....',
+    '...krrrrrrk.kk..',
+    '..krrrwrrrrkwwk.',
+    '..krrrwrrrrkwwk.',
+    '...kdrwrrdkkck..',
+    '...kbbbbbbk.....',
+    '...kbbkkbbk.....',
+    '...knnk.kbbk....',
+    '..kwwk...kwwk...',
+    '..kkkk...kkkk...',
+    '................',
+  ],
+  hero_walk3: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khsesksehk....',
+    '..kssssssssk....',
+    '...krrrrrrk..kk.',
+    '..krrrwrrrrkkwwk',
+    '..krrrwrrrrkcwwk',
+    '..kddrwrrddkckk.',
+    '...kbbbbbbk.....',
+    '..kbbk..kbbk....',
+    '...kbb..kbbk....',
+    '...knnk..kwwk...',
+    '..kwwk...kkkk...',
+    '..kkkk..........',
+  ],
+  hero_jump: [
+    '....kkkkkk...kk.',
+    '...khhhhhhk.kwwk',
+    '..krrrrrrrrkcwwk',
+    '..khhsssshhkckk.',
+    '..khsesksehk....',
+    '..kssssssssk....',
+    '.krrrrrrrrrk....',
+    '.krrrwrrrrrk....',
+    '..kddrwrrddk....',
+    '...kbbbbbbk.....',
+    '..kbbk..kbbk....',
+    '.kwwk....kwwk...',
+    '.kkkk....kkkk...',
+    '................',
+    '................',
+    '................',
+  ],
+  hero_fly: [
+    '.....kkkkkk.....',
+    '....khhhhhhk....',
+    '...krrrrrrrrk...',
+    '...khhsssshhk...',
+    '...khsesksehk...',
+    '...kssssssssk...',
+    '.kkykrrrrrrk.kk.',
+    'kyyykrrrwrrkkwwk',
+    '.kkykddrwrrkcwwk',
+    '....kbbbbbbkckk.',
+    '...kbbk..kbbk...',
+    '..kwwk....kwwk..',
+    '..kkkk....kkkk..',
+    '................',
+    '................',
+    '................',
+  ],
+  hero_shock: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khwkwswkwk....',
+    '..kssskksssk....',
+    '.kskrrrrrrksk...',
+    '.kk.krrrwrrkk...',
+    '....kddrwrrdk...',
+    '...kbbbbbbk.....',
+    '..kbbk..kbbk....',
+    '..kbbk..kbbk....',
+    '..kwwk..kwwk....',
+    '..kkkk..kkkk....',
+    '................',
+    '................',
+  ],
+  hero_hurt: [
+    '................',
+    '.....kkkkkk.....',
+    '....khhhhhhk....',
+    '...krrrrrrrrk...',
+    '...khhsssshhk...',
+    '...kskssskssk...',
+    '...kssskksssk...',
+    '..kskrrrrrrk....',
+    '..krrrwrrrrk....',
+    '..kddrwrrddk....',
+    '...kbbbbbbk.....',
+    '..kbbk..kbbk....',
+    '..kwwk..kwwk....',
+    '..kkkk..kkkk....',
+    '................',
+    '................',
+  ],
+  hero_cheer: [
+    '...........kkkk.',
+    '..........kwwwwk',
+    '....kkkkkkkwwwwk',
+    '...khhhhhhkckkk.',
+    '..krrrrrrrrkc...',
+    '..khhsssshhksk..',
+    '..khskssskhkk...',
+    '..kssskksssk....',
+    '.kskrrrrrrk.....',
+    '..kkrrrwrrk.....',
+    '...kbbbbbbk.....',
+    '...kbbkkbbk.....',
+    '..kbbk..kbbk....',
+    '..kwwk..kwwk....',
+    '..kkkk..kkkk....',
+    '................',
+  ],
+  hero_kneel: [
+    '................',
+    '................',
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..krrrrrrrrk....',
+    '..khhsssshhk....',
+    '..khskssskhk....',
+    '..kssssssssk....',
+    '...krrrrrrk.....',
+    '..krrrwrrrrk....',
+    '..kddrwrrddk....',
+    '..kbbbbbbbbk....',
+    '.kwwkbbbbkwwk...',
+    '.kkkkbbbbkkkk...',
+    '................',
+    '................',
+  ],
+  mom: [
+    '....kkkkkk......',
+    '...khhhhhhk.....',
+    '..khhhhhhhhk....',
+    '..khhsssshhk....',
+    '..khsesksehk....',
+    '..khhsssshhk....',
+    '...kbbbbbbk.....',
+    '..kbbwwwwbbk....',
+    '..kbbppppbbk....',
+    '..kbbppppbbk....',
+    '...kppppppk.....',
+    '...kppppppk.....',
+    '...kbbkkbbk.....',
+    '...kbb..bbk.....',
+    '...kyk..kyk.....',
+    '...kkk..kkk.....',
+  ],
+  villain: [
+    '....kkkkkk......',
+    '...kppppppk.....',
+    '..kppvvvvppk....',
+    '..kpwwwwwwpk....',
+    '..kpwrwwrwpk....',
+    '..kpwwwwwwpk....',
+    '..kppppppppk....',
+    '.kppvppppvppk...',
+    '.kppvvppvvppk...',
+    '.kppppvvppppk...',
+    '.kppppppppppk...',
+    '..kppvppvppk....',
+    '..kppppppppk....',
+    '..kppk..kppk....',
+    '.kllk....kllk...',
+    '.kkkk....kkkk...',
+  ],
+  clock: [
+    '..kkkk....kkkk..',
+    '.kyyyyk..kyyyyk.',
+    '.koyyokkkoyyook.',
+    '...kkrrrrrrkk...',
+    '..krrwwwwwwrrk..',
+    '.krwwwwwwwwwwrk.',
+    '.krwwewwwwewwrk.',
+    '.krwwwwwkwwwwrk.',
+    '.krwwwwkwwwwwrk.',
+    '.krwwkkwwkkwwrk.',
+    '.krwwwwwwwwwwrk.',
+    '..krrwwwwwwrrk..',
+    '...kddddddddk...',
+    '..kyyk....kyyk..',
+    '..kkkk....kkkk..',
+    '................',
+  ],
+  toaster: [
+    '....kkkkkkkk....',
+    '...ktbbbbbbtk...',
+    '...ktbttttbtk...',
+    '..krrrrrrrrrrk..',
+    '.kggggggggggggk.',
+    '.kgssggggggssgk.',
+    '.kgkkggggggkkgk.',
+    '.kgryggggggyrrk.',
+    '.kggggggggggggk.',
+    '.kgsskkkkkkssgk.',
+    '.kssroooooorssk.',
+    '.kddddddddddddk.',
+    '.kddkkddddkkddk.',
+    '.kkkk.kkkk.kkkk.',
+    '................',
+    '................',
+  ],
+  vacuum: [
+    '..........kkkkkk',
+    '.........kgggggk',
+    '........kglgggkk',
+    '.......kglgggk..',
+    '..kkkkkkggggk...',
+    '.krrrrrrkggk....',
+    'krrppppprrgk....',
+    'krpvvvvvprrk....',
+    'krpvyyyyvprk....',
+    'krpvvvvvprrk....',
+    'krrppppprrrk....',
+    'krrrrrrrrrrk....',
+    'kddddddddddk....',
+    '.kllk..kllk.....',
+    '.kddk..kddk.....',
+    '..kk....kk......',
+  ],
+  washer: [
+    '....kkkkkkkkkkkkkkkk....',
+    '...kwwwwwwwwwwwwwwwwk...',
+    '..kwggggggggggggggggwk..',
+    '..kwgrrggwwggwwggrrgwk..',
+    '..kwgrrggccggyyggrrgwk..',
+    '..kwddddddddddddddddwk..',
+    '.kkwwwwwwwwwwwwwwwwwwkk.',
+    'kggwwwwwkkkkkkkkwwwwwggk',
+    'kggwwwkkppppppppkkwwwggk',
+    'kggwwkpvvvvvvvvvvpkwwggk',
+    'ksswwkpvccppppccvpkwwssk',
+    'ksswwkpvcpyyyypcvpkwwssk',
+    'ksswwkpvcpyrrrpcvpkwwssk',
+    'ksswwkpvccppppccvpkwwssk',
+    'kggwwkpvvvvvvvvvvpkwwggk',
+    'kggwwwkkppppppppkkwwwggk',
+    '.kkwwwwwkkkkkkkkwwwwwkk.',
+    '..kggggggggggggggggggk..',
+    '..kddddddddddddddddddk..',
+    '..ksssskksssssskkssssk..',
+    '.kssssk..kssssk..kssssk.',
+    '.kddddk..kddddk..kddddk.',
+    '.kkkkkk..kkkkkk..kkkkkk.',
+    '........................',
+  ],
+  bench: [
+    '................',
+    '.kkkkkkkkkkkkkk.',
+    'kboooooooooooobk',
+    'kbbrrbbbbbbbrrbk',
+    'kbbyybbbbbbbyybk',
+    'kddddddddddddddk',
+    '.kggk......kggk.',
+    'kboooooooooooobk',
+    'kbbbbbbbbbbbbbbk',
+    'kddddddddddddddk',
+    '.kggk..kk..kggk.',
+    '.kssk.kllk.kssk.',
+    '.kggk......kggk.',
+    'ksssk......ksssk',
+    'kkkkk......kkkkk',
+    '................',
+  ],
+  vending: [
+    '..kkkkkkkkkkkk..',
+    '.krrrrrrrrrrrrk.',
+    '.krwwwwwwwwwwrk.',
+    '.krwccwggwyywrk.',
+    '.krwccwggwyywrk.',
+    '.krwwwwwwwwwwrk.',
+    '.krwrrwppwrrwrk.',
+    '.krwyywppwyywrk.',
+    '.krwwwwwwwwwwrk.',
+    '.krrrrrrrrrrrrk.',
+    '.krrssssssssrrk.',
+    '.krrsccccccsrrk.',
+    '.krrssssssssrrk.',
+    '.kddddddddddddk.',
+    '..ksssk..ksssk..',
+    '..kkkkk..kkkkk..',
+  ],
+  clockknight: [
+    '.......kkkkkkkkkk.......',
+    '.....kkyyyyyyyyyykk.....',
+    '....kyyoowwwwwwooyyk....',
+    '...kyyowwwwwwwwwwoyyk...',
+    '..kyyowwrrwwwwrrwwoyyk..',
+    '..kyyowwvvwwwwvvwwoyyk..',
+    '..kyyowwwwwkkwwwwwoyyk..',
+    '...kyyowwwkwwkwwwoyyk...',
+    '....kkyyowwwwwwoyykk....',
+    '..kkkkkkoooooooookkkkk..',
+    '.kggssyypvvvvvvpyyssggk.',
+    'kggssyyppvccccvppyysgggk',
+    'ksskkssppvcyycvppsskkssk',
+    'kss..kssppvvvvppssk..ssk',
+    '.kk..kssppppppppssk..kk.',
+    '.....kggggggggggggk.....',
+    '.....kssyyssssyyssk.....',
+    '.....ksssk....ksssk.....',
+    '....ksssk......ksssk....',
+    '....koook......koook....',
+    '...kyyyyk......kyyyyk...',
+    '...kkkkkk......kkkkkk...',
+    '........................',
+    '........................',
+  ],
+  lantern: [
+    '......kkkk......',
+    '.....kggggk.....',
+    '....kgkkkkgg....',
+    '...kddddddddk...',
+    '..kggccccccggk..',
+    '.kggccwwwwccggk.',
+    '.kgccwyyyywccgk.',
+    '.kgccwyyyywccgk.',
+    '.kgccwkwwkwccgk.',
+    '.kggccwwwwccggk.',
+    '..kggccccccggk..',
+    '...kddddddddk...',
+    '....kppppppk....',
+    '.....kppppk.....',
+    '......kkkk......',
+    '................',
+  ],
+  tent: [
+    '.......kk.......',
+    '......kggk......',
+    '.....kglggk.....',
+    '....kgglgggk....',
+    '...kggglggggk...',
+    '..kgggglgggggk..',
+    '.kgggrrkkrrgggk.',
+    '.kgggyykkgyyggk.',
+    'kggggdkkkkdggggk',
+    'kgggddkppkddgggk',
+    'kggdddkppkdddggk',
+    'kdddddkppkdddddk',
+    'ksskkkddddkkkssk',
+    'kss..........ssk',
+    'kkk..........kkk',
+    '................',
+  ],
+  pylon: [
+    '.........kkkkkk.........',
+    '........kcccccck........',
+    '.......kcwwwwwwck.......',
+    '......kcwyyyyyywck......',
+    '..kkkkksssssssssskkkkk..',
+    '.kgggggssssssssssgggggk.',
+    '..kkkkkssrrssrrsskkkkk..',
+    '......kssyyssyyssk......',
+    '.....kggssssssssggk.....',
+    '....kggssppppppssggk....',
+    '...kggssppccccppssggk...',
+    '..kggssppcyyyycppssggk..',
+    '..kss..kssppppppssk..ssk',
+    '.kcck..kggssssssggk..kcc',
+    '..kk..kggsskkkkssggk..kk',
+    '.....kggssk....kssggk...',
+    '....kggssk......kssggk..',
+    '...kggssk........kssggk.',
+    '..kggssk..........kssggk',
+    '..kdddk............kdddk',
+    '..kkkkk............kkkkk',
+    '........................',
+    '........................',
+    '........................',
+  ],
+  mirror: [
+    '...kkkkkkkkkk...',
+    '..kyyyyyyyyyyk..',
+    '.kyoooccccoooyk.',
+    '.kyocbwwwwbcoyk.',
+    '.kyocbwppwbcoyk.',
+    '.kyocbprrpbcoyk.',
+    '.kyocbvvvvbcoyk.',
+    '.kyocbwwwwbcoyk.',
+    '.kyocbccccbcoyk.',
+    '.kyocbwwwwbcoyk.',
+    '.kyoooccccoooyk.',
+    '..kyyyyyyyyyyk..',
+    '...kkooooookk...',
+    '....kppppppk....',
+    '.....kkkkkk.....',
+    '................',
+  ],
+  dummy: [
+    '.....kkkkkk.....',
+    '....kyyyyyyk....',
+    '...kyoooooooy...',
+    '...kyokyykoyk...',
+    '...kyorryroyk...',
+    '....koooooook...',
+    'kkkkkbbbbbbkkkkk',
+    'kyyyobbbbbboyyyk',
+    'kkkkkbbppbbkkkkk',
+    '....kbbbbbbk....',
+    '....kddddddk....',
+    '.....kddddk.....',
+    '.....kddddk.....',
+    '...kkddddddkk...',
+    '..kddddddddddk..',
+    '..kkkkkkkkkkkk..',
+  ],
+  dumbbell: [
+    '................',
+    '.kkkk......kkkk.',
+    'kggggk....kggggk',
+    'kgssgk....kgssgk',
+    'kgssgkkkkkkgssgk',
+    'kgssgwwppwwgssgk',
+    'kgssgwrppwrgssgk',
+    'kgssgccyyccgssgk',
+    'kgssgkkkkkkgssgk',
+    'kgssgk....kgssgk',
+    'kggggk....kggggk',
+    '.kkkk......kkkk.',
+    '.....kk..kk.....',
+    '....kppkkppk....',
+    '....kkkkkkkk....',
+    '................',
+  ],
+  punchbag: [
+    '......kkkk......',
+    '.....kggggk.....',
+    '......kssk......',
+    '....kkkkkkkk....',
+    '...krrrrrrrrk...',
+    '..krrryyyyrrrk..',
+    '..krrwkkkkwrrk..',
+    '..krrwkrrkwrrk..',
+    '..krrrrrrrrrrk..',
+    '..krrddddddrrk..',
+    '..krrrrrrrrrrk..',
+    '..krrpppppprrk..',
+    '...kddddddddk...',
+    '....kddddddk....',
+    '.....kkkkkk.....',
+    '................',
+  ],
+  shadow_self: [
+    '...kk..............kk...',
+    '..kllk............kllk..',
+    '..kvvkk..kkkkkk..kkvvk..',
+    '...kppkkhhhhhhhhkkppk...',
+    '....kkhhhhhhhhhhhhkk....',
+    '....kppppppppppppppk....',
+    '....khhsssssssssshhk....',
+    '....khhskrrksskrkhhk....',
+    '....khhskllksskllhhk....',
+    '....khhsssssssssshhk....',
+    '.....kssskwwwwksssk.....',
+    '.....kddddddddddddk..kk.',
+    '....kdddppwwwwppdddkkllk',
+    '....kdddppwwwwppdddkvllk',
+    '...kdddkppvvvvppkdddkvk.',
+    '...kddk.kppppppk.kddkk..',
+    '....kk..khhhhhhk..kk....',
+    '........khhkkhhk........',
+    '.......khhh..hhhk.......',
+    '.......kppp..pppk.......',
+    '......klllk..klllk......',
+    '......kkkkk..kkkkk......',
+    '........................',
+    '........................',
+  ],
+  lab_syringe: [
+    '.......kk.......',
+    '......kwwk......',
+    '......kggk......',
+    '....kkkkkkkk....',
+    '....kwwwwwwk....',
+    '....kwppppwk....',
+    '....kwprrpwk....',
+    '....kwpvvpwk....',
+    '....kwpvvpwk....',
+    '....kwppppwk....',
+    '....kcccccck....',
+    '.....kggggk.....',
+    '......kggk......',
+    '.......kk.......',
+    '.......kk.......',
+    '................',
+  ],
+  lab_capsule: [
+    '....kkkkkkkk....',
+    '...kggggggggk...',
+    '..kgssssssssgk..',
+    '..kccwwwwwwcck..',
+    '..kcwppppppwck..',
+    '..kcwpvyyvpwck..',
+    '..kcwpvkkvpwck..',
+    '..kcwppppppwck..',
+    '..kccbbbbbbcck..',
+    '..kccbbbbbbcck..',
+    '..kgssssssssgk..',
+    '...kggggggggk...',
+    '....ksskkssk....',
+    '...kssk..kssk...',
+    '...kkk....kkk...',
+    '................',
+  ],
+  lab_drone: [
+    '....kkkkkkkk....',
+    '..kkwwwwwwwwkk..',
+    '.kwwggggggggwwk.',
+    'kwgssssssssssgwk',
+    'kwgsccrrrrccsgwk',
+    'kwgscryyyyrcsgwk',
+    'kwgsccrrrrccsgwk',
+    'kwgssssssssssgwk',
+    '.kwwppppppppwwk.',
+    '..kkggggggggkk..',
+    '...kck....kck...',
+    '..kcck....kcck..',
+    '..kppk....kppk..',
+    '...kk......kk...',
+    '................',
+    '................',
+  ],
+  lab_core: [
+    '......kkkkkkkkkkkk......',
+    '....kkggggggggggggkk....',
+    '...kggssssssssssssggk...',
+    '..kgssccccccccccccssgk..',
+    '..kgscwppppppppppwcsgk..',
+    '.kggscwpvvvvvvvvpwcsggk.',
+    '.kgsscwpvrrrrrrvpwcssgk.',
+    '.kgsscwpvryyyyvrpwcssgk.',
+    '.kgsscwpvrwkkwrvpwcssgk.',
+    '.kgsscwpvryyyyvrpwcssgk.',
+    '.kgsscwpvrrrrrrvpwcssgk.',
+    '.kggscwpvvvvvvvvpwcsggk.',
+    '..kgscwppppppppppwcsgk..',
+    '..kgssccccccccccccssgk..',
+    '...kggssssssssssssggk...',
+    '....kkggggggggggggkk....',
+    '.....ksskk....kkssk.....',
+    '....ksssk......ksssk....',
+    '...kpppk........kpppk...',
+    '...kkkk..........kkkk...',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ],
+  mana_entity: [
+    '..........kkkk..........',
+    '.........kyyyyk.........',
+    '.......kkywwwwykk.......',
+    '......kywwccccwwyk......',
+    '....kkywccvvvvccwykk....',
+    '...kywccvvwwwwvvccwyk...',
+    '..kywcvvwwyyyywwvvccyk..',
+    '..kywcvwwykwwkywwvccyk..',
+    '.kywccvwwykcckywwvccwyk.',
+    '.kywccvwwykwwkywwvccwyk.',
+    '..kywcvvwwyyyywwvvccyk..',
+    '...kywccvvwwwwvvccwyk...',
+    '....kkywccvvvvccwykk....',
+    '.....kkywwccccwwykk.....',
+    '....kppkkywwwwykkppk....',
+    '...kpppk..kyyk..kpppk...',
+    '..kpppk...kcck...kpppk..',
+    '..kkkk....kcck....kkkk..',
+    '..........kwwk..........',
+    '...........kk...........',
+    '........................',
+    '........................',
+    '........................',
+    '........................',
+  ],
+  mom_boss: [
+    '......kkkkkkkkkkkk......',
+    '....kkhhhhhhhhhhhhkk....',
+    '...khhhhhhhhhhhhhhhhk...',
+    '...khhsssssssssssshhk...',
+    '...khhsseessssseeshhk...',
+    '...khhssccssssccsshhk...',
+    '...khhsssssssssssshhk...',
+    '....khhsssrrrrssshhk....',
+    '.....kksssssssssskk.....',
+    '....kppppppppppppppk....',
+    '...kpppppwwwwwwpppppk...',
+    '..kppppppwwwwwwppppppk..',
+    '..kppkpppwwwwwwpppkppk..',
+    '.kgggkpppwwwwwwpppkpppk.',
+    '.kgggkpppwwwwwwpppksssk.',
+    '..kkk.kppwwwwwwppk.kkk..',
+    '......kppppppppppk......',
+    '......kbbbbbbbbbbk......',
+    '......kbbbbkkbbbbk......',
+    '......kbbb....bbbk......',
+    '.....kwwwk....kwwwk.....',
+    '.....kkkkk....kkkkk.....',
+    '........................',
+    '........................',
+  ],
+  // 류나 (여 · 인간과 괴물의 혼혈 마도사 — 긴 웨이브 보라머리 · 작은 크리스탈 뿔 · 오드아이 · 프릴 별빛 드레스 · 별 지팡이!)
+  ally_mage: [
+    '....kk.............kk...',
+    '...kllk..kkkkkk...kcyk..',
+    '...kvvkkhhhhhhhhkkywwyk.',
+    '....kpkhhmmmmmmhhkkyck..',
+    '...khhmmrrrrrrmmhhk.k...',
+    '..khhmmhssssssshmmhk.k..',
+    '..khhmhsssksssksshmhk.k.',
+    '.khhhmhsscesksvechmhk.k.',
+    '.khhhmhssfsrssfsshmmk.k.',
+    '.khhmmhhsssssssshhmmk.k.',
+    '..khhmmkwwwwwwwwkmmhk.k.',
+    '..khhmkpppyyypppkmmhk.k.',
+    '..khmkpppvvvvvpppkhhk.k.',
+    '...kk.kppvcccvppk.kk..k.',
+    '.....kpppvcccvpppk....k.',
+    '....kppppvwwwvppppk...k.',
+    '....kppddpppppddppk.....',
+    '...kpppddpyyypddpppk....',
+    '...kpppppppppppppppk....',
+    '...kllwwwwwwwwwwwllk....',
+    '....kkk.kss..ssk.kkk....',
+    '........kbb..bbk........',
+    '.......kwwk..kwwk.......',
+    '.......kkkk..kkkk.......',
+  ],
+  // 류나 걷기 1 (우아한 마도사 글라이드 — 치맛자락 뒤로 나부끼며 사뿐 내딛기!)
+  ally_mage_walk1: [
+    '....kk..............kk..',
+    '...kllk..kkkkkk....kcyk.',
+    '...kvvkkhhhhhhhhk.kywwyk',
+    '....kpkhhmmmmmmhhk.kyck.',
+    '...khhmmrrrrrrmmhhk..k..',
+    '..khhmmhssssssshmmhk.k..',
+    '..khhmhsssksssksshmhk.k.',
+    '.khhhmhsscesksvechmhk.k.',
+    '.khhhmhssfsrssfsshmmk.k.',
+    '.khhmmhhsssssssshhmmk.k.',
+    '..khhmmkwwwwwwwwkmmhk.k.',
+    '.khhmkpppyyypppkmmhk..k.',
+    '.khmkppppvvvvvpppkhhk.k.',
+    '..kk.kpppvcccvpppk.kk.k.',
+    '....kppppvcccvppppk...k.',
+    '...kpppppvwwwvppppk.....',
+    '..kpppddppppppddpppk....',
+    '..kppddpppyyypppddppk...',
+    '.kppppppppppppppppppk...',
+    '..kllwwwwwwwwwwwwllk....',
+    '...kkk.kss....ssk.kk....',
+    '......kbbk....kbbk......',
+    '.....kwwk......kwwk.....',
+    '.....kkkk......kkkk.....',
+  ],
+  // 류나 걷기 2 (부드러운 부유 스텝 — 발끝 모으며 살짝 떠오름!)
+  ally_mage_walk2: [
+    '.....kk............kk...',
+    '....kllk.kkkkkk...kcyk..',
+    '....kvvkkhhhhhhhhkywwyk.',
+    '.....kpkhhmmmmmmhhkyck..',
+    '....khhmmrrrrrrmmhhk.k..',
+    '...khhmmhssssssshmmhkk..',
+    '...khhmhsssksssksshmhk..',
+    '..khhhmhsscesksvechmhk..',
+    '..khhhmhssfsrssfsshmmk..',
+    '..khhmmhhsssssssshhmmk..',
+    '...khhmmkwwwwwwwwkmmhk..',
+    '...khhmkpppyyypppkmmhk..',
+    '...khmkpppvvvvvpppkhhk..',
+    '....kk.kppvcccvppk.kk...',
+    '......kpppvcccvpppk.....',
+    '.....kppppvwwwvppppk....',
+    '....kpppddpppppddpppk...',
+    '....kppddppyyyppddppk...',
+    '....kpppppppppppppppk...',
+    '....kllwwwwwwwwwwwllk...',
+    '.....kkk..kss.ssk.kk....',
+    '..........kbbkbbk.......',
+    '.........kwwkkwwk.......',
+    '.........kkkkkkkk.......',
+  ],
+  // 류나 점프 (우아한 마법 부유 점프 — 지팡이 번쩍 + 치마 활짝 + 발끝 모은 공중 자세!)
+  ally_mage_jump: [
+    '...................kk...',
+    '....kk...kkkkkk...kcyk..',
+    '...kllkkhhhhhhhhkkywwyk.',
+    '...kvvkhhmmmmmmhhkkyck..',
+    '...khhmmrrrrrrmmhhk.k...',
+    '..khhmmhssssssshmmhkk...',
+    '..khhmhsssksssksshmhk...',
+    '.khhhmhsscesksvechmhk...',
+    '.khhhmhssfsrssfsshmmk...',
+    '.khhmmhhsssssssshhmmk...',
+    '.khhmmkkwwwwwwwwkkmmhk..',
+    'khhmkpppppyyyypppppkhhk.',
+    'khmkppppvvvvvvvvppppkhk.',
+    '.kk.kpppvccccccvpppk.kk.',
+    '...kppppvwwwwwwvppppk...',
+    '..kpppddppppppppddpppk..',
+    '.kpppddpppyyyypppddpppk.',
+    '.kllwwwwwwwwwwwwwwwwllk.',
+    '..kkkk..kss..ssk..kkkk..',
+    '........kbb..bbk........',
+    '.......kwwk..kwwk.......',
+    '.......kkkk..kkkk.......',
+    '........................',
+    '........................',
+  ],
+  // 카이 (거울 세계에서 태어난 활잡이 — 주인공과 닮은 스파이크 머리+거울 광택 · 프리즘 반다나 · 떠도는 거울 조각 · 수정 활!)
+  ally_archer: [
+    '......kkkkkkkk..........',
+    '....kkhhqqqhhhkk....kk..',
+    '...khhhmhhhhhmhhk..kcwk.',
+    '...kggggllccggggk.kccwck',
+    '..kggggggggggggggkcw.wck',
+    '..khhmssssssssmhhkcw.wck',
+    '..khhmssekssekmhhkcw.wck',
+    '..khhmsscksclkmhhkcyywwk',
+    '..khhmssssssssmhhkcw.wck',
+    '...khhkssssssskhhkcw.wck',
+    '....kkggggggggggkkcw.wck',
+    '...kgggwggggggwggkccwck.',
+    '..kgggwwggccggwwggkkck..',
+    '..kddggwggccggwggddkk...',
+    '...kddggggggggggddk.....',
+    '....kbbbbcyycbbbbk......',
+    '....kbbbbbbbbbbbbk......',
+    '....kbbbkkkkkkbbbk......',
+    '....kbbk......kbbk......',
+    '....kddk......kddk......',
+    '....kddk......kddk......',
+    '...kqqqk......kqqqk.....',
+    '...kwwwk......kwwwk.....',
+    '...kkkkk......kkkkk.....',
+  ],
+  // 카이 걷기 1 (날렵한 궁수 전경 대시 — 보폭을 넓게 뻗으며 활을 전방으로!)
+  ally_archer_walk1: [
+    '.......kkkkkkkk.........',
+    '.....kkhhqqqhhhkk...kk..',
+    '....khhhmhhhhhmhhk.kcwk.',
+    '....kggggllccggggkkccwck',
+    '...kggggggggggggggcw.wck',
+    '...khhmssssssssmhhcw.wck',
+    '...khhmssekssekmhhcw.wck',
+    '...khhmsscksclkmhhcyywwk',
+    '...khhmssssssssmhhcw.wck',
+    '....khhkssssssskhhcw.wck',
+    '.....kkggggggggggkcw.wck',
+    '...kggggwggggggwggccwck.',
+    '..kggggwwggccggwwggkck..',
+    '..kddggwgggcccgwggddk...',
+    '...kddggggggggggddk.....',
+    '....kbbbbcyycbbbbk......',
+    '...kbbbbbbbbbbbbbbk.....',
+    '..kbbbk....kkkkbbbk.....',
+    '.kbbbk........kbbbk.....',
+    '.kddk..........kddk.....',
+    'kqqqk..........kqqqk....',
+    'kwwwk...........kwwwk...',
+    'kkkkk...........kkkkk...',
+    '........................',
+  ],
+  // 카이 걷기 2 (민첩한 교차 스텝 — 몸을 낮추고 추진!)
+  ally_archer_walk2: [
+    '........................',
+    '......kkkkkkkk..........',
+    '....kkhhqqqhhhkk....kk..',
+    '...khhhmhhhhhmhhk..kcwk.',
+    '...kggggllccggggk.kccwck',
+    '..kggggggggggggggkcw.wck',
+    '..khhmssssssssmhhkcw.wck',
+    '..khhmssekssekmhhkcw.wck',
+    '..khhmsscksclkmhhkcyywwk',
+    '..khhmssssssssmhhkcw.wck',
+    '...khhkssssssskhhkcw.wck',
+    '....kkggggggggggkkccwck.',
+    '...kgggwggggggwggkkck...',
+    '..kgggwwggccggwwggkk....',
+    '...kddggggggggggddk.....',
+    '....kbbbbcyycbbbbk......',
+    '.....kbbbbbbbbbbk.......',
+    '.....kbbbkkkkbbbk.......',
+    '......kbbk..kbbk........',
+    '.....kddk....kddk.......',
+    '....kqqqk....kqqqk......',
+    '....kwwwk....kwwwk......',
+    '....kkkkk....kkkkk......',
+    '........................',
+  ],
+  // 카이 점프 (아크로바틱 공중 활시위 도약 — 무릎 접고 공중에서 수정 활 조준!)
+  ally_archer_jump: [
+    '......kkkkkkkk......kk..',
+    '....kkhhqqqhhhkk...kcwk.',
+    '...khhhmhhhhhmhhk.kccwck',
+    '...kggggllccggggkkcw.wck',
+    '..kggggggggggggggkcw.wck',
+    '..khhmssssssssmhhkcyywwk',
+    '..khhmssekssekmhhkcw.wck',
+    '..khhmsscksclkmhhkcw.wck',
+    '..khhmssssssssmhhkccwck.',
+    '...khhkssssssskhhkkck...',
+    '..kkggggggggggggkk......',
+    '.kggggwwggccggwwggk.....',
+    '.kddggwwggccggwwddk.....',
+    '..kddggggggggggddk......',
+    '...kbbbbbcyycbbbbk......',
+    '..kbbbbk....kbbbbk......',
+    '.kbbbk........kbbbk.....',
+    '.kddk.........kqqqk.....',
+    'kqqqk.........kwwwk.....',
+    'kwwwk.........kkkkk.....',
+    'kkkkk...................',
+    '........................',
+    '........................',
+    '........................',
+  ],
+  shopkeeper: [
+    '....kkkkkkkk....',
+    '...kppppppppk...',
+    '...kpvvvvvvpk...',
+    '..kkyyyyyyyykk..',
+    '.kppppppppppppk.',
+    '..kssssssssssk..',
+    '..kssesskycyyk..',
+    '..ksssssskyyyk..',
+    '..ksswkkkkwssk..',
+    '...krrrrrrrrk...',
+    '..krrryyyyrrrk..',
+    '..kbbbywwybbbk..',
+    '..kbbbywwybbbk..',
+    '..kbbbyyyybbbk..',
+    '...kbbbbbbbbk...',
+    '...kkkkkkkkkk...',
+  ],
+  npc_cat: [
+    '................',
+    '..kk........kk..',
+    '.kook......kook.',
+    '.kopokkkkkkopok.',
+    '.kooooooooooook.',
+    '.kooeoooooooeok.',
+    '.koooooppoooook.',
+    '..koyyyyyyyyok..',
+    '..koooowwoooook.',
+    '..kbbboooobbbk..',
+    '..koooooooooook.',
+    '...koooooooookk.',
+    '...kook..kookok.',
+    '...kwwk..kwwkk..',
+    '...kkkk..kkkk...',
+    '................',
+  ],
+  npc_neighbor: [
+    '....kkkkkkkk....',
+    '...khhhhhhhhk...',
+    '..khhsssssshhk..',
+    '..khseskksehk...',
+    '..kssssssssssk..',
+    '...ksswkkwssk...',
+    '..kggggggggggk..',
+    '.kggglwwwwlgggk.',
+    '.kggglwwwwlgggk.',
+    '..kgggyyyygggk..',
+    '...kbbbbbbbbk...',
+    '...kbbbkkbbbk...',
+    '...kbbk..kbbk...',
+    '..kwwk....kwwk..',
+    '..kkkk....kkkk..',
+    '................',
+  ],
+  npc_kid: [
+    '................',
+    '....kkkkkkkk....',
+    '...krrrrrrrrk...',
+    '..krrrrwwrrrrk..',
+    '...khhsssshhk...',
+    '...khsesksehk...',
+    '...kssssssssk...',
+    '...kcccccccck...',
+    '..kcccllllccck..',
+    '..kcccyyyyccck..',
+    '...kcccccccck...',
+    '...kcck..kcck...',
+    '...kwwk..kwwk...',
+    '...kkkk..kkkk...',
+    '................',
+    '................',
+  ],
+  npc_hiker: [
+    '....kkkkkkkk....',
+    '..kkggggggggkk..',
+    '.kgggggyygggggk.',
+    '..khhsssssshhk..',
+    '..khseskksehk...',
+    '..kssssssssssk..',
+    '..krrrrrrrrrrk..',
+    '.krrrooyyoorrrk.',
+    '.krrrooooooorrk.',
+    '..kbbbbbbbbbbk..',
+    '...kbbbkkbbbk...',
+    '...kbbk..kbbk...',
+    '...khhk..khhk...',
+    '..kkkk....kkkk..',
+    '................',
+    '................',
+  ],
+  npc_spirit: [
+    '.....kkkkkk.....',
+    '...kkllllllkk...',
+    '..kllcccccccllk.',
+    '.kllccwwwwccclk.',
+    '.klccwewwwewcclk',
+    '.klccwwwwwwwcclk',
+    '.klccwpppppwcclk',
+    '..klccvvvvccclk.',
+    '..kllcccccccllk.',
+    '...kllcccccllk..',
+    '...kllkllkllk...',
+    '....kk.kk.kk....',
+    '.....k....k.....',
+    '................',
+    '................',
+    '................',
+  ],
+  npc_robot: [
+    '.......kk.......',
+    '......kyyk......',
+    '...kkkkkkkkkk...',
+    '..kggggggggggk..',
+    '..kgddddddddgk..',
+    '..kgdccddccdgk..',
+    '..kgdwwddwwdgk..',
+    '..kgddddddddgk..',
+    '...kggggggggk...',
+    '..kggccccccggk..',
+    '.kddgccyyccgddk.',
+    '.kddgccccccgddk.',
+    '..kkggggggggkk..',
+    '....kdd..ddk....',
+    '...kkkk..kkkk...',
+    '................',
+  ],
+  chest_closed: [
+    '..kkkkkkkkkkkk..',
+    '.kooooooooooook.',
+    '.koyyyyyyyyyyok.',
+    '.kbbbbbbbbbbbbk.',
+    '.kbbbbbyybbbbbk.',
+    '.kbbbbbyybbbbbk.',
+    '.kbbbbbbbbbbbbk.',
+    '.kddddddddddddk.',
+    '..kkkkkkkkkkkk..',
+  ],
+  chest_open: [
+    '..kkkkkkkkkkkk..',
+    '.koyyyyyyyyyyok.',
+    '.kddddddddddddk.',
+    '.kddyyyyyyyyddk.',
+    '.kbbbbbyybbbbbk.',
+    '.kbbbbbbbbbbbbk.',
+    '.kddddddddddddk.',
+    '..kkkkkkkkkkkk..',
+    '................',
+  ],
+  save_star: [
+    '....kk....',
+    '...kyyk...',
+    '..kywwyk..',
+    'kkkywwykkk',
+    'kyywwwwyyk',
+    '.kywwwwyk.',
+    '..kywwyk..',
+    '.kyykkyyk.',
+    '.kkk..kkk.',
+  ],
+  relic_orb: [
+    '...kkkk...',
+    '..kppppk..',
+    '.kpwwwwpk.',
+    'kpwwccwwpk',
+    'kpwccccwpk',
+    'kpwwccwwpk',
+    '.kpwwwwpk.',
+    '..kppppk..',
+    '...kkkk...',
+  ],
+  doldoli: [
+    '....kkkkkk..',
+    '...kwwwwwwk.',
+    '...kwwwwwwk.',
+    '...kwwwwwwk.',
+    '....kkkkkk..',
+    '......kk....',
+    '.....kcck...',
+    '....kcck....',
+    '...kcck.....',
+    '..kcck......',
+    '..kkk.......',
+  ],
+};
+
+function getSpriteCanvas(name, paletteKey, flipX = false, tintWhite = false) {
+  const cacheKey = `${name}|${paletteKey}|${flipX ? 1 : 0}|${tintWhite ? 1 : 0}`;
+  if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
+  const grid = SPRITES[name];
+  const palette = PALETTES[paletteKey];
+  if (!grid || !palette || typeof document === 'undefined') return null;
+
+  const h = grid.length;
+  const w = grid[0].length;
+  const off = document.createElement('canvas');
+  off.width = w;
+  off.height = h;
+  const octx = off.getContext('2d');
+  octx.imageSmoothingEnabled = false;
+
+  for (let row = 0; row < h; row++) {
+    const line = grid[row];
+    for (let col = 0; col < w; col++) {
+      const ch = line[col];
+      if (ch === '.' || ch === ' ') continue;
+      const color = tintWhite ? '#ffffff' : palette[ch];
+      if (!color) continue;
+      octx.fillStyle = color;
+      const drawX = flipX ? w - 1 - col : col;
+      octx.fillRect(drawX, row, 1, 1);
+    }
+  }
+
+  spriteCache.set(cacheKey, off);
+  return off;
+}
+
+/**
+ * 부드러운 스쿼시/스트레치 · 회전 · 발광 · 피격 플래시를 지원하는 고퀄 도트 렌더러
+ */
+export function drawPixelSprite(ctx, name, paletteKey, x, y, scale = 3, flipX = false, opts = null) {
+  const img = getSpriteCanvas(name, paletteKey, flipX, Boolean(opts?.tintWhite));
+  if (!img) return;
+  const drawW = img.width * scale;
+  const drawH = img.height * scale;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  if (opts && (opts.scaleX !== undefined || opts.scaleY !== undefined || opts.rotation)) {
+    const sx = opts.scaleX ?? 1;
+    const sy = opts.scaleY ?? 1;
+    // Anchor at bottom-center for crisp natural squash & stretch!
+    const ax = x + drawW / 2;
+    const ay = y + drawH;
+    ctx.translate(Math.round(ax), Math.round(ay));
+    if (opts.rotation) ctx.rotate(opts.rotation);
+    ctx.scale(sx, sy);
+    ctx.drawImage(img, Math.round(-drawW / 2), Math.round(-drawH), drawW, drawH);
+  } else {
+    ctx.drawImage(img, Math.round(x), Math.round(y), drawW, drawH);
+  }
+  ctx.restore();
+}
+
+/**
+ * 전투 중 보스/몬스터 주변 고퀄 오라·부속 애니메이션 FX
+ */
+export function drawEnemyBattleFx(ctx, spriteName, cx, cy, size, time, isPhase2 = false) {
+  ctx.save();
+  if (spriteName === 'clockknight') {
+    // Rotating golden pixel gears behind Clocktower Knight!
+    ctx.translate(cx, cy);
+    ctx.rotate(time * (isPhase2 ? 2.4 : 1.1));
+    ctx.strokeStyle = isPhase2 ? '#e879f9' : '#facc15';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 6]);
+    ctx.beginPath();
+    ctx.arc(0, 0, size * 0.62, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (spriteName === 'pylon') {
+    // Crackling lightning arcs around Pylon Giant!
+    ctx.strokeStyle = isPhase2 ? '#fde047' : '#38bdf8';
+    ctx.lineWidth = 3;
+    for (let i = 0; i < 4; i++) {
+      const a = time * 4 + (i * Math.PI) / 2;
+      const r1 = size * 0.45;
+      const r2 = size * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(
+        cx + Math.cos(a + 0.15) * ((r1 + r2) / 2),
+        cy + Math.sin(a + 0.15) * ((r1 + r2) / 2)
+      );
+      ctx.lineTo(cx + Math.cos(a - 0.1) * r2, cy + Math.sin(a - 0.1) * r2);
+      ctx.stroke();
+    }
+  } else if (spriteName === 'washer') {
+    // Swirling soap bubbles & spin rings!
+    ctx.strokeStyle = isPhase2 ? 'rgba(232,121,249,0.55)' : 'rgba(56,189,248,0.45)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy + 4, size * 0.56 + Math.sin(time * 8) * 4, time * 5, time * 5 + Math.PI * 1.4);
+    ctx.stroke();
+  } else if (spriteName === 'villain') {
+    // Orbiting purple magic runes!
+    for (let i = 0; i < 6; i++) {
+      const a = time * 2.1 + (i * Math.PI * 2) / 6;
+      const rx = cx + Math.cos(a) * (size * 0.78);
+      const ry = cy + Math.sin(a) * (size * 0.42);
+      ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#f43f5e';
+      ctx.fillRect(Math.round(rx - 5), Math.round(ry - 5), 10, 10);
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * 4챕터 전용 다층 패럴랙스 도트 배경 (집 / 공원 / 산 / 괴한의 아지트)
+ */
+export function drawRoomBackdrop(ctx, w, h, theme, cameraX, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  const isPark = theme.startsWith('park');
+  const isMountain = theme.startsWith('mountain');
+  const isHideout = theme.startsWith('hideout');
+
+  const palettes = {
+    bedroom: { top: '#1e1b4b', bot: '#312e81', stripe: '#3730a3', accent: '#6366f1' },
+    kitchen: { top: '#172554', bot: '#0f3a4a', stripe: '#164e63', accent: '#38bdf8' },
+    laundry: { top: '#150826', bot: '#2e1065', stripe: '#3b0764', accent: '#c084fc' },
+    park_gate: { top: '#0c1938', bot: '#164e63', stripe: '#0e7490', accent: '#34d399' },
+    park_clock: { top: '#17153b', bot: '#2e236c', stripe: '#433d8b', accent: '#facc15' },
+    mountain_trail: { top: '#0f172a', bot: '#1e3a5f', stripe: '#334155', accent: '#38bdf8' },
+    mountain_cave: { top: '#090d16', bot: '#1e1b4b', stripe: '#312e81', accent: '#22d3ee' },
+    mountain_peak: { top: '#170f2e', bot: '#312e81', stripe: '#4338ca', accent: '#fde047' },
+    hideout_hall: { top: '#090514', bot: '#270a3d', stripe: '#3b0764', accent: '#e879f9' },
+    hideout_throne: { top: '#120312', bot: '#3b0724', stripe: '#581c87', accent: '#f43f5e' },
+  };
+  const pal = palettes[theme] || palettes.bedroom;
+
+  const grad = ctx.createLinearGradient(0, 0, 0, h);
+  grad.addColorStop(0, pal.top);
+  grad.addColorStop(1, pal.bot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, w, h);
+
+  if (isPark) {
+    // Twinkling pixel stars
+    for (let i = 0; i < 36; i++) {
+      const sx = (i * 113) % w;
+      const sy = 20 + ((i * 47) % 180);
+      ctx.fillStyle = i % 3 === 0 ? '#fef08a' : '#e0f2fe';
+      ctx.globalAlpha = 0.4 + Math.sin(time * 3 + i) * 0.35;
+      ctx.fillRect(sx, sy, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+    // Moon
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(w - 150, 44, 44, 44);
+    ctx.fillStyle = pal.top;
+    ctx.fillRect(w - 134, 52, 24, 24);
+    // Parallax pixel trees & streetlamps
+    const gap = 180;
+    const off = Math.floor((-cameraX * 0.35) % gap);
+    for (let x = off - gap; x < w + gap; x += gap) {
+      // Tree trunk & pixel canopy
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(x + 60, h - 190, 22, 130);
+      ctx.fillStyle = '#065f46';
+      ctx.fillRect(x + 28, h - 255, 86, 74);
+      ctx.fillStyle = '#047857';
+      ctx.fillRect(x + 42, h - 280, 58, 32);
+      // Warm park lamp
+      ctx.fillStyle = '#334155';
+      ctx.fillRect(x + 145, h - 210, 6, 140);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(x + 139, h - 220, 18, 12);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.14)';
+      ctx.beginPath();
+      ctx.arc(x + 148, h - 214, 34 + Math.sin(time * 4 + x) * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (isMountain) {
+    // Distant layered pixel mountain silhouettes
+    const mGap = 320;
+    const mOff = Math.floor((-cameraX * 0.2) % mGap);
+    for (let x = mOff - mGap; x < w + mGap; x += mGap) {
+      ctx.fillStyle = theme === 'mountain_cave' ? '#1e1b4b' : '#1e293b';
+      ctx.beginPath();
+      ctx.moveTo(x, h);
+      ctx.lineTo(x + 160, 120);
+      ctx.lineTo(x + 320, h);
+      ctx.closePath();
+      ctx.fill();
+      if (theme !== 'mountain_cave') {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.beginPath();
+        ctx.moveTo(x + 160, 120);
+        ctx.lineTo(x + 124, 190);
+        ctx.lineTo(x + 196, 190);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // Glowing crystals in cave OR drifting mist clouds
+    for (let i = 0; i < 16; i++) {
+      const cx = (((i * 129 - cameraX * 0.45) % (w + 60)) + (w + 60)) % (w + 60) - 30;
+      const cy = theme === 'mountain_cave' ? 60 + (i % 4) * 90 : 80 + (i % 3) * 55;
+      ctx.fillStyle = pal.accent;
+      ctx.globalAlpha = 0.25 + Math.sin(time * 2.5 + i) * 0.15;
+      ctx.fillRect(Math.round(cx), Math.round(cy), theme === 'mountain_cave' ? 12 : 64, theme === 'mountain_cave' ? 24 : 14);
+    }
+    ctx.globalAlpha = 1;
+  } else if (isHideout) {
+    // Ominous villain fortress gothic columns & crimson stained glass
+    const cGap = 210;
+    const cOff = Math.floor((-cameraX * 0.35) % cGap);
+    for (let x = cOff - cGap; x < w + cGap; x += cGap) {
+      ctx.fillStyle = '#1b0729';
+      ctx.fillRect(x, 0, 34, h);
+      ctx.fillStyle = '#581c87';
+      ctx.fillRect(x + 6, 0, 6, h);
+      // Stained glass purple/crimson arch
+      ctx.fillStyle = '#090514';
+      ctx.fillRect(x + 84, 58, 70, 130);
+      ctx.fillStyle = theme === 'hideout_throne' ? '#881337' : '#4c1d95';
+      ctx.fillRect(x + 90, 64, 58, 118);
+      ctx.fillStyle = pal.accent;
+      ctx.globalAlpha = 0.28 + Math.sin(time * 3 + x) * 0.12;
+      ctx.fillRect(x + 104, 82, 30, 60);
+      ctx.globalAlpha = 1;
+    }
+  } else {
+    // Ch.1 Home wallpaper + pixel windows
+    const stripeW = 48;
+    const offset = Math.floor((-cameraX * 0.25) % stripeW);
+    ctx.fillStyle = pal.stripe;
+    for (let x = offset - stripeW; x < w + stripeW; x += stripeW) {
+      ctx.fillRect(x, 0, 14, h);
+    }
+    const winGap = 260;
+    const winOffset = Math.floor((-cameraX * 0.4) % winGap);
+    for (let x = winOffset - winGap; x < w + winGap; x += winGap) {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x + 44, 78, 74, 88);
+      ctx.fillStyle = '#1e3a8a';
+      ctx.fillRect(x + 50, 84, 62, 76);
+      ctx.fillStyle = pal.accent;
+      ctx.globalAlpha = 0.25;
+      ctx.fillRect(x + 56, 92, 20, 28);
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(x + 79, 78, 4, 88);
+      ctx.fillRect(x + 44, 120, 74, 4);
+    }
+  }
+
+  // Floating purple magic motes across all chapters
+  for (let i = 0; i < 18; i++) {
+    const mx = (((i * 107 + time * 18 - cameraX * 0.5) % (w + 40)) + (w + 40)) % (w + 40) - 20;
+    const my = ((i * 59 + Math.sin(time * 2 + i) * 18) % (h - 90)) + 26;
+    ctx.fillStyle = pal.accent;
+    ctx.globalAlpha = 0.4 + Math.sin(time * 3.5 + i) * 0.25;
+    ctx.fillRect(Math.round(mx), Math.round(my), 4, 4);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+export function drawPixelTile(ctx, x, y, w, h, kind = 'floor', theme = 'bedroom', time = 0) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const rx = Math.round(x);
+  const ry = Math.round(y);
+  const rw = Math.round(w);
+  const rh = Math.round(h);
+
+  if (kind === 'floor') {
+    const isPark = theme.startsWith('park');
+    const isMountain = theme.startsWith('mountain');
+    const isHideout = theme.startsWith('hideout');
+    const isKitchen = theme === 'kitchen';
+    ctx.fillStyle = isPark
+      ? '#4d3b27'
+      : isMountain
+      ? '#475569'
+      : isHideout
+      ? '#2e1065'
+      : isKitchen
+      ? '#cbd5e1'
+      : '#78350f';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = isPark
+      ? '#22c55e'
+      : isMountain
+      ? '#94a3b8'
+      : isHideout
+      ? '#9333ea'
+      : isKitchen
+      ? '#f8fafc'
+      : '#b45309';
+    ctx.fillRect(rx, ry, rw, 8);
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    for (let px = rx; px < rx + rw; px += 36) {
+      ctx.fillRect(px, ry + 8, 2, rh - 8);
+    }
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'wall') {
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#64748b';
+    ctx.fillRect(rx, ry, 4, rh);
+    ctx.fillRect(rx + rw - 4, ry, 4, rh);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'platform') {
+    ctx.fillStyle = '#92400e';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(rx, ry, rw, 5);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'moving') {
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(rx + 2, ry + 2, rw - 4, 5);
+    ctx.fillStyle = '#e0f2fe';
+    const dotX = rx + 8 + (Math.floor(time * 26) % Math.max(8, rw - 20));
+    ctx.fillRect(dotX, ry + 9, 8, 4);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'bounce') {
+    ctx.fillStyle = '#e11d48';
+    ctx.fillRect(rx, ry + 4, rw, rh - 4);
+    ctx.fillStyle = '#fb7185';
+    ctx.fillRect(rx + 4, ry, rw - 8, 8);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(rx + Math.floor(rw / 2) - 8, ry + 3, 16, 3);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'gate') {
+    ctx.fillStyle = '#581c87';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#e879f9';
+    for (let py = ry + 6; py < ry + rh - 4; py += 12) {
+      ctx.fillRect(rx + 4, py, rw - 8, 4);
+    }
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'spike') {
+    const count = Math.max(1, Math.floor(rw / 16));
+    const sw = rw / count;
+    for (let i = 0; i < count; i++) {
+      const sx = rx + i * sw;
+      ctx.fillStyle = i % 2 === 0 ? '#f43f5e' : '#a855f7';
+      ctx.beginPath();
+      ctx.moveTo(sx, ry + rh);
+      ctx.lineTo(sx + sw / 2, ry);
+      ctx.lineTo(sx + sw, ry + rh);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(Math.round(sx + sw / 2 - 1), ry + 4, 2, 4);
+    }
+  } else if (kind === 'crate') {
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.fillStyle = '#f59e0b';
+    ctx.fillRect(rx + 4, ry + 4, rw - 8, rh - 8);
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(rx + 4, ry + Math.floor(rh / 2) - 2, rw - 8, 4);
+    ctx.fillRect(rx + Math.floor(rw / 2) - 2, ry + 4, 4, rh - 8);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+  } else if (kind === 'secretWall') {
+    // Subtle shimmering secret wall that reveals when approached!
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.24)';
+    ctx.fillRect(rx, ry, rw, rh);
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.45)';
+    ctx.setLineDash([6, 6]);
+    ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
+    ctx.setLineDash([]);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 언더테일식 2D 탑다운 월드 바닥 타일 & 오브젝트 렌더러
+ */
+export function drawTopDownFloor(ctx, room, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const themes = {
+    home: { base: '#2c1e16', grid: '#3d2a1f', accent: '#6d4c3d' },
+    laundry: { base: '#1a1b2e', grid: '#252742', accent: '#4c1d95' },
+    park: { base: '#0f2e1f', grid: '#14402b', accent: '#15803d' },
+    mountain: { base: '#1e293b', grid: '#293548', accent: '#475569' },
+    hideout: { base: '#140821', grid: '#230d38', accent: '#581c87' },
+  };
+  const pal = themes[room.theme] || themes.home;
+
+  ctx.fillStyle = pal.base;
+  ctx.fillRect(0, 0, room.width, room.height);
+
+  // Crisp 48x48 pixel floor grid
+  const tile = 48;
+  ctx.fillStyle = pal.grid;
+  for (let y = 0; y < room.height; y += tile) {
+    for (let x = 0; x < room.width; x += tile) {
+      if (((x / tile) + (y / tile)) % 2 === 0) {
+        ctx.fillRect(x, y, tile, tile);
+      }
+    }
+  }
+
+  // Rugs / landmark carpet areas
+  for (const rug of room.rugs || []) {
+    ctx.fillStyle = rug.color;
+    ctx.fillRect(rug.x, rug.y, rug.w, rug.h);
+    ctx.strokeStyle = rug.border;
+    ctx.lineWidth = 4;
+    ctx.strokeRect(rug.x + 2, rug.y + 2, rug.w - 4, rug.h - 4);
+    if (rug.label) {
+      ctx.fillStyle = 'rgba(255,255,255,0.22)';
+      ctx.font = "15px 'Galmuri11', 'DungGeunMo', monospace";
+      ctx.textAlign = 'center';
+      ctx.fillText(rug.label, rug.x + rug.w / 2, rug.y + 24);
+    }
+  }
+
+  // Subtle floating magic motes
+  for (let i = 0; i < 18; i++) {
+    const mx = ((i * 173 + time * 18) % room.width);
+    const my = ((i * 127 + Math.sin(time * 2 + i) * 14) % room.height);
+    ctx.fillStyle = '#c084fc';
+    ctx.globalAlpha = 0.25 + Math.sin(time * 3 + i) * 0.12;
+    ctx.fillRect(Math.round(mx), Math.round(my), 4, 4);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+export function drawTopDownObstacle(ctx, obj, theme, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const { x, y, w, h, kind, label } = obj;
+
+  if (kind === 'wall' || kind === 'pillar') {
+    const isHideout = theme === 'hideout';
+    const isPark = theme === 'park';
+    ctx.fillStyle = isHideout ? '#3b0764' : isPark ? '#065f46' : '#334155';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = isHideout ? '#7e22ce' : isPark ? '#10b981' : '#64748b';
+    ctx.fillRect(x, y, w, Math.min(12, h));
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  } else if (kind === 'water') {
+    ctx.fillStyle = '#0284c7';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#38bdf8';
+    const waveOff = Math.floor(time * 22) % 24;
+    for (let wy = y + 12; wy < y + h - 8; wy += 24) {
+      ctx.fillRect(x + 8 + (waveOff % 10), wy, Math.max(12, w - 28), 4);
+    }
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  } else if (kind === 'rock') {
+    ctx.fillStyle = '#475569';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillRect(x + 6, y + 6, w - 12, 10);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  } else {
+    // Cozy pixel furniture (sofa, table, counter)
+    ctx.fillStyle = '#78350f';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#b45309';
+    ctx.fillRect(x + 4, y + 4, w - 8, h - 12);
+    ctx.strokeStyle = '#090914';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  }
+
+  if (label) {
+    ctx.fillStyle = 'rgba(255,255,255,0.72)';
+    ctx.font = "12px 'DungGeunMo', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 4);
+  }
+  ctx.restore();
+}
+
+export function drawJumpMapDevice(ctx, dev, cleared, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const cx = dev.x;
+  const cy = dev.y;
+  const pulse = Math.sin(time * 5) * 4;
+
+  // Swirling magic rift ring!
+  ctx.fillStyle = cleared ? 'rgba(34, 197, 94, 0.25)' : 'rgba(168, 85, 247, 0.34)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 30 + pulse, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = cleared ? '#4ade80' : '#e879f9';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, 22, time * 3, time * 3 + Math.PI * 1.5);
+  ctx.stroke();
+
+  // Inner floating crystal pedestal
+  ctx.fillStyle = cleared ? '#22c55e' : '#9333ea';
+  ctx.fillRect(cx - 10, cy - 10, 20, 20);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 4, cy - 4, 8, 8);
+
+  // Label banner
+  const text = cleared ? `✅ ${dev.label} [Enter 재도전]` : `${dev.label} [Enter 진입!]`;
+  ctx.font = "13px 'DungGeunMo', monospace";
+  const tw = ctx.measureText(text).width + 16;
+  ctx.fillStyle = 'rgba(7, 9, 20, 0.9)';
+  ctx.fillRect(cx - tw / 2, cy - 52, tw, 22);
+  ctx.strokeStyle = cleared ? '#4ade80' : '#facc15';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(cx - tw / 2, cy - 52, tw, 22);
+  ctx.fillStyle = cleared ? '#86efac' : '#fef08a';
+  ctx.textAlign = 'center';
+  ctx.fillText(text, cx, cy - 37);
+
+  ctx.restore();
+}
+
+/**
+ * 인플레이스 시점 전환 프리즘 (탑다운 ↔ 옆면 전환 오브젝트)
+ */
+export function drawFlipPrism(ctx, x, y, viewMode, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const bob = Math.sin(time * 4.5) * 4;
+  const isSide = viewMode === 'sideview';
+
+  // Outer glowing aura
+  ctx.fillStyle = isSide ? 'rgba(56, 189, 248, 0.28)' : 'rgba(232, 121, 249, 0.3)';
+  ctx.beginPath();
+  ctx.arc(x, y + bob, 26 + Math.sin(time * 6) * 3, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rotating perspective frame ring
+  ctx.strokeStyle = isSide ? '#38bdf8' : '#facc15';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.ellipse(x, y + bob, 22, 11 + Math.abs(Math.sin(time * 3)) * 10, time * 1.6, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Pixel diamond prism core
+  ctx.translate(Math.round(x), Math.round(y + bob));
+  ctx.rotate(Math.PI / 4);
+  ctx.fillStyle = isSide ? '#0284c7' : '#9333ea';
+  ctx.fillRect(-10, -10, 20, 20);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(-4, -4, 8, 8);
+  ctx.strokeStyle = '#090914';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(-10, -10, 20, 20);
+  ctx.restore();
+}
+
+/**
+ * 탑다운에서 건널 수 없는 단절 지형 (마력 틈새 · 공원 연못 · 산악 절벽)
+ */
+export function drawTopDownChasm(ctx, chasm, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const { x, y, w, h, kind, label } = chasm;
+
+  if (kind === 'water') {
+    ctx.fillStyle = '#0369a1';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#38bdf8';
+    const shift = Math.floor(time * 28) % 36;
+    for (let wy = y + 18; wy < y + h - 18; wy += 36) {
+      for (let wx = x + 16; wx < x + w - 40; wx += 72) {
+        ctx.fillRect(wx + (shift % 14), wy, 28, 4);
+      }
+    }
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  } else if (kind === 'cliff') {
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(x, y, 16, h);
+    ctx.fillRect(x + w - 16, y, 16, h);
+    // Floating mist inside canyon
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.16)';
+    for (let i = 0; i < 6; i++) {
+      const my = y + ((i * 115 + time * 18) % h);
+      ctx.fillRect(x + 24, Math.round(my), w - 48, 16);
+    }
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  } else {
+    // Purple magic rift chasm!
+    ctx.fillStyle = '#0c0318';
+    ctx.fillRect(x, y, w, h);
+    ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+    for (let i = 0; i < 10; i++) {
+      const my = y + ((i * 74 + time * 32) % h);
+      ctx.fillRect(x + 12, Math.round(my), w - 24, 6);
+    }
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x + 2, y + 2, w - 4, h - 4);
+  }
+
+  if (label) {
+    ctx.font = "14px 'Galmuri11', 'DungGeunMo', monospace";
+    const tw = ctx.measureText(label).width + 20;
+    ctx.fillStyle = 'rgba(5, 7, 15, 0.85)';
+    ctx.fillRect(x + w / 2 - tw / 2, y + h / 2 - 14, tw, 28);
+    ctx.strokeStyle = '#facc15';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(x + w / 2 - tw / 2, y + h / 2 - 14, tw, 28);
+    ctx.fillStyle = '#fef08a';
+    ctx.textAlign = 'center';
+    ctx.fillText(label, x + w / 2, y + h / 2 + 5);
+  }
+  ctx.restore();
+}
+
+/**
+ * 주인공 현실감 있는 몸짓 + 휘날리는 빨간 머리띠 + 자연스러운 눈 깜빡임 + 감정 FX 렌더러
+ */
+export function drawHeroWithExpression(ctx, x, y, scale = 3, flipX = false, opts = {}) {
+  const {
+    pose = 'idle', // 'idle' | 'walk1' | 'walk2' | 'walk3' | 'jump' | 'fly' | 'shock' | 'hurt' | 'cheer' | 'kneel'
+    scaleX = 1,
+    scaleY = 1,
+    lean = 0,
+    time = 0,
+    speedRatio = 0,
+    expr = 'normal', // 'normal' | 'shock' | 'hurt' | 'determined' | 'happy'
+    monsterStage = 0, // 0=human(Ch.1), 1=eye glow(Ch.2), 2=small horns+aura(Ch.3), 3=full monster aura+horns(Ch.4)
+  } = opts;
+
+  const spriteName = `hero_${pose}`;
+  const drawW = 16 * scale;
+  const drawH = 16 * scale;
+
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+
+  // Stage 2~3: Creeping dark-violet monster aura behind the hero (unbeknownst to him!)
+  if (monsterStage >= 2) {
+    const auraR = drawW * (monsterStage >= 3 ? 0.62 : 0.48) + Math.sin(time * 5.5) * 3;
+    ctx.fillStyle = monsterStage >= 3 ? 'rgba(147, 51, 234, 0.28)' : 'rgba(168, 85, 247, 0.16)';
+    ctx.beginPath();
+    ctx.arc(x + drawW / 2, y + drawH * 0.55, auraR, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Flowing 3-segment sinusoidal red bandana ribbon behind the head (organic cloth physics!)
+  const dir = flipX ? 1 : -1;
+  const bandX = x + (flipX ? drawW * 0.72 : drawW * 0.24);
+  const bandY = y + drawH * 0.19;
+  const waveSpeed = 9 + speedRatio * 12;
+  const amp = 2 + speedRatio * 4.5;
+  const segLen = (3.4 + speedRatio * 3.8) * (scale / 3);
+  const bandH = Math.max(3, Math.round(scale * 1.05));
+  const cMain = monsterStage >= 3 ? '#a855f7' : '#ef4444';
+  const cDark = monsterStage >= 3 ? '#581c87' : '#b91c1c';
+  for (let seg = 0; seg < 3; seg++) {
+    const wv = Math.sin(time * waveSpeed - seg * 0.95) * amp * ((seg + 1) / 3);
+    ctx.fillStyle = seg === 2 ? cDark : cMain;
+    ctx.fillRect(
+      Math.round(bandX + dir * (2 + seg * segLen * 0.85)),
+      Math.round(bandY + wv + seg * 0.6),
+      Math.round(dir * (segLen + 1)),
+      Math.max(2, bandH - (seg === 2 ? 1 : 0))
+    );
+  }
+
+  // Draw body sprite with lean, squash & stretch
+  drawPixelSprite(ctx, spriteName, 'hero', x, y, scale, flipX, {
+    scaleX,
+    scaleY,
+    rotation: lean,
+  });
+
+  // Natural periodic eye blink (when idle or walking calmly)
+  const blinkCycle = time % 3.8;
+  const isBlinking = (pose === 'idle' || pose.startsWith('walk')) && blinkCycle > 3.66;
+  const eyeY = Math.round(y + 4 * scale);
+  const e1 = Math.round(x + (flipX ? 6 : 5) * scale);
+  const e2 = Math.round(x + (flipX ? 10 : 9) * scale);
+  if (isBlinking) {
+    ctx.fillStyle = '#fde0c2';
+    ctx.fillRect(e1, eyeY, scale, scale);
+    ctx.fillRect(e2, eyeY, scale, scale);
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(e1, eyeY + Math.floor(scale * 0.55), scale, Math.max(1, Math.floor(scale * 0.45)));
+    ctx.fillRect(e2, eyeY + Math.floor(scale * 0.55), scale, Math.max(1, Math.floor(scale * 0.45)));
+  } else if (monsterStage >= 1) {
+    // Stage 1: 1 eye faintly glows violet; Stage 2: both violet; Stage 3: piercing magenta-crimson eyes!
+    const eyeGlow = monsterStage >= 3 ? '#f43f5e' : monsterStage >= 2 ? '#e879f9' : '#c084fc';
+    ctx.fillStyle = eyeGlow;
+    ctx.fillRect(e2, eyeY, Math.max(2, Math.round(scale)), Math.max(2, Math.round(scale)));
+    if (monsterStage >= 2) {
+      ctx.fillStyle = monsterStage >= 3 ? '#e879f9' : '#c084fc';
+      ctx.fillRect(e1, eyeY, Math.max(2, Math.round(scale)), Math.max(2, Math.round(scale)));
+    }
+  }
+
+  // Stage 2~3: Sprouting Shadow-Violet Monster Horns on top of head!
+  if (monsterStage >= 2) {
+    const hornH = Math.round((monsterStage >= 3 ? 4.2 : 2.5) * scale);
+    const hornW = Math.max(3, Math.round(1.4 * scale));
+    const leftHornX = Math.round(x + 4.2 * scale);
+    const rightHornX = Math.round(x + 10.4 * scale);
+    const hornBaseY = Math.round(y + 0.8 * scale);
+
+    ctx.fillStyle = '#3b0764';
+    ctx.fillRect(leftHornX, hornBaseY - hornH, hornW, hornH);
+    ctx.fillRect(rightHornX, hornBaseY - hornH, hornW, hornH);
+    ctx.fillStyle = monsterStage >= 3 ? '#e879f9' : '#a855f7';
+    ctx.fillRect(leftHornX - (monsterStage >= 3 ? 2 : 0), hornBaseY - hornH - Math.round(scale * 0.7), Math.max(2, hornW - 1), Math.round(hornH * 0.55));
+    ctx.fillRect(rightHornX + (monsterStage >= 3 ? 2 : 0), hornBaseY - hornH - Math.round(scale * 0.7), Math.max(2, hornW - 1), Math.round(hornH * 0.55));
+  }
+
+  // Stage 1~3: Drifting purple monster wisps around the hero!
+  if (monsterStage >= 1) {
+    const wispCount = monsterStage >= 3 ? 5 : monsterStage >= 2 ? 3 : 1;
+    for (let i = 0; i < wispCount; i++) {
+      const a = time * (2.6 + i * 0.4) + i * ((Math.PI * 2) / wispCount);
+      const wx = x + drawW / 2 + Math.cos(a) * (drawW * (0.48 + monsterStage * 0.08));
+      const wy = y + drawH * 0.42 + Math.sin(a * 1.4) * (drawH * 0.32) - ((time * 14 + i * 9) % 10);
+      ctx.fillStyle = i % 2 === 0 ? '#c084fc' : monsterStage >= 3 ? '#f43f5e' : '#7e22ce';
+      const sz = monsterStage >= 3 ? 4 : 3;
+      ctx.fillRect(Math.round(wx), Math.round(wy), sz, sz);
+    }
+  }
+
+  // Expressive micro-FX around head (sweat drops on shock/hurt, sparkles on cheer/happy)
+  if (expr === 'shock' || pose === 'shock') {
+    ctx.fillStyle = '#38bdf8';
+    const dropY = y + ((time * 24) % 10);
+    ctx.fillRect(Math.round(x + drawW + 2), Math.round(dropY), 4, 7);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(x + drawW + 3), Math.round(dropY + 1), 2, 2);
+  } else if (expr === 'happy' || pose === 'cheer') {
+    for (let i = 0; i < 3; i++) {
+      const a = time * 4 + i * 2.1;
+      const sx = x + drawW / 2 + Math.cos(a) * (drawW * 0.65);
+      const sy = y + Math.sin(a) * 10 - 6;
+      ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#ffffff';
+      ctx.fillRect(Math.round(sx), Math.round(sy), 4, 4);
+    }
+  } else if (expr === 'determined') {
+    ctx.fillStyle = '#fb923c';
+    const pulse = Math.sin(time * 9) * 2;
+    ctx.fillRect(Math.round(x + drawW - 2), Math.round(y + 2 + pulse), 5, 5);
+  }
+
+  ctx.restore();
+}
+
+/**
+ * 전투 중 몬스터/보스의 감정(화남·아픔·진정·자비·폭주) 표정 & 몸짓 FX 오버레이
+ */
+export function drawEnemyExpressionOverlay(ctx, cx, cy, size, expr, time) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  const topY = cy - size * 0.52;
+
+  if (expr === 'hurt') {
+    // Sweat drops & recoil impact stars
+    ctx.fillStyle = '#38bdf8';
+    ctx.fillRect(Math.round(cx + size * 0.46), Math.round(topY + 12 + (time * 30) % 10), 5, 9);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(Math.round(cx - size * 0.54), Math.round(topY + 6), 6, 6);
+  } else if (expr === 'calm' || expr === 'mercy') {
+    // Soft rosy pixel blush cheeks on the monster + floating musical notes / hearts!
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.55)';
+    ctx.fillRect(Math.round(cx - size * 0.28), Math.round(cy - 2), 12, 6);
+    ctx.fillRect(Math.round(cx + size * 0.16), Math.round(cy - 2), 12, 6);
+
+    const floatY = Math.sin(time * 4) * 6;
+    ctx.font = "16px 'DungGeunMo', monospace";
+    ctx.textAlign = 'center';
+    ctx.fillStyle = expr === 'mercy' ? '#fde047' : '#f472b6';
+    ctx.fillText(expr === 'mercy' ? '♥ ✨' : '♪', cx + size * 0.48, topY + 10 + floatY);
+  } else if (expr === 'enraged') {
+    // Comic anger vein mark & fiery sparks!
+    const vx = Math.round(cx + size * 0.42);
+    const vy = Math.round(topY + 10 + Math.sin(time * 24) * 2);
+    ctx.strokeStyle = '#f43f5e';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(vx - 6, vy - 6);
+    ctx.lineTo(vx - 2, vy - 2);
+    ctx.lineTo(vx - 6, vy + 2);
+    ctx.moveTo(vx + 6, vy - 6);
+    ctx.lineTo(vx + 2, vy - 2);
+    ctx.lineTo(vx + 6, vy + 2);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * 언더테일/델타룬 스타일 8비트 라이브 표정 초상화 (눈 깜빡임 + 말할 때 입 움직임 + 감정별 눈썹/눈빛!)
+ */
+export function drawCharacterPortrait(ctx, who, expr = 'normal', size = 96, time = 0, isTalking = false, monsterStage = 0) {
+  ctx.save();
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, size, size);
+
+  // Retro framed backdrop (subtle purple creep on hero portrait as monsterStage increases!)
+  const bgMap = {
+    hero:
+      monsterStage >= 3
+        ? '#220636'
+        : monsterStage >= 2
+        ? '#1a0c2c'
+        : expr === 'angry' || expr === 'determined'
+        ? '#2c1024'
+        : '#111827',
+    mom: '#271429',
+    villain: '#1d072e',
+    doldoli: '#0c2135',
+    relic: '#241436',
+  };
+  ctx.fillStyle = bgMap[who] || '#0f172a';
+  ctx.fillRect(0, 0, size, size);
+
+  const p = Math.floor(size / 24); // 24x24 pixel portrait grid!
+  const ox = Math.floor((size - p * 24) / 2);
+  const oy = Math.floor((size - p * 24) / 2);
+  const px = (gx, gy, gw, gh, color) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(ox + gx * p, oy + gy * p, gw * p, gh * p);
+  };
+
+  const blink = (time % 3.6) > 3.46;
+  const mouthOpen = isTalking && Math.floor(time * 12) % 2 === 0;
+  const bobY = Math.round(Math.sin(time * (expr === 'shock' || expr === 'scared' ? 18 : 3.2)) * (expr === 'shock' || expr === 'scared' ? 1 : 0.4));
+
+  if (who === 'doldoli' || who === 'relic') {
+    drawPixelSprite(
+      ctx,
+      who === 'doldoli' ? 'doldoli' : 'relic_orb',
+      who === 'doldoli' ? 'hero' : 'object',
+      size * 0.2,
+      size * 0.16 + Math.sin(time * 4) * 4,
+      Math.max(4, Math.floor(size / 18)),
+      false
+    );
+    ctx.restore();
+    return;
+  }
+
+  // Boss & Mini-Boss & Shopkeeper & Town NPC pixel sprite portraits inside dialogue box!
+  if (['vacuum', 'washer', 'vending', 'clockknight', 'tent', 'pylon', 'mirror', 'punchbag', 'shadow_self', 'lab_drone', 'lab_core', 'mana_entity', 'mom_boss', 'shopkeeper', 'npc_cat', 'npc_neighbor', 'npc_kid', 'npc_hiker', 'npc_spirit', 'npc_robot'].includes(who)) {
+    const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'mom_boss'].includes(who);
+    const sc = isBig ? 3.4 : 4.6;
+    const pxW = (isBig ? 24 : 16) * sc;
+    const sx = (size - pxW) / 2;
+    const sy = (size - pxW) / 2 + Math.sin(time * (isTalking ? 14 : 4)) * (isTalking ? 3 : 2);
+    drawPixelSprite(ctx, who, who, sx, sy, sc, false);
+    ctx.restore();
+    return;
+  }
+
+  // ===== 류나 (여 · 인간×괴물 혼혈 마도사) 전용 24x24 고디테일 표정 초상화! =====
+  if (who === 'ally_mage') {
+    ctx.fillStyle = '#1b0d33';
+    ctx.fillRect(0, 0, size, size);
+    // Floating starlight mana dust in background
+    px(2, 3 + (Math.floor(time * 5) % 4), 2, 2, '#fde047');
+    px(20, 5 + (Math.floor(time * 5 + 2) % 4), 2, 2, '#38bdf8');
+    // Long flowing lavender-indigo hair behind shoulders
+    px(3, 4 + bobY, 18, 19, '#3b2478');
+    px(2, 8 + bobY, 20, 14, '#5b21b6');
+    px(4, 3 + bobY, 16, 4, '#6d28d9');
+    // Asymmetrical glowing monster crystal horn (left) + pink hair ribbon (right)
+    px(4, 0 + bobY, 2, 4, '#c084fc');
+    px(3, 0 + bobY, 2, 2, '#f5d0fe');
+    px(16, 3 + bobY, 4, 2, '#f472b6');
+    px(17, 2 + bobY, 2, 1, '#fbcfe8');
+    // Pointed half-monster ear peeking out
+    px(4, 11 + bobY, 2, 2, '#fde6d2');
+    px(18, 11 + bobY, 2, 2, '#fde6d2');
+    // Starry purple mage dress + white frill collar + golden crescent gem
+    px(5, 18 + bobY, 14, 6, '#7e22ce');
+    px(7, 18 + bobY, 10, 2, '#ffffff');
+    px(11, 20 + bobY, 2, 2, '#fde047');
+    // Face & soft bangs
+    px(6, 7 + bobY, 12, 11, '#fde6d2');
+    px(6, 6 + bobY, 12, 2, '#4c1d95');
+    px(6, 8 + bobY, 2, 3, '#6d28d9');
+    px(16, 8 + bobY, 2, 3, '#6d28d9');
+    // Odd-Eyes (Left: Human Sky Cyan / Right: Monster Violet-Gold!)
+    if (blink) {
+      px(8, 12 + bobY, 3, 1, '#0f172a');
+      px(13, 12 + bobY, 3, 1, '#0f172a');
+    } else if (expr === 'happy') {
+      px(8, 11 + bobY, 3, 1, '#0f172a');
+      px(9, 10 + bobY, 1, 1, '#38bdf8');
+      px(13, 11 + bobY, 3, 1, '#0f172a');
+      px(14, 10 + bobY, 1, 1, '#c084fc');
+    } else {
+      px(8, 10 + bobY, 3, 3, '#0f172a');
+      px(8, 11 + bobY, 2, 2, '#38bdf8');
+      px(9, 10 + bobY, 1, 1, '#ffffff');
+      px(13, 10 + bobY, 3, 3, '#0f172a');
+      px(14, 11 + bobY, 2, 2, '#c084fc');
+      px(14, 10 + bobY, 1, 1, '#fde047');
+    }
+    // Rosy blush + subtle monster rune mark on right cheek
+    px(7, 13 + bobY, 2, 1, '#fda4af');
+    px(15, 13 + bobY, 2, 1, '#fda4af');
+    px(16, 14 + bobY, 1, 2, '#a855f7');
+    // Mouth
+    px(10, 15 + bobY, 4, mouthOpen ? 2 : 1, '#be185d');
+    ctx.restore();
+    return;
+  }
+
+  // ===== 카이 (거울 세계에서 태어난 활잡이) 전용 24x24 고디테일 표정 초상화! =====
+  if (who === 'ally_archer') {
+    ctx.fillStyle = '#07222b';
+    ctx.fillRect(0, 0, size, size);
+    // Shimmering mirror-world glass crack & prism shards in background
+    px(1, 2, 1, 10, '#38bdf8');
+    px(2, 6, 1, 6, '#e0f2fe');
+    px(20, 4 + (Math.floor(time * 6) % 4), 2, 2, '#6ee7b7');
+    px(19, 14 + (Math.floor(time * 6 + 2) % 3), 2, 2, '#bae6fd');
+    // Emerald & cyan mirror cloak shoulders
+    px(4, 18 + bobY, 16, 6, '#10b981');
+    px(8, 18 + bobY, 8, 6, '#e0f2fe');
+    px(11, 19 + bobY, 2, 4, '#38bdf8');
+    // Hero-like spiky hair with bright silver-glass mirror sheen!
+    px(5, 2 + bobY, 14, 5, '#1e293b');
+    px(4, 5 + bobY, 16, 5, '#1e293b');
+    px(7, 3 + bobY, 4, 2, '#94a3b8');
+    px(13, 3 + bobY, 3, 1, '#e0f2fe');
+    // Glowing emerald-cyan prism headband (twin to hero's red bandana!)
+    px(4, 6 + bobY, 16, 2, '#10b981');
+    px(9, 6 + bobY, 6, 2, '#6ee7b7');
+    px(18, 7 + bobY, 3, 2, '#38bdf8');
+    // Pale mirror-born complexion
+    px(6, 8 + bobY, 12, 10, '#f1f5f9');
+    px(6, 8 + bobY, 2, 2, '#1e293b');
+    px(16, 8 + bobY, 2, 2, '#1e293b');
+    // Mirror prism eyes (emerald + diamond cyan glint!)
+    if (blink) {
+      px(8, 11 + bobY, 3, 1, '#0f172a');
+      px(13, 11 + bobY, 3, 1, '#0f172a');
+    } else {
+      px(8, 10 + bobY, 2, 3, '#0f172a');
+      px(8, 11 + bobY, 2, 1, '#10b981');
+      px(8, 10 + bobY, 1, 1, '#ffffff');
+      px(14, 10 + bobY, 2, 3, '#0f172a');
+      px(14, 11 + bobY, 2, 1, '#38bdf8');
+      px(14, 10 + bobY, 1, 1, '#fde047');
+    }
+    // Confident grin
+    px(9, 15 + bobY, 6, mouthOpen ? 2 : 1, '#0f766e');
+    if (mouthOpen) px(10, 15 + bobY, 4, 1, '#ffffff');
+    ctx.restore();
+    return;
+  }
+
+  if (who === 'villain') {
+    // Hood & Cloak
+    px(3, 2 + bobY, 18, 20, '#3b0764');
+    px(5, 4 + bobY, 14, 16, '#581c87');
+    // Pale creepy mask
+    px(6, 6 + bobY, 12, 12, '#f8fafc');
+    px(7, 17 + bobY, 10, 2, '#cbd5e1');
+    // Glowing crimson eyes depending on expr!
+    if (expr === 'shock') {
+      px(7, 9 + bobY, 4, 4, '#090914');
+      px(13, 9 + bobY, 4, 4, '#090914');
+      px(8, 10 + bobY, 2, 2, '#f43f5e');
+      px(14, 10 + bobY, 2, 2, '#f43f5e');
+    } else if (expr === 'evil') {
+      px(7, 10 + bobY, 4, 2, '#f43f5e');
+      px(13, 10 + bobY, 4, 2, '#f43f5e');
+      px(8, 9 + bobY, 2, 1, '#fde047');
+      px(14, 9 + bobY, 2, 1, '#fde047');
+      // Evil aura sparks
+      px(2, 4 + ((Math.floor(time * 8)) % 4), 2, 2, '#e879f9');
+      px(20, 6 + ((Math.floor(time * 8 + 2)) % 4), 2, 2, '#e879f9');
+    } else {
+      // Smug narrowed eyes
+      px(7, 11 + bobY, 4, 1, '#f43f5e');
+      px(13, 11 + bobY, 4, 1, '#f43f5e');
+    }
+    // Smug / laughing mouth slit
+    px(9, 15 + bobY, 6, mouthOpen ? 2 : 1, '#090914');
+    ctx.restore();
+    return;
+  }
+
+  if (who === 'mom') {
+    // Warm hair & shoulders
+    px(4, 3 + bobY, 16, 15, '#5b3a29');
+    px(5, 18 + bobY, 14, 6, '#f472b6');
+    px(8, 18 + bobY, 8, 6, '#fff7ed');
+    // Face
+    px(6, 7 + bobY, 12, 10, '#fde0c2');
+    px(6, 6 + bobY, 12, 2, '#5b3a29');
+    // Eyes
+    if (expr === 'scared') {
+      px(8, 10 + bobY, 2, 3, '#111827');
+      px(14, 10 + bobY, 2, 3, '#111827');
+      px(8, 10 + bobY, 1, 1, '#ffffff');
+      px(14, 10 + bobY, 1, 1, '#ffffff');
+      // Worried eyebrows + sweat
+      px(7, 8 + bobY, 3, 1, '#5b3a29');
+      px(14, 8 + bobY, 3, 1, '#5b3a29');
+      px(18, 9 + bobY, 2, 3, '#38bdf8');
+      px(10, 14 + bobY, 4, mouthOpen ? 2 : 1, '#991b1b');
+    } else {
+      if (blink) {
+        px(8, 11 + bobY, 2, 1, '#111827');
+        px(14, 11 + bobY, 2, 1, '#111827');
+      } else {
+        px(8, 10 + bobY, 2, 2, '#111827');
+        px(14, 10 + bobY, 2, 2, '#111827');
+      }
+      // Warm blush & gentle smile
+      px(7, 13 + bobY, 2, 1, '#fda4af');
+      px(15, 13 + bobY, 2, 1, '#fda4af');
+      px(10, 14 + bobY, 4, mouthOpen ? 2 : 1, '#b91c1c');
+    }
+    ctx.restore();
+    return;
+  }
+
+  // HERO (아들) — Full expressive 6-emotion pixel portrait + progressive hidden monsterization (Stage 0..3)!
+  if (monsterStage >= 2) {
+    // Swirling faint violet monster wisps in portrait background
+    px(2, 4 + (Math.floor(time * 6) % 4), 2, 2, monsterStage >= 3 ? '#e879f9' : '#7e22ce');
+    px(20, 6 + (Math.floor(time * 6 + 2) % 4), 2, 2, monsterStage >= 3 ? '#f43f5e' : '#a855f7');
+  }
+  // Hoodie shoulders
+  px(4, 18 + bobY, 16, 6, monsterStage >= 3 ? '#991b1b' : '#ef4444');
+  px(9, 18 + bobY, 6, 6, monsterStage >= 3 ? '#e9d5ff' : '#f8fafc');
+  // Stage 2~3: Sprouting Monster Horns!
+  if (monsterStage >= 2) {
+    const hornColor = monsterStage >= 3 ? '#c084fc' : '#7e22ce';
+    const hornTip = monsterStage >= 3 ? '#f0abfc' : '#a855f7';
+    px(5, 0 + bobY, 2, 3, hornColor);
+    px(17, 0 + bobY, 2, 3, hornColor);
+    if (monsterStage >= 3) {
+      px(4, 0 + bobY, 2, 2, hornTip);
+      px(18, 0 + bobY, 2, 2, hornTip);
+    }
+  }
+  // Dark spiky hair
+  px(5, 2 + bobY, 14, 5, '#1e293b');
+  px(4, 5 + bobY, 16, 5, '#1e293b');
+  // Iconic red headband (corrupted violet edge at Stage 3)
+  px(4, 6 + bobY, 16, 2, monsterStage >= 3 ? '#a855f7' : '#ef4444');
+  px(18, 7 + bobY, 3, 2, monsterStage >= 3 ? '#581c87' : '#b91c1c');
+  // Face (slightly paler lilac shadow tint at Stage 3!)
+  px(6, 8 + bobY, 12, 10, monsterStage >= 3 ? '#e9d5e8' : '#fde0c2');
+  px(6, 8 + bobY, 2, 2, '#1e293b');
+  px(16, 8 + bobY, 2, 2, '#1e293b');
+  // Subtle violet corruption cracks on cheeks (Stage 1: faint 1-pixel mark; Stage 2-3: growing violet crack!)
+  if (monsterStage >= 1) {
+    px(16, 13 + bobY, 1, 2, '#a855f7');
+  }
+  if (monsterStage >= 2) {
+    px(7, 13 + bobY, 1, 2, '#a855f7');
+    px(15, 14 + bobY, 2, 1, '#7e22ce');
+  }
+  if (monsterStage >= 3) {
+    px(6, 12 + bobY, 2, 1, '#c084fc');
+    px(16, 12 + bobY, 2, 1, '#c084fc');
+  }
+
+  const eyeRColor = monsterStage >= 3 ? '#f43f5e' : monsterStage >= 1 ? '#c084fc' : null;
+  const eyeLColor = monsterStage >= 3 ? '#e879f9' : monsterStage >= 2 ? '#c084fc' : null;
+
+  if (expr === 'angry' || expr === 'determined') {
+    // Fierce slanted eyebrows!
+    px(7, 9 + bobY, 3, 1, '#1e293b');
+    px(9, 10 + bobY, 2, 1, '#1e293b');
+    px(14, 9 + bobY, 3, 1, '#1e293b');
+    px(13, 10 + bobY, 2, 1, '#1e293b');
+    // Sharp eyes with fiery/monster shine
+    px(8, 11 + bobY, 2, 2, '#0f172a');
+    px(14, 11 + bobY, 2, 2, '#0f172a');
+    px(8, 11 + bobY, 1, 1, eyeLColor || (expr === 'determined' ? '#38bdf8' : '#facc15'));
+    px(14, 11 + bobY, 1, 1, eyeRColor || (expr === 'determined' ? '#38bdf8' : '#facc15'));
+    // Shouting / gritted mouth (+ tiny monster fangs at Stage 3!)
+    if (mouthOpen) {
+      px(9, 14 + bobY, 6, 3, '#7f1d1d');
+      px(10, 14 + bobY, 4, 1, '#ffffff');
+      if (monsterStage >= 3) {
+        px(10, 15 + bobY, 1, 1, '#ffffff');
+        px(13, 15 + bobY, 1, 1, '#ffffff');
+      }
+    } else {
+      px(9, 15 + bobY, 6, 1, '#7f1d1d');
+      if (monsterStage >= 3) {
+        px(10, 16 + bobY, 1, 1, '#ffffff');
+        px(13, 16 + bobY, 1, 1, '#ffffff');
+      }
+    }
+    if (expr === 'angry') px(18, 9 + bobY, 2, 2, monsterStage >= 3 ? '#e879f9' : '#ef4444');
+  } else if (expr === 'shock') {
+    // Wide shocked eyes + sweat drop + open O mouth!
+    px(7, 10 + bobY, 3, 3, '#ffffff');
+    px(14, 10 + bobY, 3, 3, '#ffffff');
+    px(8, 11 + bobY, 1, 1, eyeLColor || '#0f172a');
+    px(15, 11 + bobY, 1, 1, eyeRColor || '#0f172a');
+    px(19, 9 + bobY, 2, 4, '#38bdf8');
+    px(10, 14 + bobY, 4, 3, '#7f1d1d');
+  } else if (expr === 'hurt') {
+    // Squeezed >_< eyes!
+    px(7, 11 + bobY, 3, 1, '#0f172a');
+    px(9, 12 + bobY, 1, 1, '#0f172a');
+    px(14, 11 + bobY, 3, 1, '#0f172a');
+    px(14, 12 + bobY, 1, 1, '#0f172a');
+    px(9, 15 + bobY, 6, 2, '#7f1d1d');
+    px(18, 10 + bobY, 2, 3, '#38bdf8');
+  } else if (expr === 'happy') {
+    // Joyful ^ ^ arched eyes + bright grin (+ ironic little fangs at Stage 3!)
+    px(7, 11 + bobY, 3, 1, '#0f172a');
+    px(8, 10 + bobY, 1, 1, '#0f172a');
+    px(14, 11 + bobY, 3, 1, '#0f172a');
+    px(15, 10 + bobY, 1, 1, '#0f172a');
+    px(7, 13 + bobY, 2, 1, '#fda4af');
+    px(15, 13 + bobY, 2, 1, '#fda4af');
+    px(9, 14 + bobY, 6, mouthOpen ? 2 : 1, '#b91c1c');
+    px(10, 14 + bobY, 4, 1, '#ffffff');
+    if (monsterStage >= 3) {
+      px(10, 15 + bobY, 1, 1, '#ffffff');
+      px(13, 15 + bobY, 1, 1, '#ffffff');
+    }
+  } else {
+    // Normal lively eyes with natural blink
+    if (blink) {
+      px(8, 11 + bobY, 2, 1, '#0f172a');
+      px(14, 11 + bobY, 2, 1, '#0f172a');
+    } else {
+      px(8, 10 + bobY, 2, 3, '#0f172a');
+      px(14, 10 + bobY, 2, 3, '#0f172a');
+      px(8, 10 + bobY, 1, 1, eyeLColor || '#ffffff');
+      px(14, 10 + bobY, 1, 1, eyeRColor || '#ffffff');
+    }
+    px(10, 15 + bobY, 4, mouthOpen ? 2 : 1, '#7f1d1d');
+    if (monsterStage >= 3) {
+      px(10, 16 + bobY, 1, 1, '#ffffff');
+      px(13, 16 + bobY, 1, 1, '#ffffff');
+    }
+  }
+
+  ctx.restore();
+}
+
+export function drawPartyMemberSprite(ctx, charId, x, y, scale = 3, flipX = false, opts = {}) {
+  const time = opts.time || 0;
+  const speedRatio = opts.speedRatio || 0;
+  const pose = opts.pose || 'idle';
+  const isWalking = pose === 'walk1' || pose === 'walk2' || pose === 'walk3';
+
+  if (!charId || charId === 'hero') {
+    const isHeroJump = pose === 'jump' || pose === 'fly';
+    if (isHeroJump) {
+      // Hero Jump: Crisp fiery-gold kinetic boost arc under boots!
+      ctx.save();
+      ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(x + 8 * scale, y + 16 * scale + 2, 14, Math.PI * 0.1, Math.PI * 0.9);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(239, 68, 68, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(x + 8 * scale, y + 16 * scale + 6, 10, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // Add subtle rhythmic stride arc bounce when walking for Hero too!
+    const strideBounce = isWalking ? -Math.abs(Math.sin(time * (10 + speedRatio * 6))) * 3.4 * (scale / 3) : 0;
+    const strideSquash = isWalking ? Math.sin(time * (20 + speedRatio * 12)) * 0.035 : 0;
+    drawHeroWithExpression(ctx, x, y + strideBounce, scale, flipX, {
+      ...opts,
+      scaleX: (opts.scaleX || 1) + strideSquash,
+      scaleY: (opts.scaleY || 1) - strideSquash,
+    });
+    return;
+  }
+
+  // Character-Specific Sprite Frame Selection & Signature Walk/Jump Motions!
+  const isJumpPose = pose === 'jump' || pose === 'fly';
+  let spriteKey = charId === 'mage' ? 'ally_mage' : 'ally_archer';
+  if (isJumpPose) {
+    spriteKey = charId === 'mage' ? 'ally_mage_jump' : 'ally_archer_jump';
+  } else if (isWalking) {
+    const walkAlt = pose === 'walk1' || pose === 'walk3';
+    spriteKey = charId === 'mage'
+      ? (walkAlt ? 'ally_mage_walk1' : 'ally_mage_walk2')
+      : (walkAlt ? 'ally_archer_walk1' : 'ally_archer_walk2');
+  }
+
+  const phaseOff = charId === 'mage' ? 1.4 : 2.7;
+  // Distinct motion physics per character!
+  // - Ryuna (mage): graceful hovering glide when walking (gentle sinusoidal float, upright posture!) + magic ring jump!
+  // - Kai (archer): agile low hunter stride (snappy faster steps, strong forward lean!) + acrobatic prism-burst jump!
+  const strideFreq = charId === 'mage' ? 7.2 + speedRatio * 3.8 : 12.5 + speedRatio * 7.5;
+  const walkArc = isJumpPose
+    ? (charId === 'mage' ? -6.5 : -4.5) * (scale / 3)
+    : pose === 'cheer'
+    ? -Math.abs(Math.sin(time * 9)) * 6 * (scale / 3)
+    : isWalking
+    ? charId === 'mage'
+      ? (-3.8 + Math.sin(time * strideFreq) * 2.2) * (scale / 3) // Floating mage glide!
+      : -Math.abs(Math.sin(time * strideFreq)) * 5.2 * (scale / 3) // Snappy archer sprint!
+    : Math.sin(time * 3.2 + phaseOff) * (charId === 'mage' ? 2.2 : 1.3);
+
+  const breathe = isWalking
+    ? Math.sin(time * strideFreq * 2) * (charId === 'mage' ? 0.02 : 0.05)
+    : Math.sin(time * 3.2 + phaseOff) * 0.025;
+  const sxFinal = (opts.scaleX || 1) - breathe;
+  const syFinal = (opts.scaleY || 1) + breathe;
+  const swayRot = isJumpPose
+    ? (charId === 'archer' ? (flipX ? -0.14 : 0.14) : Math.sin(time * 5) * 0.04)
+    : isWalking
+    ? (charId === 'mage' ? Math.sin(time * strideFreq) * 0.028 : Math.sin(time * strideFreq) * 0.075)
+    : Math.sin(time * 2.2 + phaseOff) * 0.015;
+  const autoLean =
+    charId === 'mage'
+      ? (speedRatio > 0.25 ? (flipX ? -0.05 : 0.05) * speedRatio : 0)
+      : (speedRatio > 0.25 ? (flipX ? -0.15 : 0.15) * speedRatio : 0);
+
+  // 24x24 high-detail sprite scaled cleanly to match hero height (16*scale = 24*(scale*2/3))!
+  const hiScale = scale * (16 / 24);
+  const wPx = 24 * hiScale;
+  const hPx = 24 * hiScale;
+  const dir = flipX ? 1 : -1;
+
+  // Unique Jump Ground/Air Signature Effect under feet!
+  if (isJumpPose) {
+    ctx.save();
+    if (charId === 'mage') {
+      // Ryuna Jump: Glowing lavender-cyan levitation magic circle under her feet!
+      ctx.strokeStyle = 'rgba(192, 132, 252, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(x + wPx * 0.5, y + hPx + 2, 18 + Math.sin(time * 16) * 2, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.25)';
+      ctx.fill();
+    } else if (charId === 'archer') {
+      // Kai Jump: Crisp emerald-cyan mirror prism burst ring!
+      ctx.strokeStyle = 'rgba(110, 231, 183, 0.88)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(x + wPx * 0.5, y + hPx - 5);
+      ctx.lineTo(x + wPx * 0.5 + 16, y + hPx + 2);
+      ctx.lineTo(x + wPx * 0.5, y + hPx + 9);
+      ctx.lineTo(x + wPx * 0.5 - 16, y + hPx + 2);
+      ctx.closePath();
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  // Secondary trailing hair/cape/bandana cloth physics BEHIND character!
+  ctx.save();
+  if (charId === 'mage') {
+    // Ryuna: flowing lavender-indigo long hair & starry cloak ribbon!
+    const anchorX = x + (flipX ? wPx * 0.68 : wPx * 0.30);
+    const anchorY = y + walkArc + hPx * 0.42;
+    for (let seg = 0; seg < 3; seg++) {
+      const wv = Math.sin(time * (7.5 + speedRatio * 9) - seg * 0.9) * (2.5 + speedRatio * 4.2);
+      ctx.fillStyle = seg === 0 ? '#5b21b6' : seg === 1 ? '#7e22ce' : '#c084fc';
+      ctx.fillRect(
+        Math.round(anchorX + dir * (2 + seg * (3.2 + speedRatio * 3.2))),
+        Math.round(anchorY + wv + seg * 2.2),
+        Math.round(dir * (4 + speedRatio * 3)),
+        Math.max(3, Math.round(scale * (1.8 - seg * 0.3)))
+      );
+    }
+  } else if (charId === 'archer') {
+    // Kai: flowing emerald-cyan prism bandana tail matching hero's bandana!
+    const anchorX = x + (flipX ? wPx * 0.72 : wPx * 0.25);
+    const anchorY = y + walkArc + hPx * 0.18;
+    for (let seg = 0; seg < 3; seg++) {
+      const wv = Math.sin(time * (9 + speedRatio * 12) - seg * 0.95) * (2 + speedRatio * 4.5) * ((seg + 1) / 3);
+      ctx.fillStyle = seg === 2 ? '#38bdf8' : seg === 1 ? '#6ee7b7' : '#10b981';
+      ctx.fillRect(
+        Math.round(anchorX + dir * (2 + seg * (3.2 + speedRatio * 3.6))),
+        Math.round(anchorY + wv + seg * 0.6),
+        Math.round(dir * (3.6 + speedRatio * 3.2)),
+        Math.max(2, Math.round(scale * (1.05 - (seg === 2 ? 0.25 : 0))))
+      );
+    }
+  }
+  ctx.restore();
+
+  drawPixelSprite(ctx, spriteKey, charId === 'mage' ? 'ally_mage' : 'ally_archer', x, y + walkArc, hiScale, flipX, {
+    scaleX: sxFinal,
+    scaleY: syFinal,
+    rotation: (opts.rotation || 0) + swayRot,
+    lean: opts.lean !== undefined ? opts.lean : autoLean,
+  });
+
+  // Live signature visual detail overlays!
+  ctx.save();
+  if (charId === 'mage') {
+    // Ryuna (Half-Human Half-Monster Female Mage): pulsing starlight mana sparkles & staff gem glow!
+    const gemX = flipX ? x + wPx * 0.14 : x + wPx * 0.86;
+    const gemY = y + walkArc + hPx * 0.14;
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.42 + Math.sin(time * 8) * 0.22})`;
+    ctx.beginPath();
+    ctx.arc(gemX, gemY, 5.5 + Math.sin(time * 8) * 1.2, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const a = time * 2.4 + i * ((Math.PI * 2) / 3);
+      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.52);
+      const sy = y + walkArc + hPx * 0.45 + Math.sin(a * 1.35) * 9;
+      ctx.fillStyle = i === 0 ? '#f0abfc' : i === 1 ? '#38bdf8' : '#fde047';
+      ctx.fillRect(Math.round(sx), Math.round(sy), 3, 3);
+    }
+  } else if (charId === 'archer') {
+    // Kai (Mirror-World-Born Archer): 2 orbiting shimmering glass mirror shards!
+    for (let i = 0; i < 2; i++) {
+      const a = time * 3.1 + i * Math.PI;
+      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.56);
+      const sy = y + walkArc + hPx * 0.42 + Math.sin(a) * 10;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(time * 4.2 + i);
+      ctx.fillStyle = i === 0 ? '#bae6fd' : '#6ee7b7';
+      ctx.fillRect(-2.5, -2.5, 5, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-1, -1, 2, 2);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}

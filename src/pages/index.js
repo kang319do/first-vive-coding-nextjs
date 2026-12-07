@@ -30,6 +30,11 @@ const pages = [
     title: '탕탕 서바이벌',
     description: '몰려오는 적을 처치하고 무기를 강화하며 오래 버티는 액션 게임',
   },
+  {
+    href: '/umrpg',
+    title: 'UMRPG',
+    description: '돌돌이를 들고 엄마를 구하러 떠나는 도트 점프맵 × 자유비행 언더테일식 RPG',
+  },
 ];
 
 export default function Home({ playerName = '', openNameModal }) {

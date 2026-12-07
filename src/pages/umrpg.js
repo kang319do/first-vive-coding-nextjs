@@ -1,0 +1,5269 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import styles from '@/styles/Umrpg.module.css';
+import { soundEngine } from '@/game/umrpg/audio/soundEngine';
+import {
+  CHAPTER_INFO,
+  CUTSCENES,
+  TOPDOWN_ORDER,
+  TOPDOWN_ROOMS,
+} from '@/game/umrpg/data/chapters/topdownWorld';
+import { ARMORS, CONSUMABLES, SHOP_STOCK, SHOP_TOPICS, WEAPONS } from '@/game/umrpg/data/items';
+import {
+  BATTLE_SKILLS,
+  CHAPTER_SKILL_MAP,
+  PARTY_MEMBERS,
+  SYNERGY_SKILLS,
+  getUnlockedChapterNum,
+  isSkillUnlockedForState,
+} from '@/game/umrpg/data/party';
+import { RELICS, RELIC_BY_ID } from '@/game/umrpg/data/relics';
+import {
+  createBattleState,
+  evaluateSpareStatus,
+  executeAct,
+  executeItem,
+  executeMercyFlee,
+  executeMercySpare,
+  executePartySkill,
+  executeRelicSkill,
+  queuePartyAction,
+  renderBattleCanvas,
+  startAttackMinigame,
+  syncBattleBoxSize,
+  triggerAttackInput,
+  undoPartyAction,
+  updateBattle,
+} from '@/game/umrpg/engine/battleEngine';
+import {
+  applyChapterGrowth,
+  applyExpGain,
+  applyMirrorWeakening,
+  clearRunSave,
+  createInitialPlayerState,
+  getChapterWorldStatus,
+  getMonsterStage,
+  getPlayerRoute,
+  loadGame,
+  loadMeta,
+  recordEndingInMeta,
+  recordVisitedChapterInMeta,
+  resetWorldAfterGenocide,
+  saveGame,
+  saveMeta,
+} from '@/game/umrpg/engine/saveManager';
+import {
+  drawCharacterPortrait,
+  drawFlipPrism,
+  drawHeroWithExpression,
+  drawPartyMemberSprite,
+  drawPixelSprite,
+  drawPixelTile,
+  drawRoomBackdrop,
+  drawTopDownChasm,
+  drawTopDownFloor,
+  drawTopDownObstacle,
+} from '@/game/umrpg/sprites/pixelArt';
+
+const FONT_8BIT = "'Galmuri11', 'DungGeunMo', monospace";
+const BATTLE_COMMANDS = ['fight', 'skill', 'act', 'item', 'relic', 'mercy'];
+
+/**
+ * 언더테일 특유의 '* ' 기호 · [노란 강조] · 위험 단어 빨간 강조 · 감정별 미세 떨림(Tremble) 텍스트 렌더러
+ */
+function UndertaleText({ text = '', expr = 'normal' }) {
+  const shaky = ['angry', 'shock', 'scared', 'evil', 'hurt'].includes(expr);
+  const parts = String(text).split(/(\[[^\]]+\]|젠장|으악!!|괴한|대마법|엄마!!)/g);
+  return (
+    <p className={styles.cutsceneText}>
+      <span className={styles.utAsterisk}>*</span>
+      <span className={styles.utTextContent}>
+        {parts.map((part, i) => {
+          if (!part) return null;
+          if (part.startsWith('[') && part.endsWith(']')) {
+            return (
+              <span key={i} className={styles.utHighlightYellow}>
+                {part}
+              </span>
+            );
+          }
+          if (['젠장', '으악!!', '괴한', '대마법', '엄마!!'].includes(part)) {
+            return (
+              <span key={i} className={`${styles.utHighlightRed} ${styles.utTremble}`}>
+                {part}
+              </span>
+            );
+          }
+          if (shaky) {
+            return (
+              <span key={i} className={styles.utTremble}>
+                {part}
+              </span>
+            );
+          }
+          return <span key={i}>{part}</span>;
+        })}
+      </span>
+    </p>
+  );
+}
+
+function PortraitBox({ who = 'hero', expr = 'normal', isTalking = false, monsterStage = 0 }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    let raf = null;
+    const render = (now) => {
+      const c = ref.current;
+      if (c) {
+        const ctx = c.getContext('2d');
+        if (ctx) drawCharacterPortrait(ctx, who, expr, 96, now / 1000, isTalking, monsterStage);
+      }
+      raf = requestAnimationFrame(render);
+    };
+    raf = requestAnimationFrame(render);
+    return () => { if (raf) cancelAnimationFrame(raf); };
+  }, [who, expr, isTalking, monsterStage]);
+
+  return (
+    <div className={styles.portraitFrame}>
+      <canvas ref={ref} width={96} height={96} className={styles.portraitCanvas} />
+    </div>
+  );
+}
+
+function formatPlayTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = Math.floor(sec % 60);
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+export default function UmrpgPage({ playerName = '' }) {
+  const stageRef = useRef(null);
+  const canvasRef = useRef(null);
+  const viewRef = useRef({ w: 1120, h: 640 });
+  const keysRef = useRef({
+    left: false, right: false, up: false, down: false,
+    jump: false, sprint: false, dash: false, interact: false, confirm: false,
+  });
+  const justPressedRef = useRef({
+    left: false, right: false, up: false, down: false,
+    jump: false, dash: false, interact: false, confirm: false, cancel: false,
+    fieldSkill: false,
+  });
+
+  // 'title' | 'cutscene' | 'explore' | 'battle' | 'ch4clear'
+  const [screen, setScreen] = useState('title');
+  // In-place perspective inside the SAME room: 'topdown' | 'sideview'
+  const [viewMode, setViewMode] = useState('topdown');
+  const [cutsceneKey, setCutsceneKey] = useState('opening');
+  const [cutsceneIdx, setCutsceneIdx] = useState(0);
+  const [typedLen, setTypedLen] = useState(0);
+  const [hasSave, setHasSave] = useState(false);
+  const [meta, setMeta] = useState({ clearedEndings: [], lastEnding: null, totalClears: 0 });
+  const [muted, setMuted] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [shopOpen, setShopOpen] = useState(false);
+  const [shopTab, setShopTab] = useState('buy');
+  const [shopSpeech, setShopSpeech] = useState('허허, 어서 오게! 여긴 신비한 차원 상점이라네. 천천히 둘러보게나!');
+  const [adminWarpOpen, setAdminWarpOpen] = useState(false);
+  const [menuTab, setMenuTab] = useState('items');
+  const [toast, setToast] = useState('');
+  const [modalDialog, setModalDialog] = useState(null);
+  const [bossIntro, setBossIntro] = useState(null); // { ambush, lines, idx, typedLen }
+  const [hud, setHud] = useState(() => createInitialPlayerState(playerName || '아들'));
+  const [battleUi, setBattleUi] = useState(null);
+  const [battleMenuIdx, setBattleMenuIdx] = useState(0);
+  const [battleSubIdx, setBattleSubIdx] = useState(0);
+
+  const screenRef = useRef('title');
+  const viewModeRef = useRef('topdown');
+  const menuOpenRef = useRef(false);
+  const shopOpenRef = useRef(false);
+  const shopReturnRef = useRef({ roomId: 'ch1_home', x: 350, y: 140 });
+  const adminWarpOpenRef = useRef(false);
+  const modalDialogRef = useRef(null);
+  const bossIntroRef = useRef(null);
+  const metaRef = useRef({ clearedEndings: [], lastEnding: null, totalClears: 0 });
+  const battleMenuIdxRef = useRef(0);
+  const battleSubIdxRef = useRef(0);
+  const cutsceneMetaRef = useRef({ key: 'opening', onDone: null });
+  const playerStateRef = useRef(createInitialPlayerState(playerName || '아들'));
+  const battleRef = useRef(null);
+  const toastTimerRef = useRef(null);
+
+  // Unified Same-Room State (shares X between Top-Down and Side-View!)
+  const roomSimRef = useRef({
+    roomId: 'ch1_home',
+    // Top-Down coordinates
+    px: 140,
+    py: 260,
+    pw: 28,
+    ph: 30,
+    // Side-View vertical physics (shares px!)
+    sideY: 472,
+    sidePh: 42,
+    vx: 0,
+    vy: 0,
+    grounded: true,
+    onWallDir: 0,
+    coyoteTimer: 0,
+    jumpsLeft: 1,
+    dashTimer: 0,
+    dashCd: 0,
+    dashDir: 1,
+    squashX: 1,
+    squashY: 1,
+    safeX: 140,
+    safeSideY: 472,
+    hurtCooldown: 0,
+    // Shared visuals & camera
+    facing: 1,
+    facingY: 0,
+    animTimer: 0,
+    cameraX: 0,
+    cameraY: 0,
+    time: 0,
+    saveCd: 0,
+    barrierMsgCd: 0,
+    cheerTimer: 0,
+    fadeAlpha: 0,
+    pendingRoomAction: null,
+    ambushSeq: null,
+    nearbyPrompt: null,
+    puzzles: [],
+    movingPlatforms: [],
+    crumblePlatforms: [],
+    jumpOrbs: [],
+    afterimages: [],
+    dustParticles: [],
+    // Party Field Skills (Blink, Grapple Hook, Object Strike Launch, Bow Arrows, Party Followers!)
+    tdVx: 0,
+    tdVy: 0,
+    tdSquashX: 1,
+    tdSquashY: 1,
+    followerPos: {},
+    blinkCd: 0,
+    arrowCd: 0,
+    blinkFx: [], // { x, y, life, color }
+    swingFx: null, // { x, y, facing, life }
+    grapple: null, // { ax, ay, timer, duration, isSideView }
+    launchTimer: 0,
+    launchVx: 0,
+    launchVy: 0,
+    arrows: [], // { x, y, vx, vy, life }
+    trail: [], // Deltarune caterpillar follower positions
+    // In-Place 3D Perspective Flip Animation (Top-Down <-> Side-View!)
+    flipSeq: null, // { targetMode, timer, duration, swapped, targetTopY }
+  });
+
+  const showToast = useCallback((msg, duration = 3000) => {
+    setToast(msg);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setToast(''), duration);
+  }, []);
+
+  const syncHud = useCallback(() => {
+    const p = playerStateRef.current;
+    if (!Array.isArray(p.party) || p.party.length === 0) p.party = ['hero'];
+    if (!p.activeChar || !p.party.includes(p.activeChar)) p.activeChar = p.party[0];
+    if (!Array.isArray(p.activatedTargets)) p.activatedTargets = [];
+    if (!Array.isArray(p.discoveredLore)) p.discoveredLore = [];
+    if (!Array.isArray(p.armors) || p.armors.length === 0) p.armors = ['hoodie'];
+    if (!p.armorId || !ARMORS[p.armorId]) p.armorId = 'hoodie';
+    setHud({
+      ...p,
+      inventory: { ...p.inventory },
+      relics: [...p.relics],
+      weapons: [...p.weapons],
+      armors: [...p.armors],
+      party: [...p.party],
+      activatedTargets: [...p.activatedTargets],
+      discoveredLore: [...p.discoveredLore],
+      visitedRooms: [...p.visitedRooms],
+      defeatedAmbushes: [...p.defeatedAmbushes],
+    });
+  }, []);
+
+  const unlockCharacterLore = useCallback((loreKey, message) => {
+    if (!loreKey) return;
+    const pState = playerStateRef.current;
+    pState.discoveredLore = Array.isArray(pState.discoveredLore) ? pState.discoveredLore : [];
+    if (pState.discoveredLore.includes(loreKey)) return;
+    pState.discoveredLore.push(loreKey);
+    soundEngine.sfx('relic');
+    saveGame(pState);
+    syncHud();
+    if (message) showToast(`📖 [프로필 갱신!] ${message}`, 3600);
+  }, [showToast, syncHud]);
+
+  const switchActiveCharacter = useCallback((targetId = null) => {
+    const pState = playerStateRef.current;
+    const party = Array.isArray(pState.party) && pState.party.length ? pState.party : ['hero'];
+    if (party.length <= 1) {
+      showToast('아직 합류한 동료가 없다! Ch.1 중반에서 마도사 동료 [류나]를 만나보자!', 2400);
+      return;
+    }
+    let nextId = targetId;
+    if (!nextId) {
+      const idx = party.indexOf(pState.activeChar || 'hero');
+      nextId = party[(idx + 1) % party.length];
+    } else if (!party.includes(nextId)) {
+      return;
+    }
+    pState.activeChar = nextId;
+    const mem = PARTY_MEMBERS[nextId];
+    roomSimRef.current.blinkFx.push({
+      x: roomSimRef.current.px + 14,
+      y: (viewModeRef.current === 'sideview' ? roomSimRef.current.sideY : roomSimRef.current.py) + 18,
+      life: 0.35,
+      color: mem?.color || '#38bdf8',
+    });
+    soundEngine.sfx('modeShift');
+    saveGame(pState);
+    syncHud();
+    if (mem) {
+      showToast(`🔄 [${mem.name}] 교체! (F키: ${mem.fieldSkillName})`, 2400);
+    }
+  }, [showToast, syncHud]);
+
+  const syncBattleUi = useCallback(() => {
+    const b = battleRef.current;
+    if (!b) { setBattleUi(null); return; }
+    const sp = evaluateSpareStatus(b);
+    const pState = playerStateRef.current;
+    const partyOrder = b.partyOrder?.length ? b.partyOrder : ['hero'];
+    const selectingIdx = b.selectingIdx || 0;
+    const currentActorId = partyOrder[selectingIdx] || b.currentActorId || 'hero';
+    setBattleUi({
+      phase: b.phase,
+      subType: b.subType,
+      enemyId: b.enemyId,
+      enemyName: b.enemy.name,
+      acts: b.enemy.acts,
+      canSpare: sp.canSpare,
+      spareItems: sp.items,
+      isBossRule: sp.isBossRule,
+      isBoss: b.enemy.rank === 'boss' || b.enemy.rank === 'miniboss',
+      resultKind: b.resultKind,
+      partyOrder: [...partyOrder],
+      selectingIdx,
+      currentActorId,
+      queuedActions: [...(b.queuedActions || [])],
+      reservedTp: b.reservedTp || 0,
+      availableTp: Math.max(0, (pState.tp || 0) - (b.reservedTp || 0)),
+    });
+  }, []);
+
+  const startCutscene = useCallback((key, onDone) => {
+    cutsceneMetaRef.current = { key, onDone };
+    setCutsceneKey(key);
+    setCutsceneIdx(0);
+    setTypedLen(0);
+    setScreen('cutscene');
+    soundEngine.playBgm('cutscene');
+  }, []);
+
+  const loadRoom = useCallback((roomId, spawnOverride = null) => {
+    const room = TOPDOWN_ROOMS[roomId] || TOPDOWN_ROOMS.ch1_home;
+    const pState = playerStateRef.current;
+    pState.roomId = room.id;
+    if (typeof room.chapter === 'number' || room.chapter === 'void') {
+      pState.chapter = room.chapter;
+    }
+    if (!pState.visitedRooms.includes(room.id)) pState.visitedRooms.push(room.id);
+    const updatedMeta = recordVisitedChapterInMeta(room.chapter);
+    setMeta(updatedMeta);
+    metaRef.current = updatedMeta;
+
+    const growth = applyChapterGrowth(pState, room.chapter);
+    if (growth) {
+      soundEngine.sfx('relic');
+      saveGame(pState);
+      roomSimRef.current.cheerTimer = 2.8;
+      showToast(
+        `✨ Ch.${growth.clearedCh} 클리어 성장!! 우리 셋 다 한층 강해졌다! (공격력 +${growth.gainedAtk} · 최대 HP +${growth.gainedHp})`,
+        4600
+      );
+    }
+
+    const sp = spawnOverride || room.defaultSpawn;
+    const sim = roomSimRef.current;
+    sim.roomId = room.id;
+    sim.px = sp.x;
+    sim.py = sp.y;
+    sim.sideY = 472;
+    sim.safeX = sp.x;
+    sim.safeSideY = 472;
+    sim.vx = 0;
+    sim.vy = 0;
+    sim.grounded = true;
+    sim.ambushSeq = null;
+    sim.flipSeq = null;
+    sim.grapple = null;
+    sim.launchTimer = 0;
+    sim.tdVx = 0;
+    sim.tdVy = 0;
+    sim.tdSquashX = 1;
+    sim.tdSquashY = 1;
+    sim.followerPos = {};
+    sim.arrows = [];
+    sim.blinkFx = [];
+    sim.swingFx = null;
+    sim.trail = Array.from({ length: 32 }, () => ({ x: sp.x, y: sp.y, facing: 1 }));
+    sim.afterimages = [];
+    sim.dustParticles = [];
+    const solvedList = pState.solvedPuzzles || [];
+    sim.puzzles = (room.puzzles || []).map((pz) => {
+      const isSolved = solvedList.includes(pz.id);
+      if (pz.type === 'pushbox') {
+        const initBoxes = pz.boxes || (pz.box ? [pz.box] : []);
+        const initPads = pz.pads || (pz.pad ? [pz.pad] : []);
+        return {
+          ...pz,
+          solved: isSolved,
+          boxes: initBoxes,
+          pads: initPads,
+          curBoxes: isSolved
+            ? initPads.map((p) => ({ x: p.x, y: p.y }))
+            : initBoxes.map((b) => ({ x: b.x, y: b.y })),
+        };
+      }
+      const swStates = (pz.switches || []).map((_, idx) =>
+        isSolved ? true : Boolean(pz.initialStates?.[idx])
+      );
+      return {
+        ...pz,
+        solved: isSolved,
+        step: isSolved ? (pz.order?.length || 0) : 0,
+        states: swStates,
+        timer: 0,
+      };
+    });
+    sim.movingPlatforms = (room.sideView?.platforms || [])
+      .filter((p) => p.kind === 'moving')
+      .map((p, idx) => ({ ...p, idx, baseX: p.x, baseY: p.y, curX: p.x, curY: p.y, dx: 0, dy: 0 }));
+    sim.crumblePlatforms = (room.sideView?.platforms || [])
+      .filter((p) => p.kind === 'crumble')
+      .map((p, idx) => ({ ...p, idx, state: 'solid', timer: 0 }));
+    sim.jumpOrbs = (room.sideView?.jumpOrbs || []).map((o, idx) => ({ ...o, idx, cooldown: 0 }));
+
+    viewModeRef.current = 'topdown';
+    setViewMode('topdown');
+    sim.cameraX = Math.max(0, Math.min(Math.max(0, room.width - viewRef.current.w), sp.x - viewRef.current.w / 2));
+    sim.cameraY = Math.max(0, Math.min(Math.max(0, room.height - viewRef.current.h), sp.y - viewRef.current.h / 2));
+
+    soundEngine.playBgm(room.bgm || 'ch1_home');
+
+    // Unlock 1 new skill per chapter (Ch.1 ~ Ch.8)!
+    if (typeof room.chapter === 'number' && room.chapter >= 1 && room.chapter <= 8) {
+      pState.learnedSkills = Array.isArray(pState.learnedSkills) ? pState.learnedSkills : ['hero_breaker'];
+      let newestSkill = null;
+      for (let c = 1; c <= room.chapter; c++) {
+        const chSk = CHAPTER_SKILL_MAP[c];
+        if (chSk && !pState.learnedSkills.includes(chSk.id)) {
+          pState.learnedSkills.push(chSk.id);
+          if (c === room.chapter && c >= 2) newestSkill = chSk;
+        }
+      }
+      if (newestSkill) {
+        saveGame(pState);
+        showToast(`✨ [Ch.${room.chapter} 새 스킬 습득!] ${newestSkill.name}`, 3600);
+      }
+    }
+
+    syncHud();
+
+    // Story-driven automatic lore discovery (settings stay hidden until learned!)
+    if (room.id === 'ch6_lab') {
+      unlockCharacterLore('hero_monster', '아들의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
+      if ((pState.party || []).includes('mage')) {
+        unlockCharacterLore('ryuna_hybrid', '류나의 비밀 [인간 × 괴물 혼혈족]이 동료 프로필에 표시되었다!');
+      }
+    } else if (room.id === 'ch7_mirror') {
+      unlockCharacterLore('hero_monster', '아들의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
+      if ((pState.party || []).includes('archer')) {
+        unlockCharacterLore('kai_mirror', '카이의 비밀 [거울 세계의 아이]가 동료 프로필에 표시되었다!');
+      }
+    }
+
+    // Pacifist Route Exclusive: Mid-story [마력] (Tutorial Voice Owner) Whispers!
+    if (getPlayerRoute(pState) === 'pacifist') {
+      pState.manaWhispersSeen = pState.manaWhispersSeen || [];
+      if (room.id === 'ch2_park' && !pState.manaWhispersSeen.includes('ch2')) {
+        pState.manaWhispersSeen.push('ch2');
+        saveGame(pState);
+        startCutscene('mana_whisper_ch2', () => {
+          setScreen('explore');
+          soundEngine.playBgm(room.bgm || 'ch2_park');
+          syncHud();
+        });
+      } else if (room.id === 'ch6_lab' && !pState.manaWhispersSeen.includes('ch6')) {
+        pState.manaWhispersSeen.push('ch6');
+        saveGame(pState);
+        startCutscene('mana_whisper_ch6', () => {
+          setScreen('explore');
+          soundEngine.playBgm(room.bgm || 'ch6_lab');
+          syncHud();
+        });
+      }
+    }
+  }, [showToast, startCutscene, syncHud, unlockCharacterLore]);
+
+  const triggerPerspectiveFlip = useCallback((targetMode, targetTopY = null) => {
+    const sim = roomSimRef.current;
+    if (sim.flipSeq) return;
+    soundEngine.sfx('modeShift');
+    sim.flipSeq = {
+      targetMode,
+      timer: 0,
+      duration: 0.46,
+      swapped: false,
+      targetTopY,
+    };
+  }, []);
+
+  useEffect(() => {
+    if (screen !== 'cutscene') return;
+    const lines = CUTSCENES[cutsceneKey] || [];
+    const cur = lines[cutsceneIdx];
+    if (!cur) return;
+    setTypedLen(0);
+    let idx = 0;
+    const voiceBlip =
+      cur.portrait === 'mom'
+        ? 'blip_mom'
+        : cur.portrait === 'villain'
+        ? 'blip_villain'
+        : cur.portrait === 'hero'
+        ? 'blip_hero'
+        : 'blip';
+    const timer = setInterval(() => {
+      idx += 1;
+      setTypedLen(idx);
+      if (idx % 2 === 0 && cur.text[idx - 1] !== ' ') soundEngine.sfx(voiceBlip);
+      if (idx >= cur.text.length) clearInterval(timer);
+    }, 26);
+    return () => clearInterval(timer);
+  }, [screen, cutsceneKey, cutsceneIdx]);
+
+  useEffect(() => {
+    setHasSave(Boolean(loadGame()));
+    const loadedMeta = loadMeta();
+    setMeta(loadedMeta);
+    metaRef.current = loadedMeta;
+    return () => {
+      soundEngine.stopBgm();
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => { screenRef.current = screen; }, [screen]);
+  useEffect(() => { viewModeRef.current = viewMode; }, [viewMode]);
+  useEffect(() => { menuOpenRef.current = menuOpen; }, [menuOpen]);
+  useEffect(() => { shopOpenRef.current = shopOpen; }, [shopOpen]);
+  useEffect(() => { adminWarpOpenRef.current = adminWarpOpen; }, [adminWarpOpen]);
+  useEffect(() => { modalDialogRef.current = modalDialog; }, [modalDialog]);
+  useEffect(() => { bossIntroRef.current = bossIntro; }, [bossIntro]);
+  useEffect(() => { metaRef.current = meta; }, [meta]);
+
+  // Typewriter for Boss Pre-Battle Dialogue!
+  const bossIntroIdx = bossIntro ? bossIntro.idx : -1;
+  const bossIntroId = bossIntro ? bossIntro.ambush.id : null;
+  useEffect(() => {
+    if (!bossIntroRef.current) return;
+    const cur = bossIntroRef.current.lines[bossIntroRef.current.idx];
+    if (!cur) return;
+    let count = 0;
+    const voiceBlip = cur.portrait === 'hero' ? 'blip_hero' : 'blip_villain';
+    const timer = setInterval(() => {
+      count += 1;
+      setBossIntro((prev) => (prev ? { ...prev, typedLen: count } : null));
+      if (count % 2 === 0 && cur.text[count - 1] !== ' ') soundEngine.sfx(voiceBlip);
+      if (count >= cur.text.length) clearInterval(timer);
+    }, 24);
+    return () => clearInterval(timer);
+  }, [bossIntroId, bossIntroIdx]);
+
+  const advanceBossIntro = useCallback(() => {
+    const curIntro = bossIntroRef.current;
+    if (!curIntro) return;
+    const curLine = curIntro.lines[curIntro.idx];
+    if (curLine && curIntro.typedLen < curLine.text.length) {
+      setBossIntro((prev) => (prev ? { ...prev, typedLen: curLine.text.length } : null));
+      return;
+    }
+    soundEngine.sfx('menuSelect');
+    if (curIntro.idx + 1 >= curIntro.lines.length) {
+      const amb = curIntro.ambush;
+      setBossIntro(null);
+      roomSimRef.current.ambushSeq = { ambush: amb, timer: 0, duration: 0.72 };
+      soundEngine.sfx('alert');
+    } else {
+      setBossIntro((prev) => (prev ? { ...prev, idx: prev.idx + 1, typedLen: 0 } : null));
+    }
+  }, []);
+  useEffect(() => { battleMenuIdxRef.current = battleMenuIdx; }, [battleMenuIdx]);
+  useEffect(() => { battleSubIdxRef.current = battleSubIdx; }, [battleSubIdx]);
+
+  const handleEnterBonusChapter = useCallback((roomId) => {
+    soundEngine.ensureContext();
+    soundEngine.sfx('menuSelect');
+    const saved = loadGame();
+    const base = saved
+      ? { ...createInitialPlayerState(playerName || '아들'), ...saved, name: playerName || saved.name || '아들' }
+      : createInitialPlayerState(playerName || '아들');
+    if (['ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale'].includes(roomId)) {
+      base.chapter = roomId === 'ch5_training' ? 5 : roomId === 'ch6_lab' ? 6 : roomId === 'ch7_mirror' ? 7 : 8;
+      base.chapterBonusAtk = Math.max(base.chapterBonusAtk || 0, roomId === 'ch8_finale' ? 14 : 36);
+      base.maxHp = Math.max(base.maxHp, roomId === 'ch8_finale' ? 165 : 240);
+      base.hp = base.maxHp;
+      base.monsterStage = roomId === 'ch6_lab' || roomId === 'ch7_mirror' ? 4 : roomId === 'ch8_finale' ? 1 : 3;
+      if (roomId === 'ch8_finale') base.weakenedByMirror = true;
+      for (const reqRelic of ['sprint', 'doubleJump', 'airDash', 'wallJump', 'timeFocus']) {
+        if (!base.relics.includes(reqRelic)) base.relics.push(reqRelic);
+      }
+    } else if (roomId === 'ch0_epilogue') {
+      base.chapter = 0;
+      base.monsterStage = 0;
+      base.hp = base.maxHp;
+    } else if (roomId === 'ch_void') {
+      base.chapter = 'void';
+      base.monsterStage = 3;
+    }
+    playerStateRef.current = base;
+    setScreen('explore');
+    loadRoom(roomId);
+    saveGame(playerStateRef.current);
+    setHasSave(true);
+    syncHud();
+  }, [loadRoom, playerName, syncHud]);
+
+  const handleNewGame = useCallback(() => {
+    soundEngine.ensureContext();
+    soundEngine.sfx('menuSelect');
+    // Genocide ending leaves only the Void chapter until restored!
+    if (metaRef.current?.lastEnding === 'genocide') {
+      handleEnterBonusChapter('ch_void');
+      showToast('💀 Ch.1 ~ Ch.4는 이미 사라졌다... 남은 것은 침묵의 공허뿐.', 4200);
+      return;
+    }
+    playerStateRef.current = createInitialPlayerState(playerName || '아들');
+    syncHud();
+    startCutscene('opening', () => {
+      setScreen('explore');
+      loadRoom('ch1_home');
+      saveGame(playerStateRef.current);
+      setHasSave(true);
+      showToast('🔨 [망치형 돌돌이] 획득! WASD/화살표로 이동, [Enter]로 상호작용!');
+    });
+  }, [handleEnterBonusChapter, loadRoom, playerName, showToast, startCutscene, syncHud]);
+
+  const handleContinueGame = useCallback(() => {
+    soundEngine.ensureContext();
+    soundEngine.sfx('menuSelect');
+    const saved = loadGame();
+    if (!saved) { handleNewGame(); return; }
+    playerStateRef.current = {
+      ...createInitialPlayerState(playerName || '아들'),
+      ...saved,
+      name: playerName || saved.name || '아들',
+    };
+    setScreen('explore');
+    loadRoom(playerStateRef.current.roomId, {
+      x: playerStateRef.current.lastSaveX || 140,
+      y: playerStateRef.current.lastSaveY || 260,
+    });
+    showToast('💾 저장된 여정을 이어갑니다!');
+  }, [handleNewGame, loadRoom, playerName, showToast]);
+
+  const advanceCutscene = useCallback(() => {
+    soundEngine.ensureContext();
+    const lines = CUTSCENES[cutsceneMetaRef.current.key] || [];
+    const cur = lines[cutsceneIdx];
+    if (cur && typedLen < cur.text.length) {
+      setTypedLen(cur.text.length);
+      return;
+    }
+    soundEngine.sfx('menuSelect');
+    if (cutsceneIdx + 1 >= lines.length) {
+      if (cutsceneMetaRef.current.onDone) cutsceneMetaRef.current.onDone();
+    } else {
+      setCutsceneIdx((p) => p + 1);
+    }
+  }, [cutsceneIdx, typedLen]);
+
+  const skipCutscene = useCallback(() => {
+    soundEngine.ensureContext();
+    if (cutsceneMetaRef.current.onDone) cutsceneMetaRef.current.onDone();
+  }, []);
+
+  const toggleMute = useCallback(() => {
+    soundEngine.ensureContext();
+    setMuted((prev) => {
+      const next = !prev;
+      soundEngine.setMuted(next);
+      return next;
+    });
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (!document.fullscreenElement && stageRef.current?.requestFullscreen) {
+      stageRef.current.requestFullscreen().catch(() => {});
+    } else if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }, []);
+
+  const getUnlockedBattleSkills = useCallback((pState, actorId = null) => {
+    return BATTLE_SKILLS.filter((sk) => {
+      if (!isSkillUnlockedForState(sk, pState)) return false;
+      if (!actorId) return true;
+      return sk.owner === actorId || sk.owner === 'synergy';
+    });
+  }, []);
+
+  const handleBattleCommand = useCallback((cmd) => {
+    const b = battleRef.current;
+    if (!b || b.phase !== 'menu') return;
+    soundEngine.ensureContext();
+    soundEngine.sfx('menuSelect');
+    if (cmd === 'fight') {
+      queuePartyAction(b, playerStateRef.current, { type: 'fight', label: '⚔ 공격', tpCost: 0 });
+      setBattleMenuIdx(0);
+      syncBattleUi();
+      syncHud();
+    } else if (['skill', 'act', 'item', 'relic', 'mercy'].includes(cmd)) {
+      b.subType = b.subType === cmd ? null : cmd;
+      setBattleSubIdx(0);
+      syncBattleUi();
+    }
+  }, [syncBattleUi, syncHud]);
+
+  const executeSelectedSubOption = useCallback((subIdx) => {
+    const b = battleRef.current;
+    const pState = playerStateRef.current;
+    if (!b || b.phase !== 'menu' || !b.subType) return;
+    const activeActor = (b.partyOrder && b.partyOrder[b.selectingIdx]) || b.currentActorId || 'hero';
+    const availTp = Math.max(0, (pState.tp || 0) - (b.reservedTp || 0));
+
+    if (b.subType === 'skill') {
+      const skills = getUnlockedBattleSkills(pState, activeActor);
+      const sk = skills[subIdx];
+      if (sk && availTp >= sk.tpCost) {
+        queuePartyAction(b, pState, { type: 'skill', payload: sk.id, label: sk.name, tpCost: sk.tpCost });
+        setBattleMenuIdx(0);
+        syncBattleUi();
+        syncHud();
+      } else if (sk) {
+        soundEngine.sfx('menuMove');
+        showToast(`TP가 부족합니다! (필요 TP ${sk.tpCost}% · 잔여 TP ${availTp}%)`, 1800);
+      }
+    } else if (b.subType === 'act' && b.enemy.acts[subIdx]) {
+      const act = b.enemy.acts[subIdx];
+      queuePartyAction(b, pState, { type: 'act', payload: subIdx, label: `💬 ${act.label}`, tpCost: 0 });
+      setBattleMenuIdx(0);
+      syncBattleUi();
+      syncHud();
+    } else if (b.subType === 'item') {
+      const entries = Object.keys(pState.inventory);
+      const itemId = entries[subIdx];
+      if (itemId) {
+        const it = CONSUMABLES[itemId];
+        queuePartyAction(b, pState, { type: 'item', payload: itemId, label: `🤖 ${it?.name || itemId}`, tpCost: 0 });
+        setBattleMenuIdx(0);
+        syncBattleUi();
+        syncHud();
+      }
+    } else if (b.subType === 'relic') {
+      const rId = pState.relics[subIdx];
+      const rel = rId ? RELIC_BY_ID[rId] : null;
+      if (rId && rel && availTp >= (rel.battleSkill?.tpCost || 0)) {
+        queuePartyAction(b, pState, {
+          type: 'relic',
+          payload: rId,
+          label: `✨ ${rel.battleSkill.name}`,
+          tpCost: rel.battleSkill?.tpCost || 0,
+        });
+        setBattleMenuIdx(0);
+        syncBattleUi();
+        syncHud();
+      } else if (rel) {
+        soundEngine.sfx('menuMove');
+        showToast(`TP가 부족합니다! (필요 TP ${rel.battleSkill?.tpCost || 0}% · 잔여 TP ${availTp}%)`, 1800);
+      }
+    } else if (b.subType === 'mercy') {
+      if (subIdx === 0) {
+        queuePartyAction(b, pState, { type: 'spare', label: '💛 자비', tpCost: 0 });
+      } else {
+        queuePartyAction(b, pState, { type: 'flee', label: '🏃 도망', tpCost: 0 });
+      }
+      setBattleMenuIdx(0);
+      syncBattleUi();
+      syncHud();
+    }
+  }, [getUnlockedBattleSkills, showToast, syncBattleUi, syncHud]);
+
+  const handleFinishBattle = useCallback(() => {
+    const b = battleRef.current;
+    const pState = playerStateRef.current;
+    if (!b) return;
+
+    // Ch.4 Villain 1st Encounter -> Escape to Ch.5 Training Ground (leads into Ch.5 -> Ch.6 Lab -> Ch.7 Mirror -> Ch.8 Final!)
+    if (b.phase === 'pacifistMiracle' || b.phase === 'scriptedDefeat') {
+      pState.hp = pState.maxHp;
+      if (b.ambushId && !pState.defeatedAmbushes.includes(b.ambushId)) {
+        pState.defeatedAmbushes.push(b.ambushId);
+      }
+      battleRef.current = null;
+      syncBattleUi();
+      saveGame(pState);
+      setHasSave(true);
+      startCutscene('ch4_escape', () => {
+        setScreen('explore');
+        loadRoom('ch5_training');
+        saveGame(playerStateRef.current);
+        showToast('🏔️ Ch.5 [숨겨진 수련장]에 도착했다! 한계를 돌파하자!', 4200);
+      });
+      return;
+    }
+
+    if (b.phase === 'victory') {
+      const isSpare = b.resultKind === 'spare';
+      const isMirrorForced = Boolean(b.enemy.isMirrorSelfForcedKill);
+
+      if (isSpare) {
+        pState.spares = (pState.spares || 0) + 1;
+        if (b.enemy.rank === 'boss' || b.enemy.rank === 'miniboss') {
+          pState.maxHp += 10;
+          pState.hp = pState.maxHp;
+        }
+      } else if (!isMirrorForced) {
+        // Note: Killing Mirror Monster Self in Ch.7 is forced even on Pacifist, so it does NOT break Pacifist kills === 0!
+        pState.kills = (pState.kills || 0) + 1;
+      }
+
+      const leveledUp = applyExpGain(pState, b.enemy.exp, b.enemy.gold, isSpare);
+      if (b.ambushId && !pState.defeatedAmbushes.includes(b.ambushId)) {
+        pState.defeatedAmbushes.push(b.ambushId);
+      }
+
+      // Ch.4 Villain beaten on Genocide -> Villain flees toward Ch.5/6, continuing the Genocide path to Ch.8 Mom Final Boss!
+      if (b.enemyId === 'villain_ch4') {
+        battleRef.current = null;
+        syncBattleUi();
+        saveGame(pState);
+        setHasSave(true);
+        startCutscene('ch4_escape', () => {
+          setScreen('explore');
+          loadRoom('ch5_training');
+          saveGame(playerStateRef.current);
+          showToast('💀 괴한이 도망쳤다... 수련장 너머로 끝까지 추격하자!', 4200);
+        });
+        return;
+      }
+
+      // ===== CH.8 FINAL BOSS DEFEAT / SPARE -> 3 TRUE ENDINGS! =====
+      if (b.enemy.isFinalCh8Boss) {
+        const endType = b.enemy.finalEndingType || getPlayerRoute(pState);
+        pState.endingReached = endType;
+        battleRef.current = null;
+        syncBattleUi();
+        saveGame(pState);
+        setHasSave(true);
+        setMeta(recordEndingInMeta(endType));
+        const endCutscene =
+          endType === 'pacifist'
+            ? 'ending_pacifist'
+            : endType === 'genocide'
+            ? 'ending_genocide'
+            : 'ending_neutral_ch8';
+        startCutscene(endCutscene, () => {
+          setScreen('ch4clear');
+          soundEngine.playBgm(endType === 'genocide' ? 'cutscene' : 'victory');
+          syncHud();
+        });
+        return;
+      }
+
+      // ===== CH.7 MIRROR MONSTER SELF KILLED -> HERO FEELS PAIN & WEAKENS! =====
+      if (isMirrorForced) {
+        const weak = applyMirrorWeakening(pState);
+        battleRef.current = null;
+        syncBattleUi();
+        setScreen('explore');
+        roomSimRef.current.fadeAlpha = 0.85;
+        soundEngine.playBgm('ch7_mirror');
+        saveGame(pState);
+        setHasSave(true);
+        syncHud();
+        setModalDialog({
+          speaker: '💔 거울이 산산조각 났다... (몸이 약해졌다!)',
+          portrait: 'hero',
+          expr: 'hurt',
+          text: weak
+            ? `괴물화된 나를 쓰러뜨리는 순간, 찢어지는 고통과 함께 그동안 강해졌던 괴물의 힘이 빠져나갔다...\n(공격력 -${weak.lostAtk} · 최대 HP -${weak.lostHp})\n하지만 이제 인간의 모습으로 돌아왔다! 오른쪽 [최후의 문 (Ch.8)]으로 나아가자!`
+            : '괴물화된 나를 베어 쓰러뜨렸다... 이제 오른쪽 [최후의 문 (Ch.8)]으로 나아가자!',
+        });
+        return;
+      }
+
+      battleRef.current = null;
+      syncBattleUi();
+      setScreen('explore');
+      roomSimRef.current.fadeAlpha = 0.7;
+      const room = TOPDOWN_ROOMS[pState.roomId];
+      soundEngine.playBgm(room?.bgm || 'ch1_home');
+      saveGame(pState);
+      setHasSave(true);
+      syncHud();
+
+      if (!isSpare && pState.kills === 2 && pState.spares === 0) {
+        showToast('💀 [몰살 루트 진입!] 이제 2명의 수호 보스를 제외한 모든 적이 한 방(999999)에 쓰러진다...', 4200);
+      } else if (b.ambushId === 'ambush_washer') {
+        setModalDialog({
+          speaker: isSpare ? '💛 Ch.1 보스 정화 완료!' : '💀 Ch.1 보스 파괴 완료',
+          portrait: 'hero',
+          expr: isSpare ? 'happy' : 'angry',
+          text: isSpare
+            ? '거대 드럼세탁기 골렘이 원래 세탁기로 돌아왔다!\n엄마의 머리핀이 오른쪽 문을 가리키며 빛난다! Ch.2 밤의 공원으로 가자!'
+            : '드럼세탁기가 산산조각 났다... 바닥의 엄마 머리핀을 챙겨 Ch.2 밤의 공원으로 나아가자.',
+        });
+      } else if (b.ambushId === 'ambush_clockknight') {
+        setModalDialog({
+          speaker: isSpare ? '💛 Ch.2 보스 정화 완료!' : '💀 불멸의 시계탑 기사 격파!',
+          portrait: 'hero',
+          expr: isSpare ? 'happy' : 'determined',
+          text: isSpare
+            ? '시계탑 톱니 기사가 경의를 표하며 길을 열었다!\n오른쪽 출구에서 [Enter]를 눌러 Ch.3 산으로 출발하자!'
+            : '불멸의 수호자마저 쓰러뜨렸다... 이제 Ch.3 산으로 향하자.',
+        });
+      } else if (b.ambushId === 'ambush_pylon') {
+        setModalDialog({
+          speaker: isSpare ? '💛 Ch.3 보스 정화 완료!' : '💀 Ch.3 보스 파괴 완료',
+          portrait: 'hero',
+          expr: 'determined',
+          text:
+            metaRef.current?.lastEnding === 'pacifist'
+              ? '송전탑 뇌전 거인을 돌파했다!\n불살 엔딩의 기적으로 Ch.4 괴한의 아지트는 이미 사라졌다! 오른쪽 문 너머 평화로운 집으로 가자!'
+              : '송전탑 뇌전 거인을 돌파했다!\n오른쪽 출구 너머 Ch.4 괴한의 아지트로 돌입하자!',
+        });
+      } else if (b.ambushId === 'ambush_shadow_self') {
+        startCutscene('ch5_clear', () => {
+          setScreen('explore');
+          soundEngine.playBgm('ch5_training');
+          setModalDialog({
+            speaker: '🏆 Ch.5 숨겨진 수련장 완전 정복!!',
+            portrait: 'hero',
+            expr: 'happy',
+            text: isSpare
+              ? '거울 속 괴물화된 자신을 온전히 받아들여 내면의 힘까지 다스리게 되었다!\n이제 Ch.4 아지트로 돌아가거나 타이틀에서 다른 루트에 도전해보자!'
+              : '내면의 그림자를 완전히 제압했다! 이제 어떤 대마법도 두렵지 않다!',
+          });
+          syncHud();
+        });
+      } else if (leveledUp) {
+        roomSimRef.current.cheerTimer = 2.8;
+        if ((pState.party || []).length >= 3 && !pState.powerupCheerSeen) {
+          pState.powerupCheerSeen = true;
+          saveGame(pState);
+          const returnBgm = TOPDOWN_ROOMS[pState.roomId]?.bgm || 'ch1_home';
+          startCutscene('party_powerup_cheer', () => {
+            setScreen('explore');
+            soundEngine.playBgm(returnBgm);
+            roomSimRef.current.cheerTimer = 2.6;
+            showToast(`🎉 LEVEL UP!! LV.${pState.level} 달성! 셋이 다 같이 더 강해졌다!!`);
+            syncHud();
+          });
+        } else {
+          showToast(`🎉 LEVEL UP!! LV.${pState.level} 달성! 최대 HP ${pState.maxHp} & 완전 회복!`);
+        }
+      } else {
+        showToast(
+          isSpare
+            ? `💛 자비 정화 승리! GOLD +${b.enemy.gold} (불살 유지: 처치 0)`
+            : `⚔ 처치 완료! EXP +${b.enemy.exp}, GOLD +${b.enemy.gold}`
+        );
+      }
+    } else if (b.phase === 'flee') {
+      battleRef.current = null;
+      syncBattleUi();
+      setScreen('explore');
+      roomSimRef.current.px = Math.max(60, roomSimRef.current.px - 90);
+      const room = TOPDOWN_ROOMS[pState.roomId];
+      soundEngine.playBgm(room?.bgm || 'ch1_home');
+      showToast('🏃 재빠르게 도망쳐 나왔다!');
+    } else if (b.phase === 'defeat') {
+      pState.hp = pState.maxHp;
+      pState.tp = 25;
+      battleRef.current = null;
+      syncBattleUi();
+      setScreen('explore');
+      loadRoom(pState.lastSaveRoom || 'ch1_home', {
+        x: pState.lastSaveX || 140,
+        y: pState.lastSaveY || 260,
+      });
+      showToast('⭐ 마지막 세이브 별에서 체력을 회복하고 다시 일어났다!');
+    }
+  }, [loadRoom, showToast, startCutscene, syncBattleUi, syncHud]);
+
+  // Unified WASD/Arrow + Enter Controls
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      soundEngine.ensureContext();
+      const mode = screenRef.current;
+
+      const isShift = e.code === 'ShiftLeft' || e.code === 'ShiftRight';
+
+      if (adminWarpOpenRef.current && (isShift || e.code === 'Escape')) {
+        e.preventDefault();
+        setAdminWarpOpen(false);
+        soundEngine.sfx('menuMove');
+        return;
+      }
+
+      if (shopOpenRef.current && (isShift || e.code === 'Escape')) {
+        e.preventDefault();
+        setShopOpen(false);
+        soundEngine.sfx('menuMove');
+        return;
+      }
+
+      if (bossIntroRef.current && (['Enter', 'Space', 'KeyZ'].includes(e.code) || isShift)) {
+        e.preventDefault();
+        if (isShift) {
+          const cur = bossIntroRef.current;
+          const line = cur.lines[cur.idx];
+          if (line && cur.typedLen < line.text.length) {
+            setBossIntro((prev) => (prev ? { ...prev, typedLen: line.text.length } : null));
+          }
+        } else {
+          advanceBossIntro();
+        }
+        return;
+      }
+
+      if (modalDialogRef.current && (['Enter', 'Space', 'KeyZ'].includes(e.code) || isShift)) {
+        e.preventDefault();
+        setModalDialog(null);
+        soundEngine.sfx('menuSelect');
+        return;
+      }
+
+      if (mode === 'cutscene' && (['Enter', 'Space', 'KeyZ'].includes(e.code) || isShift)) {
+        e.preventDefault();
+        if (isShift) {
+          setTypedLen(9999);
+        } else {
+          advanceCutscene();
+        }
+        return;
+      }
+
+      if (mode === 'explore' && menuOpenRef.current && (isShift || e.code === 'Escape' || e.code === 'KeyI' || e.code === 'Tab')) {
+        e.preventDefault();
+        setMenuOpen(false);
+        soundEngine.sfx('menuMove');
+        return;
+      }
+
+      if ((e.code === 'KeyI' || e.code === 'Tab' || e.code === 'Escape') && mode === 'explore') {
+        e.preventDefault();
+        if (viewModeRef.current === 'topdown') {
+          setMenuOpen((prev) => !prev);
+          soundEngine.sfx('menuMove');
+        }
+        return;
+      }
+
+      if (mode === 'battle' && battleRef.current) {
+        const b = battleRef.current;
+        if (['victory', 'defeat', 'flee', 'scriptedDefeat', 'pacifistMiracle'].includes(b.phase)) {
+          if (['Enter', 'Space', 'KeyZ'].includes(e.code)) {
+            e.preventDefault();
+            handleFinishBattle();
+            return;
+          }
+        }
+
+        if (b.phase === 'menu') {
+          const isLeft = e.code === 'ArrowLeft' || e.code === 'KeyA';
+          const isRight = e.code === 'ArrowRight' || e.code === 'KeyD';
+          const isUp = e.code === 'ArrowUp' || e.code === 'KeyW';
+          const isDown = e.code === 'ArrowDown' || e.code === 'KeyS';
+          const isConfirm = e.code === 'Enter' || e.code === 'Space' || e.code === 'KeyZ';
+          const isCancel = isShift || e.code === 'Escape' || e.code === 'Backspace' || e.code === 'KeyX';
+
+          if (!b.subType) {
+            if (isCancel && b.selectingIdx > 0) {
+              undoPartyAction(b);
+              syncBattleUi();
+              return;
+            }
+            if (isLeft) { setBattleMenuIdx((prev) => (prev + BATTLE_COMMANDS.length - 1) % BATTLE_COMMANDS.length); soundEngine.sfx('menuMove'); return; }
+            if (isRight) { setBattleMenuIdx((prev) => (prev + 1) % BATTLE_COMMANDS.length); soundEngine.sfx('menuMove'); return; }
+            if (isConfirm) { handleBattleCommand(BATTLE_COMMANDS[battleMenuIdxRef.current]); return; }
+          } else {
+            const pState = playerStateRef.current;
+            const curActor = (b.partyOrder && b.partyOrder[b.selectingIdx]) || b.currentActorId || 'hero';
+            const len =
+              b.subType === 'skill' ? getUnlockedBattleSkills(pState, curActor).length :
+              b.subType === 'act' ? b.enemy.acts.length :
+              b.subType === 'item' ? Object.keys(pState.inventory).length :
+              b.subType === 'relic' ? pState.relics.length : 2;
+            if (isCancel) { b.subType = null; syncBattleUi(); soundEngine.sfx('menuMove'); return; }
+            if (len > 0) {
+              if (isLeft || isUp) { setBattleSubIdx((prev) => (prev - 1 + len) % len); soundEngine.sfx('menuMove'); return; }
+              if (isRight || isDown) { setBattleSubIdx((prev) => (prev + 1) % len); soundEngine.sfx('menuMove'); return; }
+              if (isConfirm) { executeSelectedSubOption(battleSubIdxRef.current); return; }
+            }
+          }
+        }
+      }
+
+      if (mode === 'explore' && !menuOpenRef.current && !adminWarpOpenRef.current) {
+        if (e.code === 'KeyQ') { e.preventDefault(); switchActiveCharacter(); return; }
+        if (e.code === 'Digit1') { switchActiveCharacter('hero'); return; }
+        if (e.code === 'Digit2') { switchActiveCharacter('mage'); return; }
+        if (e.code === 'Digit3') { switchActiveCharacter('archer'); return; }
+      }
+
+      const k = keysRef.current;
+      const jp = justPressedRef.current;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') { if (!k.left) jp.left = true; k.left = true; }
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') { if (!k.right) jp.right = true; k.right = true; }
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') { if (!k.up) { jp.up = true; jp.jump = true; } k.up = true; }
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') { if (!k.down) jp.down = true; k.down = true; }
+      if (e.code === 'KeyF' || e.code === 'KeyE') { e.preventDefault(); jp.fieldSkill = true; }
+      if (e.code === 'Enter') {
+        e.preventDefault();
+        if (!k.interact) {
+          jp.interact = true;
+          jp.jump = true;
+        }
+        k.interact = true;
+        if (!k.confirm) jp.confirm = true;
+        k.confirm = true;
+      }
+      if (e.code === 'Space' || e.code === 'KeyZ') {
+        if (!k.jump) jp.jump = true;
+        k.jump = true;
+        if (!k.confirm) jp.confirm = true;
+        k.confirm = true;
+        if (e.code === 'KeyZ') { if (!k.interact) jp.interact = true; k.interact = true; }
+      }
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyR') k.sprint = true;
+      if (e.code === 'KeyX' || e.code === 'KeyC') { if (!k.dash) jp.dash = true; k.dash = true; }
+    };
+
+    const onKeyUp = (e) => {
+      const k = keysRef.current;
+      if (e.code === 'ArrowLeft' || e.code === 'KeyA') k.left = false;
+      if (e.code === 'ArrowRight' || e.code === 'KeyD') k.right = false;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') k.up = false;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') k.down = false;
+      if (e.code === 'Enter') { k.interact = false; k.confirm = false; }
+      if (e.code === 'Space' || e.code === 'KeyZ') {
+        k.jump = false;
+        k.confirm = false;
+        if (e.code === 'KeyZ') k.interact = false;
+      }
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyR') k.sprint = false;
+      if (e.code === 'KeyX' || e.code === 'KeyC') k.dash = false;
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [advanceBossIntro, advanceCutscene, executeSelectedSubOption, getUnlockedBattleSkills, handleBattleCommand, handleFinishBattle, switchActiveCharacter, syncBattleUi]);
+
+  // Main 60fps Loop
+  useEffect(() => {
+    let rafId = null;
+    let lastTs = performance.now();
+    let hudTick = 0;
+
+    const isBarrierOpen = (bar, pState) => {
+      if (bar.requiredDefeated && !bar.requiredDefeated.every((id) => pState.defeatedAmbushes.includes(id))) return false;
+      if (bar.requiredPuzzle && !(pState.solvedPuzzles || []).includes(bar.requiredPuzzle)) return false;
+      if (bar.requiredTarget && !(pState.activatedTargets || []).includes(bar.requiredTarget)) return false;
+      return true;
+    };
+
+    const stepExplore = (dt) => {
+      const pState = playerStateRef.current;
+      const room = TOPDOWN_ROOMS[pState.roomId];
+      const sim = roomSimRef.current;
+      if (!room) return;
+
+      pState.playTimeSec += dt;
+      sim.time += dt;
+      if (sim.saveCd > 0) sim.saveCd = Math.max(0, sim.saveCd - dt);
+      if (sim.barrierMsgCd > 0) sim.barrierMsgCd = Math.max(0, sim.barrierMsgCd - dt);
+      if (sim.cheerTimer > 0) sim.cheerTimer = Math.max(0, sim.cheerTimer - dt);
+
+      // 1. Handle Smooth In-Place 3D Perspective Flip (Top-Down <-> Side-View!)
+      if (sim.flipSeq) {
+        sim.flipSeq.timer += dt;
+        const half = sim.flipSeq.duration / 2;
+        if (sim.flipSeq.timer >= half && !sim.flipSeq.swapped) {
+          sim.flipSeq.swapped = true;
+          const nextMode = sim.flipSeq.targetMode;
+          viewModeRef.current = nextMode;
+          setViewMode(nextMode);
+          if (nextMode === 'sideview') {
+            sim.sideY = 472;
+            sim.safeX = sim.px;
+            sim.safeSideY = 472;
+            sim.vx = 0;
+            sim.vy = 0;
+            sim.grounded = true;
+            showToast('🔄 화면이 옆면(점프 가능!)으로 전환되었다! 건너편 프리즘에서 [Enter]로 복귀!');
+          } else {
+            sim.py = sim.flipSeq.targetTopY ?? 380;
+            if (room.id === 'ch1_home' && sim.px > 1680 && pState.tutorialStep < 3) {
+              pState.tutorialStep = 3;
+              syncHud();
+            }
+            showToast('🔄 위에서 보는 탑다운 시점으로 복귀!');
+          }
+        }
+        if (sim.flipSeq.timer >= sim.flipSeq.duration) {
+          sim.flipSeq = null;
+        }
+        return;
+      }
+
+      // 2. Room Fade Transition
+      if (sim.pendingRoomAction) {
+        sim.fadeAlpha = Math.min(1, sim.fadeAlpha + dt * 4.5);
+        if (sim.fadeAlpha >= 1) {
+          const act = sim.pendingRoomAction;
+          sim.pendingRoomAction = null;
+          if (act.type === 'cutscene') {
+            startCutscene(act.cutsceneKey, () => {
+              setScreen('explore');
+              loadRoom(act.targetRoom, act.targetSpawn);
+              saveGame(playerStateRef.current);
+            });
+          } else {
+            loadRoom(act.targetRoom, act.targetSpawn);
+          }
+        }
+        return;
+      } else if (sim.fadeAlpha > 0) {
+        sim.fadeAlpha = Math.max(0, sim.fadeAlpha - dt * 3.5);
+      }
+
+      // 3. Sudden Unannounced Ambush Sequence
+      if (sim.ambushSeq) {
+        sim.ambushSeq.timer += dt;
+        if (sim.ambushSeq.timer >= sim.ambushSeq.duration) {
+          const amb = sim.ambushSeq.ambush;
+          sim.ambushSeq = null;
+          let targetEnemyId = amb.enemyId;
+          if (amb.isRouteDynamicFinal) {
+            const r = getPlayerRoute(pState);
+            targetEnemyId =
+              r === 'pacifist'
+                ? 'mana_boss_pacifist'
+                : r === 'genocide'
+                ? 'mom_boss_genocide'
+                : 'villain_ch8_normal';
+          }
+          const b = createBattleState(targetEnemyId, pState, amb.id);
+          battleRef.current = b;
+          setBattleMenuIdx(0);
+          setBattleSubIdx(0);
+          setScreen('battle');
+          soundEngine.playBgm(b.enemy.bgm || 'battle_normal');
+          syncBattleUi();
+          syncHud();
+        }
+        return;
+      }
+
+      if (viewModeRef.current === 'sideview') {
+        stepSideViewInPlace(room, sim, pState, dt);
+      } else {
+        stepTopDownInPlace(room, sim, pState, dt);
+      }
+    };
+
+    // ----- TOP-DOWN MODE INSIDE SAME ROOM -----
+    const stepTopDownInPlace = (room, sim, pState, dt) => {
+      const k = keysRef.current;
+      const jp = justPressedRef.current;
+      if (sim.hurtCooldown > 0) sim.hurtCooldown = Math.max(0, sim.hurtCooldown - dt);
+      if (sim.blinkCd > 0) sim.blinkCd = Math.max(0, sim.blinkCd - dt);
+      if (sim.arrowCd > 0) sim.arrowCd = Math.max(0, sim.arrowCd - dt);
+      sim.tdSquashX += (1 - sim.tdSquashX) * Math.min(1, dt * 14);
+      sim.tdSquashY += (1 - sim.tdSquashY) * Math.min(1, dt * 14);
+      sim.afterimages = (sim.afterimages || [])
+        .map((a) => ({ ...a, life: a.life - dt }))
+        .filter((a) => a.life > 0);
+      if (sim.swingFx) {
+        sim.swingFx.life -= dt;
+        if (sim.swingFx.life <= 0) sim.swingFx = null;
+      }
+      sim.blinkFx = (sim.blinkFx || [])
+        .map((fx) => ({ ...fx, life: fx.life - dt }))
+        .filter((fx) => fx.life > 0);
+
+      const mx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      const my = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+      const hasSprint = pState.relics.includes('sprint');
+      // Always allow Sprint via Shift / R key! Sprint relic boosts top speed even further!
+      const speed = k.sprint ? (hasSprint ? 365 : 325) : hasSprint ? 255 : 220;
+
+      if (mx !== 0 || my !== 0) {
+        if (mx !== 0) {
+          sim.facing = mx;
+          sim.facingY = 0;
+        } else {
+          sim.facingY = my;
+        }
+      }
+
+      const activeChar = pState.activeChar || 'hero';
+      const activeBarriers = (room.barriers || []).filter((b) => !isBarrierOpen(b, pState));
+      const activeBridges = (room.bridges || []).filter(
+        (br) => !br.requiredTarget || (pState.activatedTargets || []).includes(br.requiredTarget)
+      );
+      const isOnLightBridge = (x, y) =>
+        activeBridges.some((br) => rectsOverlap(x + 4, y + 4, sim.pw - 8, sim.ph - 8, br.x, br.y, br.w, br.h));
+
+      // ===== FIELD SPECIAL ACTION KEY (F / E): BLINK / GRAPPLE / OBJECT STRIKE / BOW ARROW! =====
+      if (jp.fieldSkill) {
+        const pcx = sim.px + sim.pw / 2;
+        const pcy = sim.py + sim.ph / 2;
+        const dirX = mx !== 0 || my !== 0 ? mx : sim.facingY !== 0 ? 0 : sim.facing;
+        const dirY = mx !== 0 || my !== 0 ? my : sim.facingY;
+        const dLen = Math.hypot(dirX, dirY) || 1;
+        const ndx = dirX / dLen;
+        const ndy = dirY / dLen;
+
+        if (activeChar === 'mage') {
+          // ✨ Luna: Short Blink Teleport (passes over lasers, thin walls & gaps!)
+          if (sim.blinkCd <= 0) {
+            const maxDist = 152;
+            let bestX = sim.px;
+            let bestY = sim.py;
+            for (let dist = maxDist; dist >= 36; dist -= 12) {
+              const tx = Math.max(52, Math.min(room.width - 52 - sim.pw, sim.px + ndx * dist));
+              const ty = Math.max(52, Math.min(room.height - 52 - sim.ph, sim.py + ndy * dist));
+              const hitWall = [...(room.walls || []), ...activeBarriers].some((ob) =>
+                rectsOverlap(tx, ty, sim.pw, sim.ph, ob.x, ob.y, ob.w, ob.h)
+              );
+              const hitChasm =
+                !isOnLightBridge(tx, ty) &&
+                (room.chasms || []).some((ob) => rectsOverlap(tx, ty, sim.pw, sim.ph, ob.x, ob.y, ob.w, ob.h));
+              if (!hitWall && !hitChasm) {
+                bestX = tx;
+                bestY = ty;
+                break;
+              }
+            }
+            sim.blinkFx.push({ x: pcx, y: pcy, life: 0.36, color: '#c084fc' });
+            sim.px = bestX;
+            sim.py = bestY;
+            sim.tdSquashX = 0.72;
+            sim.tdSquashY = 1.32;
+            sim.blinkFx.push({ x: bestX + sim.pw / 2, y: bestY + sim.ph / 2, life: 0.36, color: '#38bdf8' });
+            sim.blinkCd = 0.72;
+            soundEngine.sfx('modeShift');
+          }
+        } else if (activeChar === 'archer') {
+          // 🏹 Kai: Shoot Magic Arrow to hit Bow Targets (🎯) and create Light Bridges / Secret Paths!
+          if (sim.arrowCd <= 0) {
+            sim.arrows.push({
+              x: pcx + ndx * 16,
+              y: pcy + ndy * 16,
+              vx: ndx * 650,
+              vy: ndy * 650,
+              life: 1.45,
+            });
+            sim.arrowCd = 0.28;
+            soundEngine.sfx('dash');
+          }
+        } else {
+          // 🔨 Hero: 1) Strike Object Launch! 2) Grappling Hook Swing! 3) Melee Swing!
+          const nearObj = (room.strikeObjects || []).find((o) => Math.hypot(pcx - o.x, pcy - o.y) < 82);
+          if (nearObj) {
+            const lx = nearObj.launchDx !== undefined ? nearObj.launchDx : ndx;
+            const ly = nearObj.launchDy !== undefined ? nearObj.launchDy : ndy;
+            const llen = Math.hypot(lx, ly) || 1;
+            sim.launchTimer = nearObj.duration || 0.56;
+            sim.launchVx = (lx / llen) * (nearObj.speed || 640);
+            sim.launchVy = (ly / llen) * (nearObj.speed || 640);
+            sim.swingFx = { x: nearObj.x, y: nearObj.y, facing: sim.facing, life: 0.28 };
+            sim.blinkFx.push({ x: nearObj.x, y: nearObj.y, life: 0.4, color: '#facc15' });
+            soundEngine.sfx('attackCrit');
+            showToast('🔨 오브제 강타 발사!! 멀리 날아간다!!', 1800);
+          } else {
+            let bestHook = null;
+            let bestDist = 275;
+            for (const hk of room.hookPoints || []) {
+              const d = Math.hypot(hk.x - pcx, hk.y - pcy);
+              if (d > 38 && d < bestDist) {
+                bestDist = d;
+                bestHook = hk;
+              }
+            }
+            if (bestHook) {
+              sim.grapple = { ax: bestHook.x, ay: bestHook.y, timer: 0, duration: 0.34, isSideView: false };
+              soundEngine.sfx('jump');
+              showToast('🪝 그래플링 훅 스윙!!', 1400);
+            } else {
+              sim.swingFx = { x: pcx + ndx * 26, y: pcy + ndy * 26, facing: sim.facing, life: 0.22 };
+              soundEngine.sfx('attackHit');
+            }
+          }
+        }
+      }
+
+      // Update Flying Bow Arrows & Check Bow Target Hits (🎯)!
+      if (sim.arrows && sim.arrows.length) {
+        const nextArrows = [];
+        for (const ar of sim.arrows) {
+          ar.x += ar.vx * dt;
+          ar.y += ar.vy * dt;
+          ar.life -= dt;
+          if (ar.life <= 0 || ar.x < 40 || ar.x > room.width - 40 || ar.y < 40 || ar.y > room.height - 40) continue;
+          const hitWall = (room.walls || []).some((w) => rectsOverlap(ar.x - 4, ar.y - 4, 8, 8, w.x, w.y, w.w, w.h));
+          if (hitWall) {
+            sim.blinkFx.push({ x: ar.x, y: ar.y, life: 0.22, color: '#94a3b8' });
+            continue;
+          }
+          let hitTarget = false;
+          for (const tgt of room.bowTargets || []) {
+            if (Math.hypot(ar.x - tgt.x, ar.y - tgt.y) < 30) {
+              hitTarget = true;
+              pState.activatedTargets = pState.activatedTargets || [];
+              if (!pState.activatedTargets.includes(tgt.id)) {
+                pState.activatedTargets.push(tgt.id);
+                sim.blinkFx.push({ x: tgt.x, y: tgt.y, life: 0.55, color: '#4ade80' });
+                soundEngine.sfx('relic');
+                saveGame(pState);
+                syncHud();
+                showToast(`🎯 ${tgt.msg || '과녁 명중!! 빛의 다리가 열렸다!!'}`, 3200);
+              } else {
+                soundEngine.sfx('menuSelect');
+              }
+              break;
+            }
+          }
+          if (!hitTarget) nextArrows.push(ar);
+        }
+        sim.arrows = nextArrows;
+      }
+
+      // Handle Active Grappling Hook Swing or Strike-Object Launch Flight (with smooth afterimages!)
+      let vx = 0;
+      let vy = 0;
+      let airborneSpecial = false;
+      if (sim.grapple && !sim.grapple.isSideView) {
+        airborneSpecial = true;
+        sim.grapple.timer += dt;
+        const dx = sim.grapple.ax - (sim.px + sim.pw / 2);
+        const dy = sim.grapple.ay - (sim.py + sim.ph / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist < 22 || sim.grapple.timer >= sim.grapple.duration) {
+          sim.grapple = null;
+          sim.tdSquashX = 1.22;
+          sim.tdSquashY = 0.8;
+        } else {
+          vx = (dx / dist) * 680;
+          vy = (dy / dist) * 680;
+          sim.afterimages.push({ x: sim.px, y: sim.py, facing: sim.facing, life: 0.2, charId: activeChar });
+        }
+      } else if (sim.launchTimer > 0) {
+        airborneSpecial = true;
+        sim.launchTimer = Math.max(0, sim.launchTimer - dt);
+        vx = sim.launchVx;
+        vy = sim.launchVy;
+        sim.afterimages.push({ x: sim.px, y: sim.py, facing: sim.facing, life: 0.22, charId: activeChar });
+        sim.dustParticles.push({
+          x: sim.px + sim.pw / 2, y: sim.py + sim.ph / 2,
+          vx: -vx * 0.15, vy: -vy * 0.15, size: 5, life: 0.25,
+        });
+      } else {
+        const len = Math.hypot(mx, my) || 1;
+        const targetVx = mx !== 0 ? (mx / len) * speed : 0;
+        const targetVy = my !== 0 ? (my / len) * speed : 0;
+        // Silky-smooth acceleration & deceleration (zero stiffness, crisp cornering!)
+        const accel = mx !== 0 || my !== 0 ? 18 : 22;
+        const blend = 1 - Math.exp(-accel * dt);
+        sim.tdVx += (targetVx - sim.tdVx) * blend;
+        sim.tdVy += (targetVy - sim.tdVy) * blend;
+        if (Math.abs(sim.tdVx) < 3 && targetVx === 0) sim.tdVx = 0;
+        if (Math.abs(sim.tdVy) < 3 && targetVy === 0) sim.tdVy = 0;
+        vx = sim.tdVx;
+        vy = sim.tdVy;
+
+        // Top-Down Moving Conveyor Floors!
+        for (const cv of room.conveyors || []) {
+          if (rectsOverlap(sim.px + 4, sim.py + 4, sim.pw - 8, sim.ph - 8, cv.x, cv.y, cv.w, cv.h)) {
+            vx += (cv.dx || 0) * (cv.speed || 125);
+            vy += (cv.dy || 0) * (cv.speed || 125);
+          }
+        }
+      }
+
+      const prevPx = sim.px;
+      const prevPy = sim.py;
+
+      if (vx !== 0 || vy !== 0) {
+        sim.animTimer += dt * (k.sprint ? 1.55 : 1.15);
+        if (Math.random() < dt * (k.sprint ? 14 : 7)) {
+          sim.dustParticles.push({
+            x: sim.px + sim.pw / 2, y: sim.py + sim.ph,
+            vx: (Math.random() - 0.5) * 35, vy: -12 - Math.random() * 20, size: k.sprint ? 5 : 4, life: 0.25,
+          });
+        }
+        if (room.isTutorialRoom && pState.tutorialStep === 0 && Math.hypot(sim.px - 140, sim.py - 260) > 60) {
+          pState.tutorialStep = 1;
+          soundEngine.sfx('menuSelect');
+          syncHud();
+        }
+      }
+
+      const activeChasms = airborneSpecial ? [] : (room.chasms || []);
+      const obstacles = [...(room.walls || []), ...activeChasms, ...activeBarriers];
+
+      sim.px += vx * dt;
+      for (const ob of obstacles) {
+        if (activeChasms.includes(ob) && isOnLightBridge(sim.px, sim.py)) continue;
+        if (rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, ob.x, ob.y, ob.w, ob.h)) {
+          if (vx > 0) sim.px = ob.x - sim.pw;
+          else if (vx < 0) sim.px = ob.x + ob.w;
+          if (ob.hint && sim.barrierMsgCd <= 0) {
+            sim.barrierMsgCd = 2.4;
+            soundEngine.sfx('playerHurt');
+            showToast(ob.hint, 3200);
+          }
+        }
+      }
+
+      sim.py += vy * dt;
+      for (const ob of obstacles) {
+        if (activeChasms.includes(ob) && isOnLightBridge(sim.px, sim.py)) continue;
+        if (rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, ob.x, ob.y, ob.w, ob.h)) {
+          if (vy > 0) sim.py = ob.y - sim.ph;
+          else if (vy < 0) sim.py = ob.y + ob.h;
+          if (ob.hint && sim.barrierMsgCd <= 0) {
+            sim.barrierMsgCd = 2.4;
+            soundEngine.sfx('playerHurt');
+            showToast(ob.hint, 3200);
+          }
+        }
+      }
+
+      // Record Deltarune caterpillar follower trail when moved!
+      if (Math.hypot(sim.px - prevPx, sim.py - prevPy) > 1.2) {
+        sim.trail = sim.trail || [];
+        sim.trail.unshift({ x: sim.px, y: sim.py, facing: sim.facing });
+        if (sim.trail.length > 36) sim.trail.length = 36;
+      }
+
+      // Smoothly interpolate Deltarune caterpillar followers toward trail waypoints!
+      sim.followerPos = sim.followerPos || {};
+      const flwList = (pState.party || ['hero']).filter((id) => id !== activeChar);
+      flwList.forEach((fId, idx) => {
+        const target = (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 10)] || {
+          x: sim.px - (idx + 1) * 28,
+          y: sim.py,
+          facing: sim.facing,
+        };
+        const cur = sim.followerPos[fId] || { x: target.x, y: target.y, facing: target.facing, speed: 0 };
+        const dx = target.x - cur.x;
+        const dy = target.y - cur.y;
+        const fBlend = 1 - Math.exp(-11 * dt);
+        cur.x += dx * fBlend;
+        cur.y += dy * fBlend;
+        cur.speed = Math.hypot(dx, dy);
+        if (Math.abs(dx) > 1.2) cur.facing = dx >= 0 ? 1 : -1;
+        sim.followerPos[fId] = cur;
+      });
+
+      // Top-Down Blue (hurts if moving!) & Orange (hurts if NOT moving!) Lasers!
+      const actualMoved = Math.hypot(sim.px - prevPx, sim.py - prevPy) > 0.45;
+      for (const lz of room.lasers || []) {
+        const lx = lz.moveAxis === 'x' ? lz.x + Math.sin(sim.time * (lz.moveSpeed || 1.6)) * (lz.moveRange || 140) : lz.x;
+        const ly = lz.moveAxis === 'y' ? lz.y + Math.sin(sim.time * (lz.moveSpeed || 1.6)) * (lz.moveRange || 120) : lz.y;
+        if (rectsOverlap(sim.px + 4, sim.py + 4, sim.pw - 8, sim.ph - 8, lx, ly, lz.w, lz.h)) {
+          const hitBlue = lz.kind === 'blue' && actualMoved;
+          const hitOrange = lz.kind === 'orange' && !actualMoved;
+          if ((hitBlue || hitOrange) && sim.hurtCooldown <= 0) {
+            pState.hp = Math.max(5, pState.hp - 7);
+            sim.hurtCooldown = 0.85;
+            soundEngine.sfx('playerHurt');
+            showToast(
+              hitBlue
+                ? '🟦 파란 레이저 피격! 움직이면 맞는다 — 딱 멈춰 서서 통과하자!'
+                : '🟧 주황 레이저 피격! 멈추면 맞는다 — 계속 움직이며 통과하자!',
+              2800
+            );
+            syncHud();
+          }
+        }
+      }
+
+      sim.dustParticles = sim.dustParticles
+        .map((p) => ({ ...p, x: p.x + p.vx * dt, y: p.y + p.vy * dt, life: p.life - dt }))
+        .filter((p) => p.life > 0);
+
+      const pcx = sim.px + sim.pw / 2;
+      const pcy = sim.py + sim.ph / 2;
+      sim.nearbyPrompt = null;
+
+      // 1. In-Place Perspective Flip Prisms ([Enter] -> flips SAME ROOM into Side-View!)
+      if (room.sideView) {
+        for (const pr of room.flipPrisms || []) {
+          if (Math.hypot(pcx - pr.x, pcy - pr.y) < 62) {
+            sim.nearbyPrompt = { x: pr.x, y: pr.y - 38, label: '[Enter] 🔄 옆면(점프맵)으로 시점 전환!' };
+            if (jp.interact) {
+              triggerPerspectiveFlip('sideview');
+              return;
+            }
+          }
+        }
+      }
+
+      // 2. Treasure Chests ([Enter])
+      for (const ch of room.chests || []) {
+        if (pState.openedChests.includes(ch.id)) continue;
+        if (Math.hypot(pcx - (ch.x + 18), pcy - (ch.y + 14)) < 58) {
+          sim.nearbyPrompt = { x: ch.x + 18, y: ch.y - 14, label: '[Enter] 보물상자 열기' };
+          if (jp.interact) {
+            pState.openedChests.push(ch.id);
+            if (ch.reward?.type === 'item') {
+              pState.inventory[ch.reward.itemId] = (pState.inventory[ch.reward.itemId] || 0) + (ch.reward.count || 1);
+            } else if (ch.reward?.type === 'weapon') {
+              if (!pState.weapons.includes(ch.reward.weaponId)) pState.weapons.push(ch.reward.weaponId);
+              pState.weaponId = ch.reward.weaponId;
+            }
+            if (ch.gold) pState.gold = (pState.gold || 0) + ch.gold;
+            if (ch.id === 'td_ch1_bandage' && pState.tutorialStep < 2) pState.tutorialStep = 2;
+            sim.cheerTimer = 0.85;
+            soundEngine.sfx('chest');
+            saveGame(pState);
+            setHasSave(true);
+            showToast(`🎁 ${ch.msg}`);
+            syncHud();
+            return;
+          }
+        }
+      }
+
+      // 3. Relics ([Enter])
+      for (const r of room.relics || []) {
+        if (pState.relics.includes(r.relicId)) continue;
+        if (Math.hypot(pcx - r.x, pcy - r.y) < 58) {
+          sim.nearbyPrompt = { x: r.x, y: r.y - 28, label: '[Enter] ✨ 소중한 물건 조사' };
+          if (jp.interact) {
+            const relic = RELIC_BY_ID[r.relicId];
+            if (!relic) continue;
+            pState.relics.push(r.relicId);
+            soundEngine.sfx('relic');
+            saveGame(pState);
+            setHasSave(true);
+            syncHud();
+            setModalDialog({
+              speaker: `✨ 유물 획득! — ${relic.owner}의 [${relic.itemName}]`,
+              portrait: 'relic',
+              expr: 'happy',
+              text: `새로운 능력 [${relic.abilityName}] 해금!!\n\n${relic.shortDesc}\n\n"${relic.story}"`,
+            });
+            return;
+          }
+        }
+      }
+
+      // 4. Save Stars ([Enter])
+      for (const sv of room.savePoints || []) {
+        if (Math.hypot(pcx - sv.x, pcy - sv.y) < 56) {
+          sim.nearbyPrompt = { x: sv.x, y: sv.y - 26, label: '[Enter] ⭐ 세이브 & HP 회복' };
+          if (jp.interact && sim.saveCd <= 0) {
+            sim.saveCd = 1.2;
+            pState.hp = pState.maxHp;
+            pState.lastSaveRoom = room.id;
+            pState.lastSaveX = sv.x;
+            pState.lastSaveY = sv.y + 34;
+            saveGame(pState);
+            setHasSave(true);
+            soundEngine.sfx('save');
+            showToast('⭐ 체력이 완전히 회복되었고, 게임이 저장되었습니다!');
+            syncHud();
+            return;
+          }
+        }
+      }
+
+      // 4.2 Interactive Top-Down Puzzles (Sequence / All-Switch / Toggle-Crystal / Push-Box)!
+      const markPuzzleSolved = (pz) => {
+        pz.solved = true;
+        pState.solvedPuzzles = pState.solvedPuzzles || [];
+        if (!pState.solvedPuzzles.includes(pz.id)) pState.solvedPuzzles.push(pz.id);
+        sim.cheerTimer = 0.85;
+        soundEngine.sfx('relic');
+        saveGame(pState);
+        showToast(`🧩 퍼즐 해결!! [${pz.title}] — 잠겨 있던 마력 문이 열렸다!!`, 3600);
+        syncHud();
+      };
+
+      for (const pz of sim.puzzles || []) {
+        // Tick active countdown timer on timed allSwitch puzzles!
+        if (!pz.solved && pz.type === 'allSwitch' && pz.timeLimit > 0 && pz.timer > 0) {
+          pz.timer = Math.max(0, pz.timer - dt);
+          if (pz.timer <= 0) {
+            pz.states = pz.states.map(() => false);
+            soundEngine.sfx('playerHurt');
+            showToast('⏱ 제한시간 초과!! 전원이 모두 꺼졌다 — 최적 경로로 다시 도전하자!', 3000);
+          }
+        }
+
+        // Hint Signpost ([Enter])
+        if (pz.sign && Math.hypot(pcx - pz.sign.x, pcy - pz.sign.y) < 58) {
+          sim.nearbyPrompt = { x: pz.sign.x, y: pz.sign.y - 28, label: `[Enter] 📜 퍼즐 수수께끼·규칙 읽기` };
+          if (jp.interact) {
+            soundEngine.sfx('menuSelect');
+            setModalDialog({
+              speaker: `📜 퍼즐 — ${pz.title}`,
+              portrait: 'relic',
+              expr: 'happy',
+              text: pz.solved ? `이미 해결한 퍼즐이다!\n\n(${pz.hint})` : pz.hint,
+            });
+            return;
+          }
+        }
+
+        if (pz.solved) continue;
+
+        // Shared Reset Pad for pushbox & toggleAll!
+        if (pz.resetPad && Math.hypot(pcx - pz.resetPad.x, pcy - pz.resetPad.y) < 48) {
+          sim.nearbyPrompt = {
+            x: pz.resetPad.x,
+            y: pz.resetPad.y - 26,
+            label: pz.type === 'pushbox' ? '[Enter] 🔄 상자 위치 초기화' : '[Enter] 🔄 크리스탈 초기화',
+          };
+          if (jp.interact) {
+            if (pz.type === 'pushbox') {
+              pz.curBoxes = pz.boxes.map((b) => ({ x: b.x, y: b.y }));
+              showToast('🔄 모든 마력 상자를 처음 위치로 되돌렸다!');
+            } else {
+              pz.states = (pz.switches || []).map((_, idx) => Boolean(pz.initialStates?.[idx]));
+              pz.step = 0;
+              showToast('🔄 크리스탈을 처음 상태로 초기화했다!');
+            }
+            soundEngine.sfx('menuMove');
+            return;
+          }
+        }
+
+        if (pz.type === 'pushbox') {
+          // Multi-Crate Sokoban! Push nearest crate with [Enter]
+          for (let bi = 0; bi < (pz.curBoxes || []).length; bi++) {
+            const box = pz.curBoxes[bi];
+            const bDist = Math.hypot(pcx - box.x, pcy - box.y);
+            if (bDist < 54) {
+              sim.nearbyPrompt = { x: box.x, y: box.y - 30, label: '[Enter] 📦 마력 상자 밀기' };
+              if (jp.interact) {
+                const dx = box.x - pcx;
+                const dy = box.y - pcy;
+                const step = 48;
+                let nx = box.x;
+                let ny = box.y;
+                if (Math.abs(dx) >= Math.abs(dy)) nx += dx >= 0 ? step : -step;
+                else ny += dy >= 0 ? step : -step;
+                const hitsOtherBox = pz.curBoxes.some(
+                  (ob, oi) => oi !== bi && rectsOverlap(nx - 18, ny - 18, 36, 36, ob.x - 18, ob.y - 18, 36, 36)
+                );
+                const blocked =
+                  hitsOtherBox ||
+                  nx < 72 || nx > room.width - 72 || ny < 72 || ny > room.height - 72 ||
+                  (room.walls || []).some((w) => rectsOverlap(nx - 18, ny - 18, 36, 36, w.x, w.y, w.w, w.h)) ||
+                  (room.chasms || []).some((c) => rectsOverlap(nx - 18, ny - 18, 36, 36, c.x, c.y, c.w, c.h));
+                if (!blocked) {
+                  box.x = nx;
+                  box.y = ny;
+                  // Gentle magnetic snap onto any unoccupied target pad within 32px
+                  for (const pad of pz.pads || []) {
+                    const occupied = pz.curBoxes.some((ob, oi) => oi !== bi && Math.hypot(ob.x - pad.x, ob.y - pad.y) < 20);
+                    if (!occupied && Math.hypot(box.x - pad.x, box.y - pad.y) < 32) {
+                      box.x = pad.x;
+                      box.y = pad.y;
+                    }
+                  }
+                  soundEngine.sfx('jump');
+                  const allOnPads = (pz.pads || []).every((pad) =>
+                    pz.curBoxes.some((b) => Math.hypot(b.x - pad.x, b.y - pad.y) < 24)
+                  );
+                  if (allOnPads) {
+                    markPuzzleSolved(pz);
+                  } else {
+                    const placed = (pz.pads || []).filter((pad) =>
+                      pz.curBoxes.some((b) => Math.hypot(b.x - pad.x, b.y - pad.y) < 24)
+                    ).length;
+                    if (placed > 0 && (pz.pads || []).length > 1) {
+                      showToast(`📦 상자 배치 완료! (${placed}/${pz.pads.length})`, 1600);
+                    }
+                  }
+                } else {
+                  soundEngine.sfx('menuMove');
+                  showToast('벽이나 다른 상자에 막혔다! [🔄 초기화]로 다시 시도할 수 있다!');
+                }
+                return;
+              }
+            }
+          }
+        } else {
+          // Switch-based puzzles: 'sequence' | 'allSwitch' | 'toggleAll'
+          for (let si = 0; si < (pz.switches || []).length; si++) {
+            const sw = pz.switches[si];
+            if (Math.hypot(pcx - sw.x, pcy - sw.y) < 54) {
+              sim.nearbyPrompt = { x: sw.x, y: sw.y - 28, label: `[Enter] 🔘 ${sw.label} 작동` };
+              if (jp.interact) {
+                if (pz.type === 'sequence') {
+                  const expectedIdx = pz.order[pz.step];
+                  if (si === expectedIdx) {
+                    pz.states[si] = true;
+                    pz.step += 1;
+                    soundEngine.sfx('menuSelect');
+                    if (pz.step >= pz.order.length) {
+                      markPuzzleSolved(pz);
+                    } else {
+                      showToast(`✅ [${sw.label}] 공명 성공! (${pz.step}/${pz.order.length})`);
+                    }
+                  } else {
+                    pz.step = 0;
+                    pz.states = pz.states.map(() => false);
+                    soundEngine.sfx('playerHurt');
+                    showToast(`❌ 암호 순서가 틀렸다! 스위치가 초기화되었다 — 표지판 수수께끼를 다시 추리하자!`);
+                  }
+                } else if (pz.type === 'allSwitch') {
+                  if (!pz.states[si]) {
+                    const wasZero = pz.states.every((s) => !s);
+                    pz.states[si] = true;
+                    if (wasZero && pz.timeLimit > 0) {
+                      pz.timer = pz.timeLimit;
+                    }
+                    soundEngine.sfx('menuSelect');
+                    const onCount = pz.states.filter(Boolean).length;
+                    if (onCount >= pz.states.length) {
+                      pz.timer = 0;
+                      markPuzzleSolved(pz);
+                    } else {
+                      const timeHint = pz.timeLimit > 0 ? ` · 남은 시간 ${pz.timer.toFixed(1)}초!` : '';
+                      showToast(`⚡ 전원 작동! (${onCount}/${pz.states.length}${timeHint})`);
+                    }
+                  }
+                } else if (pz.type === 'toggleAll') {
+                  // Graph / 2D-Grid / Linear Lights-Out!
+                  const targets = Array.isArray(sw.links)
+                    ? sw.links
+                    : [si - 1, si, si + 1].filter((k) => k >= 0 && k < pz.switches.length);
+                  for (const ti of targets) {
+                    if (ti >= 0 && ti < pz.states.length) pz.states[ti] = !pz.states[ti];
+                  }
+                  soundEngine.sfx('modeShift');
+                  if (pz.states.every(Boolean)) {
+                    markPuzzleSolved(pz);
+                  } else {
+                    const onCount = pz.states.filter(Boolean).length;
+                    showToast(`💎 크리스탈 반전! (켜짐 ${onCount}/${pz.states.length})`);
+                  }
+                }
+                return;
+              }
+            }
+          }
+        }
+      }
+
+      // 4.5 Companion Recruitment NPCs, Shopkeeper & Peaceful / Void NPCs ([Enter])
+      for (const npc of room.npcs || []) {
+        if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
+        const targetY = npc.interactY ?? npc.y;
+        const reach = npc.isShopkeeper ? 92 : 76;
+        if (Math.hypot(pcx - npc.x, pcy - targetY) < reach) {
+          sim.nearbyPrompt = {
+            x: npc.x,
+            y: npc.y - 38,
+            label: npc.isShopkeeper
+              ? '[Enter] 🏪 차원 상점 열기 (구매 · 대화)'
+              : npc.recruitMember
+              ? `[Enter] ✨ 동료 [${npc.name}] 합류!`
+              : npc.isWorldRestore
+              ? '[Enter] ✨ 세계 복원 (Ch.1~4 되돌리기)'
+              : `[Enter] 💬 ${npc.name}와 대화`,
+          };
+          if (jp.interact) {
+            if (npc.isShopkeeper) {
+              soundEngine.sfx('menuSelect');
+              const isGeno = getPlayerRoute(pState) === 'genocide';
+              setShopTab('gear');
+              setShopSpeech(
+                isGeno
+                  ? '...으음, 자네에게서 엄청난 한기가 느껴지는군. ...골드만 내면 무기와 방어구는 팔겠지만, 조심하게나.'
+                  : '허허, 어서 오게! 여긴 신비한 차원 상점이라네. 상점 특제 무기와 방어구, 회복 아이템까지 전부 구경해 보게나!'
+              );
+              setShopOpen(true);
+              return;
+            }
+            if (npc.recruitMember) {
+              pState.party = Array.isArray(pState.party) ? pState.party : ['hero'];
+              if (!pState.party.includes(npc.recruitMember)) pState.party.push(npc.recruitMember);
+              soundEngine.sfx('relic');
+              sim.cheerTimer = 1.6;
+              saveGame(pState);
+              syncHud();
+              if (npc.recruitMember === 'mage') {
+                // Ryuna joins and walks the player through her detailed 6-part tutorial!
+                const curBgm = room.bgm || 'ch4_hideout';
+                startCutscene('ryuna_detailed_tutorial', () => {
+                  setScreen('explore');
+                  soundEngine.playBgm(curBgm);
+                  roomSimRef.current.cheerTimer = 1.8;
+                  showToast('🎉 [류나] 합류 & 상세 튜토리얼 완료! [Q] 교체 · [F] ✨ 짧은 순간이동!', 4500);
+                  syncHud();
+                });
+                return;
+              }
+              setModalDialog({
+                speaker: `✨ 새 동료 합류!! — ${npc.name}`,
+                portrait: npc.portrait || 'hero',
+                expr: npc.expr || 'happy',
+                text: npc.text,
+              });
+              showToast(`🎉 [${npc.name}]이(가) 파티에 합류했다! [Q] 캐릭터 교체 · [F] 특수 능력!`, 4200);
+              return;
+            }
+            if (npc.isWorldRestore) {
+              soundEngine.sfx('mercy');
+              const restored = resetWorldAfterGenocide();
+              setMeta(restored);
+              setHasSave(false);
+              setScreen('title');
+              soundEngine.playBgm('title');
+              showToast('✨ 사라졌던 Ch.1 ~ Ch.4의 세계가 복원되었습니다!', 4200);
+              return;
+            }
+            soundEngine.sfx('menuSelect');
+            setModalDialog({
+              speaker: npc.name,
+              portrait: npc.portrait || 'hero',
+              expr: npc.expr || 'happy',
+              text: npc.text,
+            });
+            return;
+          }
+        }
+      }
+
+      // 5. Visible Map Bosses (Sight-Triggered Pre-Battle Dialogue!) & Normal Sudden Ambushes!
+      for (const amb of room.ambushes || []) {
+        if (pState.defeatedAmbushes.includes(amb.id)) continue;
+        if (amb.isBoss && amb.bossX !== undefined && amb.preBattleDialog) {
+          const dist = Math.hypot(pcx - amb.bossX, pcy - amb.bossY);
+          const inSight = dist < (amb.sightRange || 230) || rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, amb.x, amb.y, amb.w, amb.h);
+          if (inSight) {
+            const curRoute = getPlayerRoute(pState);
+            const chosenDialog =
+              curRoute === 'genocide' && amb.genocideDialog
+                ? amb.genocideDialog
+                : curRoute === 'pacifist' && amb.pacifistDialog
+                ? amb.pacifistDialog
+                : amb.preBattleDialog;
+            sim.facing = amb.bossX >= pcx ? 1 : -1;
+            soundEngine.sfx('alert');
+            setBossIntro({ ambush: amb, lines: chosenDialog, idx: 0, typedLen: 0 });
+            return;
+          }
+        } else if (rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, amb.x, amb.y, amb.w, amb.h)) {
+          sim.ambushSeq = { ambush: amb, timer: 0, duration: 0.92 };
+          soundEngine.sfx('alert');
+          showToast(amb.warningText, 2400);
+          return;
+        }
+      }
+
+      // 6. Room Portals ([Enter])
+      for (const pt of room.portals || []) {
+        if (rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, pt.x - 14, pt.y - 14, pt.w + 28, pt.h + 28)) {
+          const targetRm = pt.targetRoom ? TOPDOWN_ROOMS[pt.targetRoom] : null;
+          const isUnvisitedNextChapter =
+            !pt.isShopEntrance &&
+            !pt.isShopExit &&
+            !pt.isSideMapEntrance &&
+            targetRm &&
+            typeof targetRm.chapter === 'number' &&
+            targetRm.chapter !== room.chapter &&
+            !(pState.visitedRooms || []).includes(pt.targetRoom);
+          const portalDisplayLabel = isUnvisitedNextChapter ? `▶ Ch.${targetRm.chapter} ???` : pt.label;
+          sim.nearbyPrompt = { x: pt.x + pt.w / 2, y: pt.y - 22, label: `[Enter] ${portalDisplayLabel}` };
+          if (jp.interact) {
+            if (pt.requiredDefeated && !pt.requiredDefeated.every((id) => pState.defeatedAmbushes.includes(id))) {
+              if (sim.barrierMsgCd <= 0) {
+                sim.barrierMsgCd = 2.0;
+                showToast('🔒 먼저 이 챕터의 보스를 정화해야 다음 챕터로 갈 수 있다!');
+              }
+              return;
+            }
+            soundEngine.sfx('menuSelect');
+            if (pt.isShopEntrance) {
+              shopReturnRef.current = {
+                roomId: room.id,
+                x: Math.max(64, Math.min(room.width - 96, pt.x + pt.w / 2 - 14)),
+                y: pt.y + pt.h + 26,
+              };
+              sim.pendingRoomAction = { type: 'room', targetRoom: 'shop_room', targetSpawn: pt.targetSpawn };
+              showToast('🏪 신비한 차원 상점 공간으로 들어간다...!', 2400);
+              return;
+            }
+            if (pt.isShopExit) {
+              const ret = shopReturnRef.current || { roomId: 'ch1_home', x: 350, y: 140 };
+              sim.pendingRoomAction = { type: 'room', targetRoom: ret.roomId, targetSpawn: { x: ret.x, y: ret.y } };
+              showToast('🚪 원래 있던 모험 공간으로 돌아간다!', 2200);
+              return;
+            }
+            // Pacifist world: Ch.4 Hideout vanished! Ch.3 exit leads directly to Ch.0 Epilogue!
+            if (pt.targetRoom === 'ch4_hideout' && metaRef.current?.lastEnding === 'pacifist') {
+              sim.pendingRoomAction = { type: 'room', targetRoom: 'ch0_epilogue', targetSpawn: { x: 180, y: 380 } };
+              return;
+            }
+            sim.pendingRoomAction = pt.cutsceneBefore
+              ? { type: 'cutscene', cutsceneKey: pt.cutsceneBefore, targetRoom: pt.targetRoom, targetSpawn: pt.targetSpawn }
+              : { type: 'room', targetRoom: pt.targetRoom, targetSpawn: pt.targetSpawn };
+            return;
+          }
+        }
+      }
+
+      const vw = viewRef.current.w;
+      const vh = viewRef.current.h;
+      const targetCamX = Math.max(0, Math.min(Math.max(0, room.width - vw), pcx - vw / 2));
+      const targetCamY = Math.max(0, Math.min(Math.max(0, room.height - vh), pcy - vh / 2));
+      sim.cameraX += (targetCamX - sim.cameraX) * Math.min(1, dt * 8);
+      sim.cameraY += (targetCamY - sim.cameraY) * Math.min(1, dt * 8);
+    };
+
+    // ----- SIDE-VIEW (옆면) MODE INSIDE THE EXACT SAME ROOM! -----
+    const stepSideViewInPlace = (room, sim, pState, dt) => {
+      const sv = room.sideView;
+      if (!sv) return;
+
+      sim.squashX += (1 - sim.squashX) * Math.min(1, dt * 15);
+      sim.squashY += (1 - sim.squashY) * Math.min(1, dt * 15);
+      if (sim.hurtCooldown > 0) sim.hurtCooldown = Math.max(0, sim.hurtCooldown - dt);
+      if (sim.dashCd > 0) sim.dashCd = Math.max(0, sim.dashCd - dt);
+      if (sim.coyoteTimer > 0) sim.coyoteTimer = Math.max(0, sim.coyoteTimer - dt);
+
+      for (const mp of sim.movingPlatforms) {
+        const px = mp.curX;
+        const py = mp.curY;
+        if (mp.moveAxis === 'x') mp.curX = mp.baseX + Math.sin(sim.time * mp.moveSpeed) * mp.moveRange;
+        else mp.curY = mp.baseY + Math.sin(sim.time * mp.moveSpeed) * mp.moveRange;
+        mp.dx = mp.curX - px;
+        mp.dy = mp.curY - py;
+      }
+
+      for (const cp of sim.crumblePlatforms || []) {
+        if (cp.state === 'shaking') {
+          cp.timer -= dt;
+          if (cp.timer <= 0) {
+            cp.state = 'gone';
+            cp.timer = 2.2;
+          }
+        } else if (cp.state === 'gone') {
+          cp.timer -= dt;
+          if (cp.timer <= 0) {
+            cp.state = 'solid';
+            cp.timer = 0;
+          }
+        }
+      }
+      for (const orb of sim.jumpOrbs || []) {
+        if (orb.cooldown > 0) orb.cooldown = Math.max(0, orb.cooldown - dt);
+      }
+
+      const solids = [];
+      for (const p of sv.platforms) if (p.kind !== 'moving' && p.kind !== 'crumble') solids.push(p);
+      for (const mp of sim.movingPlatforms) {
+        solids.push({ x: mp.curX, y: mp.curY, w: mp.w, h: mp.h, kind: 'moving', dx: mp.dx, dy: mp.dy });
+      }
+      for (const cp of sim.crumblePlatforms || []) {
+        if (cp.state !== 'gone') solids.push(cp);
+      }
+
+      const k = keysRef.current;
+      const jp = justPressedRef.current;
+      const hasSprint = pState.relics.includes('sprint');
+      const hasDoubleJump = pState.relics.includes('doubleJump');
+      const hasDash = pState.relics.includes('airDash');
+      const hasWallJump = pState.relics.includes('wallJump');
+      const hasGlide = pState.relics.includes('flightBoost');
+
+      // Check nearby Side-View interactables first so [Enter] interacts when next to a prism/chest/relic,
+      // and jumps freely everywhere else!
+      const prePcx = sim.px + sim.pw / 2;
+      const prePcy = sim.sideY + sim.sidePh / 2;
+      if (jp.interact) {
+        for (const pr of room.flipPrisms || []) {
+          if (Math.hypot(prePcx - pr.x, prePcy - pr.sideY) < 64) {
+            triggerPerspectiveFlip('topdown', pr.y);
+            return;
+          }
+        }
+        for (const ch of sv.chests || []) {
+          if (pState.openedChests.includes(ch.id)) continue;
+          if (Math.hypot(prePcx - (ch.x + 20), prePcy - (ch.y + 16)) < 58) {
+            pState.openedChests.push(ch.id);
+            if (ch.reward.type === 'item') pState.inventory[ch.reward.itemId] = (pState.inventory[ch.reward.itemId] || 0) + ch.reward.count;
+            else if (ch.reward.type === 'weapon') {
+              if (!pState.weapons.includes(ch.reward.weaponId)) pState.weapons.push(ch.reward.weaponId);
+              pState.weaponId = ch.reward.weaponId;
+            }
+            soundEngine.sfx('chest');
+            saveGame(pState);
+            showToast(`🎁 ${ch.msg}`);
+            syncHud();
+            return;
+          }
+        }
+        for (const r of sv.relics || []) {
+          if (pState.relics.includes(r.relicId)) continue;
+          if (Math.hypot(prePcx - r.x, prePcy - r.y) < 52) {
+            const relic = RELIC_BY_ID[r.relicId];
+            pState.relics.push(r.relicId);
+            soundEngine.sfx('relic');
+            saveGame(pState);
+            syncHud();
+            setModalDialog({
+              speaker: `✨ 숨겨진 유물 발견! — ${relic.owner}의 [${relic.itemName}]`,
+              portrait: 'relic',
+              expr: 'happy',
+              text: `새로운 능력 [${relic.abilityName}] 해금!!\n\n${relic.shortDesc}\n\n"${relic.story}"`,
+            });
+            return;
+          }
+        }
+      }
+
+      const moveX = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      if (moveX !== 0) sim.facing = moveX;
+      if (sim.blinkCd > 0) sim.blinkCd = Math.max(0, sim.blinkCd - dt);
+      if (sim.swingFx) {
+        sim.swingFx.life -= dt;
+        if (sim.swingFx.life <= 0) sim.swingFx = null;
+      }
+      sim.blinkFx = (sim.blinkFx || [])
+        .map((fx) => ({ ...fx, life: fx.life - dt }))
+        .filter((fx) => fx.life > 0);
+
+      const activeChar = pState.activeChar || 'hero';
+
+      // Side-View Field Special Ability (F / E): Blink / Grappling Hook Swing / Object Strike Launch / Bow Hop!
+      if (jp.fieldSkill) {
+        const scx = sim.px + sim.pw / 2;
+        const scy = sim.sideY + sim.sidePh / 2;
+        if (activeChar === 'mage' && sim.blinkCd <= 0) {
+          sim.blinkFx.push({ x: scx, y: scy, life: 0.35, color: '#c084fc' });
+          sim.px = Math.max(52, Math.min(room.width - 52 - sim.pw, sim.px + sim.facing * 148));
+          sim.vy = Math.min(sim.vy, -120);
+          sim.blinkFx.push({ x: sim.px + sim.pw / 2, y: sim.sideY + sim.sidePh / 2, life: 0.35, color: '#38bdf8' });
+          sim.blinkCd = 0.72;
+          soundEngine.sfx('modeShift');
+        } else if (activeChar === 'hero') {
+          const nearObj = (sv.strikeObjects || []).find((o) => Math.hypot(scx - o.x, scy - o.y) < 82);
+          if (nearObj) {
+            sim.launchTimer = 0.42;
+            sim.launchVx = (nearObj.dir || sim.facing) * 580;
+            sim.vy = -650;
+            sim.grounded = false;
+            sim.jumpsLeft = Math.max(sim.jumpsLeft, 1);
+            sim.swingFx = { x: nearObj.x, y: nearObj.y, facing: sim.facing, life: 0.28 };
+            sim.blinkFx.push({ x: nearObj.x, y: nearObj.y, life: 0.38, color: '#facc15' });
+            soundEngine.sfx('attackCrit');
+            showToast('🔨 오브제 강타 슈퍼 도약!!', 1600);
+          } else {
+            let bestHook = null;
+            let bestD = 280;
+            for (const hk of sv.hookPoints || []) {
+              const d = Math.hypot(hk.x - scx, hk.y - scy);
+              if (d > 32 && d < bestD) {
+                bestD = d;
+                bestHook = hk;
+              }
+            }
+            if (bestHook) {
+              sim.grapple = { ax: bestHook.x, ay: bestHook.y, timer: 0, duration: 0.34, isSideView: true };
+              sim.grounded = false;
+              soundEngine.sfx('jump');
+            } else {
+              sim.swingFx = { x: scx + sim.facing * 28, y: scy, facing: sim.facing, life: 0.22 };
+              soundEngine.sfx('attackHit');
+            }
+          }
+        } else if (activeChar === 'archer') {
+          sim.vy = Math.min(sim.vy, -240);
+          sim.blinkFx.push({ x: scx + sim.facing * 26, y: scy, life: 0.25, color: '#4ade80' });
+          soundEngine.sfx('dash');
+        }
+      }
+
+      if (hasDash && jp.dash && sim.dashCd <= 0) {
+        sim.dashTimer = 0.19;
+        sim.dashCd = 0.62;
+        sim.dashDir = moveX !== 0 ? moveX : sim.facing;
+        soundEngine.sfx('dash');
+      }
+
+      if (sim.grapple && sim.grapple.isSideView) {
+        sim.grapple.timer += dt;
+        const dx = sim.grapple.ax - (sim.px + sim.pw / 2);
+        const dy = sim.grapple.ay - (sim.sideY + sim.sidePh / 2);
+        const dist = Math.hypot(dx, dy);
+        if (dist < 26 || sim.grapple.timer >= sim.grapple.duration) {
+          sim.grapple = null;
+          sim.vy = -440;
+          sim.vx = sim.facing * 320;
+          sim.jumpsLeft = Math.max(sim.jumpsLeft, 1);
+        } else {
+          sim.vx = (dx / dist) * 690;
+          sim.vy = (dy / dist) * 690;
+        }
+      } else if (sim.launchTimer > 0) {
+        sim.launchTimer = Math.max(0, sim.launchTimer - dt);
+        sim.vx = sim.launchVx;
+        sim.vy += 1200 * dt;
+      } else if (sim.dashTimer > 0) {
+        sim.dashTimer -= dt;
+        sim.vx = sim.dashDir * 650;
+        sim.vy = 0;
+        sim.afterimages.push({ x: sim.px, y: sim.sideY, facing: sim.facing, life: 0.24 });
+      } else {
+        // Always allow Sprint via Shift / R in Side-View!
+        const activeSideChar = pState.activeChar || 'hero';
+        const charSpeedMult = activeSideChar === 'archer' ? 1.07 : activeSideChar === 'mage' ? 0.97 : 1;
+        const targetSpeed = (k.sprint ? (hasSprint ? 390 : 345) : hasSprint ? 280 : 240) * charSpeedMult;
+        sim.vx = moveX * targetSpeed;
+        let grav = activeSideChar === 'mage' && sim.vy > 0 ? 1080 : activeSideChar === 'archer' ? 1580 : 1480;
+        if (hasGlide && sim.vy > 0 && (k.jump || k.up || k.interact)) grav = activeSideChar === 'mage' ? 380 : 460;
+        sim.vy += grav * dt;
+
+        // Side-View Updraft Wind Zones!
+        for (const wz of sv.windZones || []) {
+          if (rectsOverlap(sim.px, sim.sideY, sim.pw, sim.sidePh, wz.x, wz.y, wz.w, wz.h)) {
+            sim.vy -= (wz.lift || 2350) * dt;
+            if (sim.vy < -410) sim.vy = -410;
+            sim.jumpsLeft = Math.max(sim.jumpsLeft, 1);
+          }
+        }
+        if (sim.vy > 820) sim.vy = 820;
+
+        if (jp.jump) {
+          const charJumpVy = activeSideChar === 'archer' ? -598 : activeSideChar === 'mage' ? -555 : -575;
+          const charSquashX = activeSideChar === 'archer' ? 0.72 : activeSideChar === 'mage' ? 0.88 : 0.78;
+          const charSquashY = activeSideChar === 'archer' ? 1.32 : activeSideChar === 'mage' ? 1.15 : 1.25;
+          if (sim.grounded || sim.coyoteTimer > 0) {
+            sim.vy = charJumpVy;
+            sim.grounded = false;
+            sim.coyoteTimer = 0;
+            sim.jumpsLeft = hasDoubleJump ? 1 : 0;
+            sim.squashX = charSquashX;
+            sim.squashY = charSquashY;
+            soundEngine.sfx('jump');
+          } else if (hasWallJump && sim.onWallDir !== 0) {
+            sim.vy = -560;
+            sim.vx = -sim.onWallDir * 360;
+            sim.jumpsLeft = hasDoubleJump ? 1 : 0;
+            soundEngine.sfx('doubleJump');
+          } else if (hasDoubleJump && sim.jumpsLeft > 0) {
+            sim.vy = activeSideChar === 'mage' ? -525 : -555;
+            sim.jumpsLeft -= 1;
+            sim.squashX = charSquashX;
+            sim.squashY = charSquashY;
+            soundEngine.sfx('doubleJump');
+          }
+        }
+      }
+
+      sim.px += sim.vx * dt;
+      if (sim.px < 52) sim.px = 52;
+      if (sim.px + sim.pw > room.width - 52) sim.px = room.width - 52 - sim.pw;
+      sim.onWallDir = 0;
+
+      const prevBottom = sim.sideY + sim.sidePh;
+      const wasGrounded = sim.grounded;
+      sim.sideY += sim.vy * dt;
+      sim.grounded = false;
+
+      for (const s of solids) {
+        const isOneWay = s.kind === 'platform' || s.kind === 'moving' || s.kind === 'crumble';
+        if (rectsOverlap(sim.px, sim.sideY, sim.pw, sim.sidePh, s.x, s.y, s.w, s.h)) {
+          if (isOneWay) {
+            if (sim.vy >= 0 && prevBottom <= s.y + 12 && !k.down) {
+              sim.sideY = s.y - sim.sidePh;
+              sim.vy = 0;
+              sim.grounded = true;
+              if (s.dx) sim.px += s.dx;
+              if (s.dy) sim.sideY += s.dy;
+              if (s.kind === 'crumble' && s.state === 'solid') {
+                s.state = 'shaking';
+                s.timer = 0.62;
+                soundEngine.sfx('menuMove');
+              }
+            }
+          } else if (sim.vy >= 0 && prevBottom <= s.y + 20) {
+            sim.sideY = s.y - sim.sidePh;
+            if (s.kind === 'bounce') {
+              sim.vy = -785;
+              sim.grounded = false;
+              sim.jumpsLeft = hasDoubleJump ? 1 : 0;
+              sim.squashX = 0.72;
+              sim.squashY = 1.35;
+              soundEngine.sfx('bounce');
+            } else {
+              sim.vy = 0;
+              sim.grounded = true;
+              if (s.kind === 'floor') { sim.safeX = sim.px; sim.safeSideY = sim.sideY; }
+            }
+          } else if (sim.vy < 0) {
+            sim.sideY = s.y + s.h;
+            sim.vy = 0;
+          }
+        }
+      }
+
+      if (!wasGrounded && sim.grounded) { sim.squashX = 1.25; sim.squashY = 0.76; }
+      if (sim.grounded) { sim.coyoteTimer = 0.11; sim.jumpsLeft = hasDoubleJump ? 1 : 0; }
+      if (Math.abs(sim.vx) > 20 && sim.grounded) sim.animTimer += dt * 1.2;
+
+      sim.afterimages = sim.afterimages.map((a) => ({ ...a, life: a.life - dt })).filter((a) => a.life > 0);
+
+      // Side-View Mid-Air Jump/Dash Reset Crystals!
+      const orbPcx = sim.px + sim.pw / 2;
+      const orbPcy = sim.sideY + sim.sidePh / 2;
+      for (const orb of sim.jumpOrbs || []) {
+        if (orb.cooldown > 0) continue;
+        if (Math.hypot(orbPcx - orb.x, orbPcy - orb.y) < 34) {
+          orb.cooldown = 2.2;
+          sim.jumpsLeft = Math.max(hasDoubleJump ? 2 : 1, 1);
+          sim.dashCd = 0;
+          sim.vy = Math.min(sim.vy, -280);
+          sim.squashX = 0.78;
+          sim.squashY = 1.24;
+          soundEngine.sfx('relic');
+        }
+      }
+
+      // Side-View Moving Sawblade Hazards!
+      for (const mh of sv.movingHazards || []) {
+        const hx = mh.moveAxis === 'x' ? mh.x + Math.sin(sim.time * (mh.moveSpeed || 2.1)) * (mh.moveRange || 90) : mh.x;
+        const hy = mh.moveAxis === 'y' ? mh.y + Math.sin(sim.time * (mh.moveSpeed || 2.1)) * (mh.moveRange || 75) : mh.y;
+        if (Math.hypot(orbPcx - hx, orbPcy - hy) < (mh.r || 16) + 12 && sim.hurtCooldown <= 0) {
+          pState.hp = Math.max(10, pState.hp - 6);
+          sim.hurtCooldown = 0.9;
+          sim.px = sim.safeX;
+          sim.sideY = sim.safeSideY - 12;
+          sim.vx = 0;
+          sim.vy = 0;
+          soundEngine.sfx('playerHurt');
+          showToast('⚙️ 회전 마력 톱니에 닿았다! 타이밍을 보고 다시 뛰어넘자!');
+          syncHud();
+        }
+      }
+
+      for (const hz of sv.hazards || []) {
+        if (rectsOverlap(sim.px + 4, sim.sideY + 4, sim.pw - 8, sim.sidePh - 6, hz.x, hz.y, hz.w, hz.h)) {
+          if (sim.hurtCooldown <= 0) {
+            pState.hp = Math.max(10, pState.hp - 6);
+            sim.hurtCooldown = 0.9;
+            sim.px = sim.safeX;
+            sim.sideY = sim.safeSideY - 12;
+            sim.vx = 0;
+            sim.vy = 0;
+            soundEngine.sfx('playerHurt');
+            showToast('⚡ 함정에 닿았다! 다시 뛰어넘자!');
+            syncHud();
+          }
+        }
+      }
+      if (sim.sideY > sv.height + 60) {
+        sim.px = sim.safeX;
+        sim.sideY = sim.safeSideY - 12;
+        sim.vy = 0;
+      }
+
+      const pcx = sim.px + sim.pw / 2;
+      const pcy = sim.sideY + sim.sidePh / 2;
+      sim.nearbyPrompt = null;
+
+      // 1. Flip Prisms in Side-View -> [Enter] flips SAME ROOM back to Top-Down at current X!
+      for (const pr of room.flipPrisms || []) {
+        if (Math.hypot(pcx - pr.x, pcy - pr.sideY) < 64) {
+          sim.nearbyPrompt = { x: pr.x, y: pr.sideY - 40, label: '[Enter] 🔄 탑다운 시점으로 복귀!' };
+          if (jp.interact) {
+            triggerPerspectiveFlip('topdown', pr.y);
+            return;
+          }
+        }
+      }
+
+      // 2. Side-View High Chests ([Enter])
+      for (const ch of sv.chests || []) {
+        if (pState.openedChests.includes(ch.id)) continue;
+        if (Math.hypot(pcx - (ch.x + 20), pcy - (ch.y + 16)) < 58) {
+          sim.nearbyPrompt = { x: ch.x + 20, y: ch.y - 16, label: '[Enter] 상자 열기' };
+          if (jp.interact) {
+            pState.openedChests.push(ch.id);
+            if (ch.reward.type === 'item') pState.inventory[ch.reward.itemId] = (pState.inventory[ch.reward.itemId] || 0) + ch.reward.count;
+            else if (ch.reward.type === 'weapon') {
+              if (!pState.weapons.includes(ch.reward.weaponId)) pState.weapons.push(ch.reward.weaponId);
+              pState.weaponId = ch.reward.weaponId;
+            }
+            soundEngine.sfx('chest');
+            saveGame(pState);
+            showToast(`🎁 ${ch.msg}`);
+            syncHud();
+            return;
+          }
+        }
+      }
+
+      // 3. Hidden Elevated Relics ([Enter] or direct touch!)
+      for (const r of sv.relics || []) {
+        if (pState.relics.includes(r.relicId)) continue;
+        if (Math.hypot(pcx - r.x, pcy - r.y) < 52) {
+          sim.nearbyPrompt = { x: r.x, y: r.y - 28, label: '[Enter] ✨ 숨겨진 유물 획득!' };
+          if (jp.interact || Math.hypot(pcx - r.x, pcy - r.y) < 30) {
+            const relic = RELIC_BY_ID[r.relicId];
+            pState.relics.push(r.relicId);
+            soundEngine.sfx('relic');
+            saveGame(pState);
+            syncHud();
+            setModalDialog({
+              speaker: `✨ 숨겨진 유물 발견! — ${relic.owner}의 [${relic.itemName}]`,
+              portrait: 'relic',
+              expr: 'happy',
+              text: `새로운 능력 [${relic.abilityName}] 해금!!\n\n${relic.shortDesc}\n\n"${relic.story}"`,
+            });
+            return;
+          }
+        }
+      }
+
+      const vw = viewRef.current.w;
+      const targetCam = Math.max(0, Math.min(Math.max(0, room.width - vw), sim.px - vw * 0.42));
+      sim.cameraX += (targetCam - sim.cameraX) * Math.min(1, dt * 8);
+    };
+
+    const renderTopDownLayer = (ctx, room, sim, pState, vw, vh) => {
+      ctx.fillStyle = '#05070f';
+      ctx.fillRect(0, 0, vw, vh);
+
+      ctx.save();
+      const offsetX = room.width < vw ? Math.floor((vw - room.width) / 2) : -Math.round(sim.cameraX);
+      const offsetY = room.height < vh ? Math.floor((vh - room.height) / 2) : -Math.round(sim.cameraY);
+      ctx.translate(offsetX, offsetY);
+
+      drawTopDownFloor(ctx, room, sim.time);
+
+      // Top-Down Moving Conveyor Floors (움직이는 바닥!)
+      for (const cv of room.conveyors || []) {
+        ctx.save();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(cv.x, cv.y, cv.w, cv.h);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(cv.x, cv.y, cv.w, cv.h);
+
+        // Clip moving chevron stripes inside conveyor rect
+        ctx.beginPath();
+        ctx.rect(cv.x + 2, cv.y + 2, cv.w - 4, cv.h - 4);
+        ctx.clip();
+
+        const spd = (cv.speed || 125) * 0.55;
+        const step = 34;
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.55)';
+        ctx.lineWidth = 3;
+        if (Math.abs(cv.dx || 0) >= Math.abs(cv.dy || 0)) {
+          const dir = (cv.dx || 1) >= 0 ? 1 : -1;
+          const off = ((sim.time * spd * dir) % step + step) % step;
+          for (let sx = cv.x - step + off; sx < cv.x + cv.w + step; sx += step) {
+            const midY = cv.y + cv.h / 2;
+            ctx.beginPath();
+            ctx.moveTo(sx - 8 * dir, cv.y + 8);
+            ctx.lineTo(sx + 8 * dir, midY);
+            ctx.lineTo(sx - 8 * dir, cv.y + cv.h - 8);
+            ctx.stroke();
+          }
+        } else {
+          const dir = (cv.dy || 1) >= 0 ? 1 : -1;
+          const off = ((sim.time * spd * dir) % step + step) % step;
+          for (let sy = cv.y - step + off; sy < cv.y + cv.h + step; sy += step) {
+            const midX = cv.x + cv.w / 2;
+            ctx.beginPath();
+            ctx.moveTo(cv.x + 8, sy - 8 * dir);
+            ctx.lineTo(midX, sy + 8 * dir);
+            ctx.lineTo(cv.x + cv.w - 8, sy - 8 * dir);
+            ctx.stroke();
+          }
+        }
+        ctx.restore();
+
+        // Subtle label above conveyor
+        const arrow = (cv.dx || 0) > 0 ? '▶▶' : (cv.dx || 0) < 0 ? '◀◀' : (cv.dy || 0) > 0 ? '▼▼' : '▲▲';
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#7dd3fc';
+        ctx.fillText(`움직이는 바닥 ${arrow}`, cv.x + cv.w / 2, cv.y - 6);
+      }
+
+      for (const ch of room.chasms || []) drawTopDownChasm(ctx, ch, sim.time);
+
+      // Top-Down Light Bridges created by Kai's Bow Targets (🎯)!
+      for (const br of room.bridges || []) {
+        const unlocked = !br.requiredTarget || (pState.activatedTargets || []).includes(br.requiredTarget);
+        if (unlocked) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.42)';
+          ctx.fillRect(br.x, br.y, br.w, br.h);
+          ctx.strokeStyle = '#86efac';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(br.x, br.y, br.w, br.h);
+          ctx.fillStyle = '#fef08a';
+          ctx.font = `11px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('✨ 빛의 다리', br.x + br.w / 2, br.y + br.h / 2 + 4);
+          ctx.restore();
+        } else {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+          ctx.setLineDash([8, 6]);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(br.x, br.y, br.w, br.h);
+          ctx.restore();
+        }
+      }
+
+      for (const ob of room.walls || []) drawTopDownObstacle(ctx, ob, room.theme, sim.time);
+      for (const bar of room.barriers || []) if (!isBarrierOpen(bar, pState)) drawPixelTile(ctx, bar.x, bar.y, bar.w, bar.h, 'gate', room.theme, sim.time);
+
+      for (const pt of room.portals || []) {
+        const isShopPortal = pt.isShopEntrance || pt.isShopExit;
+        const isSidePortal = pt.isSideMapEntrance;
+        const targetRm = pt.targetRoom ? TOPDOWN_ROOMS[pt.targetRoom] : null;
+        const isUnvisitedNextChapter =
+          !isShopPortal &&
+          !isSidePortal &&
+          targetRm &&
+          typeof targetRm.chapter === 'number' &&
+          targetRm.chapter !== room.chapter &&
+          !(pState.visitedRooms || []).includes(pt.targetRoom);
+        const portalDisplayLabel = isUnvisitedNextChapter ? `▶ Ch.${targetRm.chapter} ???` : pt.label;
+        ctx.fillStyle = isShopPortal
+          ? 'rgba(168, 85, 247, 0.36)'
+          : isSidePortal
+          ? 'rgba(52, 211, 153, 0.34)'
+          : pt.cutsceneBefore
+          ? 'rgba(250, 204, 21, 0.35)'
+          : 'rgba(56, 189, 248, 0.3)';
+        ctx.fillRect(pt.x, pt.y, pt.w, pt.h);
+        ctx.strokeStyle = isShopPortal ? '#facc15' : isSidePortal ? '#6ee7b7' : pt.cutsceneBefore ? '#fde047' : '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(pt.x, pt.y, pt.w, pt.h);
+        ctx.fillStyle = isShopPortal ? '#fef08a' : isSidePortal ? '#a7f3d0' : '#ffffff';
+        ctx.font = `12px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(portalDisplayLabel, pt.x + pt.w / 2, pt.y < 80 ? pt.y + pt.h + 16 : pt.y - 8);
+      }
+
+      for (const pr of room.flipPrisms || []) drawFlipPrism(ctx, pr.x, pr.y, 'topdown', sim.time);
+      for (const ch of room.chests || []) drawPixelSprite(ctx, pState.openedChests.includes(ch.id) ? 'chest_open' : 'chest_closed', 'object', ch.x, ch.y, 2.6, false);
+      for (const sv of room.savePoints || []) drawPixelSprite(ctx, 'save_star', 'object', sv.x - 15, sv.y - 16 + Math.sin(sim.time * 4) * 4, 3, false);
+
+      // Render Interactive Top-Down Puzzles (Multi-Box Sokoban, 2D Lights-Out, Timed Rush, 5-Switch Riddles!)
+      for (const pz of sim.puzzles || []) {
+        // Hint signpost
+        if (pz.sign) {
+          ctx.fillStyle = '#78350f';
+          ctx.fillRect(pz.sign.x - 14, pz.sign.y - 14, 28, 22);
+          ctx.fillStyle = '#fde68a';
+          ctx.fillRect(pz.sign.x - 10, pz.sign.y - 10, 20, 14);
+          ctx.fillStyle = '#451a03';
+          ctx.fillRect(pz.sign.x - 3, pz.sign.y + 8, 6, 10);
+          ctx.font = `11px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#fef08a';
+          ctx.fillText('📜 수수께끼', pz.sign.x, pz.sign.y - 18);
+        }
+
+        // Shared Reset Pad (for pushbox & toggleAll)
+        if (pz.resetPad && !pz.solved) {
+          ctx.fillStyle = '#1e293b';
+          ctx.fillRect(pz.resetPad.x - 18, pz.resetPad.y - 18, 36, 36);
+          ctx.strokeStyle = '#38bdf8';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(pz.resetPad.x - 18, pz.resetPad.y - 18, 36, 36);
+          ctx.font = `11px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#bae6fd';
+          ctx.fillText('🔄', pz.resetPad.x, pz.resetPad.y + 4);
+          ctx.fillText('초기화', pz.resetPad.x, pz.resetPad.y - 22);
+        }
+
+        // Timed allSwitch live countdown banner!
+        if (!pz.solved && pz.type === 'allSwitch' && pz.timeLimit > 0 && pz.timer > 0) {
+          const bannerX = pz.sign ? pz.sign.x + 360 : room.width / 2;
+          const urgent = pz.timer < 4;
+          ctx.fillStyle = urgent ? 'rgba(127, 29, 29, 0.92)' : 'rgba(15, 23, 42, 0.92)';
+          ctx.fillRect(bannerX - 135, 72, 270, 30);
+          ctx.strokeStyle = urgent ? '#f87171' : '#facc15';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(bannerX - 135, 72, 270, 30);
+          ctx.font = `13px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = urgent ? '#fecaca' : '#fef08a';
+          const onCnt = (pz.states || []).filter(Boolean).length;
+          ctx.fillText(`⏱ 남은 시간 ${pz.timer.toFixed(1)}초 (${onCnt}/${pz.switches.length})`, bannerX, 92);
+        }
+
+        if (pz.type === 'pushbox') {
+          // Render all Target Pads
+          for (const pad of pz.pads || []) {
+            const hasBox = pz.solved || (pz.curBoxes || []).some((b) => Math.hypot(b.x - pad.x, b.y - pad.y) < 24);
+            ctx.fillStyle = hasBox ? 'rgba(74, 222, 128, 0.52)' : 'rgba(34, 197, 94, 0.25)';
+            ctx.fillRect(pad.x - 24, pad.y - 24, 48, 48);
+            ctx.strokeStyle = hasBox ? '#fde047' : '#4ade80';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(pad.x - 24, pad.y - 24, 48, 48);
+            ctx.font = `11px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#86efac';
+            ctx.fillText(hasBox ? '✅ 완료' : '목표 발판', pad.x, pad.y - 28);
+          }
+
+          // Render all Pushable Magic Crates
+          for (const box of pz.curBoxes || []) {
+            const onPad = pz.solved || (pz.pads || []).some((p) => Math.hypot(box.x - p.x, box.y - p.y) < 24);
+            ctx.fillStyle = onPad ? '#eab308' : '#7c3aed';
+            ctx.fillRect(box.x - 20, box.y - 20, 40, 40);
+            ctx.strokeStyle = onPad ? '#fef08a' : '#e879f9';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(box.x - 20, box.y - 20, 40, 40);
+            ctx.font = `12px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#ffffff';
+            ctx.fillText('📦', box.x, box.y + 5);
+          }
+        } else {
+          // Floor wire linking switches (shows exact graph edges for 2D/1D toggleAll!)
+          if (pz.type === 'toggleAll' && pz.switches) {
+            ctx.strokeStyle = pz.solved ? '#fde047' : 'rgba(192, 132, 252, 0.45)';
+            ctx.lineWidth = 3;
+            for (let i = 0; i < pz.switches.length; i++) {
+              const sw = pz.switches[i];
+              const links = Array.isArray(sw.links) ? sw.links : [i - 1, i + 1];
+              for (const j of links) {
+                if (j > i && j < pz.switches.length) {
+                  ctx.beginPath();
+                  ctx.moveTo(sw.x, sw.y);
+                  ctx.lineTo(pz.switches[j].x, pz.switches[j].y);
+                  ctx.stroke();
+                }
+              }
+            }
+          } else if (pz.switches && pz.switches.length > 1) {
+            ctx.strokeStyle = pz.solved ? '#fde047' : 'rgba(148, 163, 184, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(pz.switches[0].x, pz.switches[0].y);
+            for (let i = 1; i < pz.switches.length; i++) ctx.lineTo(pz.switches[i].x, pz.switches[i].y);
+            ctx.stroke();
+          }
+
+          for (let si = 0; si < (pz.switches || []).length; si++) {
+            const sw = pz.switches[si];
+            const isOn = pz.solved || pz.states?.[si];
+            ctx.fillStyle = isOn ? (sw.color || '#fde047') : '#1e293b';
+            ctx.beginPath();
+            ctx.arc(sw.x, sw.y, 18, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = isOn ? '#ffffff' : (sw.color || '#94a3b8');
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.font = `11px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = isOn ? '#fef08a' : '#e2e8f0';
+            ctx.fillText(isOn ? `✅ ${sw.label}` : sw.label, sw.x, sw.y - 24);
+          }
+        }
+      }
+
+      for (const r of room.relics || []) {
+        if (pState.relics.includes(r.relicId)) continue;
+        const relic = RELIC_BY_ID[r.relicId];
+        if (!relic) continue;
+        const bob = Math.sin(sim.time * 4.5) * 5;
+        ctx.fillStyle = relic.color || '#e879f9';
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y + bob, 24, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        drawPixelSprite(ctx, 'relic_orb', 'object', r.x - 15, r.y - 15 + bob, 3, false);
+      }
+
+      // Top-Down Blue (멈춰 통과!) & Orange (움직여 통과!) Lasers!
+      for (const lz of room.lasers || []) {
+        const lx = lz.moveAxis === 'x' ? lz.x + Math.sin(sim.time * (lz.moveSpeed || 1.6)) * (lz.moveRange || 140) : lz.x;
+        const ly = lz.moveAxis === 'y' ? lz.y + Math.sin(sim.time * (lz.moveSpeed || 1.6)) * (lz.moveRange || 120) : lz.y;
+        const isBlue = lz.kind === 'blue';
+        const glowColor = isBlue ? 'rgba(56, 189, 248, 0.34)' : 'rgba(251, 146, 60, 0.34)';
+        const beamColor = isBlue ? '#38bdf8' : '#fb923c';
+        const coreColor = isBlue ? '#e0f2fe' : '#ffedd5';
+        const pulse = 0.8 + Math.sin(sim.time * 12) * 0.2;
+
+        // Outer energy glow
+        ctx.save();
+        ctx.fillStyle = glowColor;
+        ctx.globalAlpha = pulse;
+        ctx.fillRect(lx - 5, ly - 5, lz.w + 10, lz.h + 10);
+        ctx.globalAlpha = 1;
+
+        // Main laser body
+        ctx.fillStyle = beamColor;
+        ctx.fillRect(lx, ly, lz.w, lz.h);
+
+        // Bright white-tinted inner core
+        ctx.fillStyle = coreColor;
+        if (lz.w <= lz.h) {
+          ctx.fillRect(lx + Math.max(2, lz.w * 0.3), ly, Math.max(3, lz.w * 0.4), lz.h);
+        } else {
+          ctx.fillRect(lx, ly + Math.max(2, lz.h * 0.3), lz.w, Math.max(3, lz.h * 0.4));
+        }
+
+        // Metallic Emitter Nodes at both ends
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = beamColor;
+        ctx.lineWidth = 2;
+        if (lz.w <= lz.h) {
+          ctx.fillRect(lx - 5, ly - 8, lz.w + 10, 12);
+          ctx.strokeRect(lx - 5, ly - 8, lz.w + 10, 12);
+          ctx.fillRect(lx - 5, ly + lz.h - 4, lz.w + 10, 12);
+          ctx.strokeRect(lx - 5, ly + lz.h - 4, lz.w + 10, 12);
+        } else {
+          ctx.fillRect(lx - 8, ly - 5, 12, lz.h + 10);
+          ctx.strokeRect(lx - 8, ly - 5, 12, lz.h + 10);
+          ctx.fillRect(lx + lz.w - 4, ly - 5, 12, lz.h + 10);
+          ctx.strokeRect(lx + lz.w - 4, ly - 5, 12, lz.h + 10);
+        }
+
+        // Floating tactical hint tag
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = isBlue ? '#bae6fd' : '#fed7aa';
+        ctx.fillText(isBlue ? '🟦 멈춰 통과' : '🟧 움직여 통과', lx + lz.w / 2, ly - 14);
+        ctx.restore();
+      }
+
+      // Visible Bosses & Mini-Bosses standing ominously on the map!
+      for (const amb of room.ambushes || []) {
+        if (!amb.isBoss || !amb.bossSprite || pState.defeatedAmbushes.includes(amb.id)) continue;
+        let spriteKey = amb.bossSprite;
+        if (amb.isRouteDynamicFinal) {
+          const r = getPlayerRoute(pState);
+          spriteKey = r === 'pacifist' ? 'mana_entity' : r === 'genocide' ? 'mom_boss' : 'villain';
+        }
+        const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'mom_boss'].includes(spriteKey);
+        const sc = isBig ? 3.8 : 4.2;
+        const sizePx = (isBig ? 24 : 16) * sc;
+        const bx = amb.bossX - sizePx / 2;
+        const by = amb.bossY - sizePx / 2 + Math.sin(sim.time * 3.6) * 4;
+
+        // Ominous pulsing purple/crimson boss aura
+        ctx.fillStyle = amb.isChapterBoss ? 'rgba(244, 63, 94, 0.25)' : 'rgba(168, 85, 247, 0.26)';
+        ctx.beginPath();
+        ctx.ellipse(amb.bossX, amb.bossY + sizePx * 0.42, sizePx * 0.56, 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawPixelSprite(ctx, spriteKey, spriteKey, bx, by, sc, true, {
+          scaleX: 1 + Math.sin(sim.time * 3.6) * 0.03,
+          scaleY: 1 - Math.sin(sim.time * 3.6) * 0.03,
+        });
+
+        ctx.font = `13px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = amb.isChapterBoss ? '#ffff00' : '#f0abfc';
+        ctx.fillText(amb.isChapterBoss ? '👑 CHAPTER BOSS' : '⚔ MINI BOSS', amb.bossX, by - 10);
+      }
+
+      if (room.id === 'ch4_hideout') {
+        const momX = room.width - 230;
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.25)';
+        ctx.beginPath();
+        ctx.arc(momX, 390, 52 + Math.sin(sim.time * 5) * 6, 0, Math.PI * 2);
+        ctx.fill();
+        drawPixelSprite(ctx, 'mom', 'mom', momX - 24, 362 + Math.sin(sim.time * 3) * 3, 3, true);
+      }
+
+      // Top-Down Grapple Hook Anchors (🪝), Strike Launch Objects (🔨), & Bow Targets (🎯)!
+      for (const hk of room.hookPoints || []) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.beginPath();
+        ctx.arc(hk.x, hk.y, 20 + Math.sin(sim.time * 6) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(hk.x, hk.y, 12, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('🪝 훅(F)', hk.x, hk.y - 18);
+        ctx.restore();
+      }
+
+      for (const so of room.strikeObjects || []) {
+        ctx.save();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(so.x, so.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffedd5';
+        ctx.fillText('🔨 쳐서 발사(F)', so.x, so.y - 22);
+        ctx.restore();
+      }
+
+      for (const tgt of room.bowTargets || []) {
+        const hit = (pState.activatedTargets || []).includes(tgt.id);
+        ctx.save();
+        ctx.fillStyle = hit ? '#22c55e' : '#ef4444';
+        ctx.beginPath();
+        ctx.arc(tgt.x, tgt.y, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(tgt.x, tgt.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = hit ? '#15803d' : '#dc2626';
+        ctx.beginPath();
+        ctx.arc(tgt.x, tgt.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = hit ? '#86efac' : '#fca5a5';
+        ctx.fillText(hit ? '✅ 길 열림!' : '🎯 활 과녁(F)', tgt.x, tgt.y - 24);
+        ctx.restore();
+      }
+
+      // Peaceful Epilogue / Void / Companion Recruitment NPCs & World Restore Altar
+      for (const npc of room.npcs || []) {
+        if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
+        const isBig = ['washer', 'clockknight', 'pylon', 'ally_mage', 'ally_archer'].includes(npc.sprite);
+        const sc = npc.sprite === 'relic_orb' ? 4 : isBig ? 2.4 : 3.2;
+        const pxSize = (npc.sprite === 'relic_orb' ? 10 : isBig ? 24 : 16) * sc;
+        const bob = Math.sin(sim.time * 3.5 + npc.x) * 3;
+        if (npc.isWorldRestore || npc.recruitMember) {
+          ctx.fillStyle = npc.recruitMember
+            ? `rgba(192, 132, 252, ${0.26 + Math.sin(sim.time * 5) * 0.1})`
+            : `rgba(250, 204, 21, ${0.25 + Math.sin(sim.time * 5) * 0.1})`;
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, 40, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        if (npc.recruitMember) {
+          drawPartyMemberSprite(ctx, npc.recruitMember, npc.x - 24, npc.y - 24 + bob, 3.2, false, {
+            pose: 'idle',
+            time: sim.time,
+          });
+        } else {
+          drawPixelSprite(
+            ctx,
+            npc.sprite,
+            npc.sprite === 'relic_orb' ? 'object' : npc.sprite,
+            npc.x - pxSize / 2,
+            npc.y - pxSize / 2 + bob,
+            sc,
+            false
+          );
+        }
+        ctx.font = `12px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = npc.recruitMember ? '#f0abfc' : npc.isWorldRestore ? '#fde047' : '#e2e8f0';
+        ctx.fillText(npc.recruitMember ? `✨ 동료 합류: ${npc.name}` : npc.name, npc.x, npc.y - 34);
+      }
+
+      for (const p of sim.dustParticles) {
+        ctx.fillStyle = '#e2e8f0';
+        ctx.globalAlpha = Math.max(0, p.life * 2.5);
+        ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+      }
+      ctx.globalAlpha = 1;
+
+      // Active Grappling Hook Curved Rope, Afterimages, Blink Portals, Swing Arc & Flying Bow Arrows!
+      if (sim.grapple && !sim.grapple.isSideView) {
+        const sx = sim.px + sim.pw / 2;
+        const sy = sim.py + sim.ph / 2;
+        const sag = Math.sin((sim.grapple.timer / Math.max(0.01, sim.grapple.duration)) * Math.PI) * 28;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo((sx + sim.grapple.ax) / 2, (sy + sim.grapple.ay) / 2 + sag, sim.grapple.ax, sim.grapple.ay);
+        ctx.stroke();
+      }
+      for (const a of sim.afterimages || []) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.45, a.life * 2);
+        drawPartyMemberSprite(ctx, a.charId || 'hero', a.x - 10, a.y - 18, 3, a.facing < 0, {
+          pose: 'jump',
+          time: sim.time,
+          monsterStage: getMonsterStage(pState),
+        });
+        ctx.restore();
+      }
+      for (const fx of sim.blinkFx || []) {
+        ctx.save();
+        ctx.strokeStyle = fx.color || '#c084fc';
+        ctx.globalAlpha = Math.min(1, fx.life * 3);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 12 + (0.4 - fx.life) * 55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const ar of sim.arrows || []) {
+        ctx.save();
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(ar.x - ar.vx * 0.03, ar.y - ar.vy * 0.03);
+        ctx.lineTo(ar.x, ar.y);
+        ctx.stroke();
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(ar.x, ar.y, 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (sim.swingFx) {
+        ctx.save();
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 6;
+        ctx.beginPath();
+        ctx.arc(sim.swingFx.x, sim.swingFx.y, 26, sim.swingFx.facing > 0 ? -1.1 : 2.0, sim.swingFx.facing > 0 ? 1.1 : 4.2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Smoothly Interpolated Deltarune Caterpillar Party Followers!
+      const activeChar = pState.activeChar || 'hero';
+      const followers = (pState.party || ['hero']).filter((id) => id !== activeChar);
+      followers.forEach((fId, idx) => {
+        const slot = sim.followerPos?.[fId] || (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 10)];
+        if (!slot) return;
+        const fMoving = (slot.speed || 0) > 2.2;
+        const fFrame = Math.floor(sim.animTimer * 10 + idx * 2) % 4;
+        const fPose = sim.cheerTimer > 0 ? 'cheer' : fMoving ? ['walk1', 'walk2', 'walk3', 'walk2'][fFrame] : 'idle';
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+        ctx.beginPath();
+        ctx.ellipse(slot.x + sim.pw / 2, slot.y + sim.ph, 14, 5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        drawPartyMemberSprite(ctx, fId, slot.x - 10, slot.y - 18, 2.85, slot.facing < 0, {
+          pose: fPose,
+          speedRatio: fMoving ? Math.min(1, (slot.speed || 0) / 14) : 0.12,
+          time: sim.time + (idx + 1) * 0.9,
+          monsterStage: getMonsterStage(pState),
+        });
+      });
+
+      const shockHop = sim.ambushSeq ? -Math.sin(Math.min(1, sim.ambushSeq.timer * 5) * Math.PI) * 16 : 0;
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+      ctx.beginPath();
+      ctx.ellipse(sim.px + sim.pw / 2, sim.py + sim.ph, 16, 6, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      const k = keysRef.current;
+      const actualSpeed = Math.hypot(sim.tdVx || 0, sim.tdVy || 0);
+      const moving = actualSpeed > 18 || k.left || k.right || k.up || k.down;
+      let pose = 'idle';
+      let heroExpr = 'normal';
+      if (sim.ambushSeq) { pose = 'shock'; heroExpr = 'shock'; }
+      else if (sim.hurtCooldown > 0.35) { pose = 'hurt'; heroExpr = 'hurt'; }
+      else if (sim.cheerTimer > 0) { pose = 'cheer'; heroExpr = 'happy'; }
+      else if (moving) {
+        const f = Math.floor(sim.animTimer * 10) % 4;
+        pose = ['walk1', 'walk2', 'walk3', 'walk2'][f];
+      }
+      const breathe = moving || sim.ambushSeq ? 0 : Math.sin(sim.time * 3.5) * 0.03;
+      const tdBlink = sim.hurtCooldown > 0 && Math.floor(sim.hurtCooldown * 18) % 2 === 0;
+      if (!tdBlink) {
+        drawPartyMemberSprite(ctx, activeChar, sim.px - 10, sim.py - 18 + shockHop, 3, sim.facing < 0, {
+          pose,
+          scaleX: (1 - breathe) * (sim.tdSquashX || 1),
+          scaleY: (1 + breathe) * (sim.tdSquashY || 1),
+          lean:
+            activeChar === 'hero'
+              ? moving && !sim.ambushSeq
+                ? sim.facing * Math.min(0.14, (actualSpeed / 320) * 0.11)
+                : 0
+              : undefined,
+          time: sim.time,
+          speedRatio: Math.min(1, actualSpeed / 320),
+          expr: heroExpr,
+          monsterStage: getMonsterStage(pState),
+        });
+      }
+
+      if (sim.ambushSeq) {
+        const ax = sim.px + sim.pw / 2;
+        const ay = sim.py - 46;
+        ctx.fillStyle = '#facc15';
+        ctx.fillRect(ax - 16, ay - 20, 32, 32);
+        ctx.strokeStyle = '#090914';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(ax - 16, ay - 20, 32, 32);
+        ctx.fillStyle = '#dc2626';
+        ctx.font = `24px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('!', ax, ay + 5);
+      }
+
+      if (sim.nearbyPrompt && !sim.ambushSeq) {
+        const p = sim.nearbyPrompt;
+        ctx.font = `14px ${FONT_8BIT}`;
+        const tw = ctx.measureText(p.label).width + 20;
+        ctx.fillStyle = 'rgba(7, 9, 20, 0.95)';
+        ctx.fillRect(p.x - tw / 2, p.y - 18, tw, 26);
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - tw / 2, p.y - 18, tw, 26);
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.label, p.x, p.y);
+      }
+
+      ctx.restore();
+    };
+
+    const renderSideViewLayer = (ctx, room, sim, pState, vw, vh) => {
+      const sv = room.sideView;
+      if (!sv) return;
+      const worldOffsetY = Math.max(0, vh - sv.height);
+
+      drawRoomBackdrop(ctx, vw, vh, room.sideTheme || 'bedroom', sim.cameraX, sim.time);
+
+      ctx.save();
+      ctx.translate(-Math.round(sim.cameraX), Math.round(worldOffsetY));
+
+      // Side-View Updraft Wind Zones (💨 상승기류!)
+      for (const wz of sv.windZones || []) {
+        ctx.save();
+        const grad = ctx.createLinearGradient(wz.x, wz.y + wz.h, wz.x, wz.y);
+        grad.addColorStop(0, 'rgba(34, 211, 238, 0.30)');
+        grad.addColorStop(0.55, 'rgba(74, 222, 128, 0.18)');
+        grad.addColorStop(1, 'rgba(34, 211, 238, 0.02)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(wz.x, wz.y, wz.w, wz.h);
+
+        ctx.strokeStyle = 'rgba(103, 232, 249, 0.65)';
+        ctx.lineWidth = 2;
+        const streakCount = Math.max(3, Math.floor(wz.w / 24));
+        for (let i = 0; i < streakCount; i++) {
+          const sx = wz.x + ((i + 0.5) / streakCount) * wz.w;
+          const phase = ((sim.time * 185 + i * 53) % wz.h);
+          const sy = wz.y + wz.h - phase;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy);
+          ctx.lineTo(sx + Math.sin(sim.time * 6 + i) * 4, Math.max(wz.y, sy - 34));
+          ctx.stroke();
+        }
+        ctx.font = `11px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#a5f3fc';
+        ctx.fillText('💨 상승기류', wz.x + wz.w / 2, wz.y + 14);
+        ctx.restore();
+      }
+
+      for (const p of sv.platforms) if (p.kind !== 'moving' && p.kind !== 'crumble') drawPixelTile(ctx, p.x, p.y, p.w, p.h, p.kind, room.sideTheme || 'bedroom', sim.time);
+      for (const mp of sim.movingPlatforms) drawPixelTile(ctx, mp.curX, mp.curY, mp.w, mp.h, 'moving', room.sideTheme || 'bedroom', sim.time);
+
+      // Side-View Crumbling Platforms (⏳ 밟으면 무너지는 발판!)
+      for (const cp of sim.crumblePlatforms || []) {
+        if (cp.state === 'gone') {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(251, 191, 36, 0.25)';
+          ctx.setLineDash([5, 5]);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(cp.x, cp.y, cp.w, cp.h);
+          ctx.restore();
+          continue;
+        }
+        const shakeX = cp.state === 'shaking' ? Math.sin(sim.time * 62) * 3.5 : 0;
+        const isShaking = cp.state === 'shaking';
+        ctx.save();
+        ctx.fillStyle = isShaking ? '#ef4444' : '#b45309';
+        ctx.fillRect(cp.x + shakeX, cp.y, cp.w, cp.h);
+        ctx.fillStyle = isShaking ? '#fca5a5' : '#fbbf24';
+        ctx.fillRect(cp.x + shakeX, cp.y, cp.w, 6);
+        ctx.strokeStyle = '#451a03';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(cp.x + shakeX, cp.y, cp.w, cp.h);
+        // Crack lines
+        ctx.beginPath();
+        ctx.moveTo(cp.x + shakeX + cp.w * 0.28, cp.y);
+        ctx.lineTo(cp.x + shakeX + cp.w * 0.36, cp.y + cp.h * 0.65);
+        ctx.lineTo(cp.x + shakeX + cp.w * 0.44, cp.y + cp.h);
+        ctx.moveTo(cp.x + shakeX + cp.w * 0.72, cp.y);
+        ctx.lineTo(cp.x + shakeX + cp.w * 0.64, cp.y + cp.h * 0.6);
+        ctx.stroke();
+        ctx.font = `10px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef3c7';
+        ctx.fillText('⏳', cp.x + shakeX + cp.w / 2, cp.y - 4);
+        ctx.restore();
+      }
+
+      // Side-View Mid-Air Jump/Dash Reset Crystals (💎 공중 점프/대시 회복!)
+      for (const orb of sim.jumpOrbs || []) {
+        const bob = Math.sin(sim.time * 5 + orb.x) * 4;
+        ctx.save();
+        if (orb.cooldown > 0) {
+          ctx.strokeStyle = 'rgba(74, 222, 128, 0.35)';
+          ctx.setLineDash([4, 4]);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y + bob, 14, 0, Math.PI * 2);
+          ctx.stroke();
+        } else {
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.26)';
+          ctx.beginPath();
+          ctx.arc(orb.x, orb.y + bob, 22 + Math.sin(sim.time * 7) * 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#4ade80';
+          ctx.strokeStyle = '#fef08a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(orb.x, orb.y + bob - 15);
+          ctx.lineTo(orb.x + 12, orb.y + bob);
+          ctx.lineTo(orb.x, orb.y + bob + 15);
+          ctx.lineTo(orb.x - 12, orb.y + bob);
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(orb.x - 3, orb.y + bob - 5, 6, 6);
+        }
+        ctx.restore();
+      }
+
+      // Side-View Moving Sawblade Hazards (⚙️ 회전 마력 톱니!)
+      for (const mh of sv.movingHazards || []) {
+        const hx = mh.moveAxis === 'x' ? mh.x + Math.sin(sim.time * (mh.moveSpeed || 2.1)) * (mh.moveRange || 90) : mh.x;
+        const hy = mh.moveAxis === 'y' ? mh.y + Math.sin(sim.time * (mh.moveSpeed || 2.1)) * (mh.moveRange || 75) : mh.y;
+        const r = mh.r || 16;
+        ctx.save();
+        ctx.translate(hx, hy);
+        ctx.rotate(sim.time * 7.5);
+        ctx.fillStyle = '#f43f5e';
+        ctx.strokeStyle = '#fda4af';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        const teeth = 8;
+        for (let i = 0; i < teeth * 2; i++) {
+          const rad = i % 2 === 0 ? r + 5 : r - 3;
+          const a = (i / (teeth * 2)) * Math.PI * 2;
+          const px = Math.cos(a) * rad;
+          const py = Math.sin(a) * rad;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#1e1b4b';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.max(4, r * 0.35), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      for (const hz of sv.hazards || []) drawPixelTile(ctx, hz.x, hz.y, hz.w, hz.h, 'spike', room.sideTheme || 'bedroom', sim.time);
+
+      // Flip Prisms at matching X coordinates!
+      for (const pr of room.flipPrisms || []) drawFlipPrism(ctx, pr.x, pr.sideY, 'sideview', sim.time);
+
+      for (const ch of sv.chests || []) {
+        drawPixelSprite(ctx, pState.openedChests.includes(ch.id) ? 'chest_open' : 'chest_closed', 'object', ch.x, ch.y, 2.8, false);
+      }
+      for (const r of sv.relics || []) {
+        if (pState.relics.includes(r.relicId)) continue;
+        const relic = RELIC_BY_ID[r.relicId];
+        if (!relic) continue;
+        const bob = Math.sin(sim.time * 4.5) * 6;
+        ctx.fillStyle = relic.color || '#e879f9';
+        ctx.globalAlpha = 0.3;
+        ctx.beginPath();
+        ctx.arc(r.x, r.y + bob, 26, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        drawPixelSprite(ctx, 'relic_orb', 'object', r.x - 15, r.y - 15 + bob, 3, false);
+      }
+
+      for (const a of sim.afterimages) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.45, a.life * 2.1);
+        drawPartyMemberSprite(ctx, a.charId || pState.activeChar || 'hero', a.x - 10, a.y - 6, 3, a.facing < 0, {
+          pose: 'jump',
+          time: sim.time,
+          monsterStage: getMonsterStage(pState),
+        });
+        ctx.restore();
+      }
+
+      // Side-View Hook Points (🪝) & Strike Launch Objects (🔨) & Active Grapple Rope!
+      for (const hk of sv.hookPoints || []) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(250, 204, 21, 0.25)';
+        ctx.beginPath();
+        ctx.arc(hk.x, hk.y, 18 + Math.sin(sim.time * 6) * 3, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(hk.x, hk.y, 10, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.font = `10px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fef08a';
+        ctx.fillText('🪝 훅(F)', hk.x, hk.y - 14);
+        ctx.restore();
+      }
+      for (const so of sv.strikeObjects || []) {
+        ctx.save();
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(so.x, so.y, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = `10px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffedd5';
+        ctx.fillText('🔨 쳐서 도약(F)', so.x, so.y - 18);
+        ctx.restore();
+      }
+      if (sim.grapple && sim.grapple.isSideView) {
+        const sx = sim.px + sim.pw / 2;
+        const sy = sim.sideY + sim.sidePh / 2;
+        const sag = Math.sin((sim.grapple.timer / Math.max(0.01, sim.grapple.duration)) * Math.PI) * 24;
+        ctx.strokeStyle = '#facc15';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo((sx + sim.grapple.ax) / 2, (sy + sim.grapple.ay) / 2 + sag, sim.grapple.ax, sim.grapple.ay);
+        ctx.stroke();
+      }
+      for (const fx of sim.blinkFx || []) {
+        ctx.save();
+        ctx.strokeStyle = fx.color || '#c084fc';
+        ctx.globalAlpha = Math.min(1, fx.life * 3);
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(fx.x, fx.y, 12 + (0.4 - fx.life) * 55, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      const blink = sim.hurtCooldown > 0 && Math.floor(sim.hurtCooldown * 18) % 2 === 0;
+      if (!blink) {
+        let pose = 'idle';
+        let heroExpr = 'determined';
+        if (sim.hurtCooldown > 0.45) { pose = 'hurt'; heroExpr = 'hurt'; }
+        else if (!sim.grounded) pose = 'jump';
+        else if (Math.abs(sim.vx) > 20) {
+          const f = Math.floor(sim.animTimer * 10) % 4;
+          pose = ['walk1', 'walk2', 'walk3', 'walk2'][f];
+        }
+        const sideChar = pState.activeChar || 'hero';
+        drawPartyMemberSprite(ctx, sideChar, sim.px - 10, sim.sideY - 6, 3, sim.facing < 0, {
+          pose,
+          scaleX: sim.squashX,
+          scaleY: sim.squashY,
+          lean: sideChar === 'hero' ? (Math.abs(sim.vx) > 20 ? Math.sign(sim.vx) * 0.09 : 0) : undefined,
+          time: sim.time,
+          speedRatio: Math.min(1, Math.abs(sim.vx) / 300),
+          expr: heroExpr,
+          monsterStage: getMonsterStage(pState),
+        });
+      }
+
+      if (sim.nearbyPrompt) {
+        const p = sim.nearbyPrompt;
+        ctx.font = `14px ${FONT_8BIT}`;
+        const tw = ctx.measureText(p.label).width + 20;
+        ctx.fillStyle = 'rgba(7, 9, 20, 0.95)';
+        ctx.fillRect(p.x - tw / 2, p.y - 18, tw, 26);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(p.x - tw / 2, p.y - 18, tw, 26);
+        ctx.fillStyle = '#bae6fd';
+        ctx.textAlign = 'center';
+        ctx.fillText(p.label, p.x, p.y);
+      }
+
+      ctx.restore();
+    };
+
+    const renderExplore = (ctx, vw, vh) => {
+      const pState = playerStateRef.current;
+      const room = TOPDOWN_ROOMS[pState.roomId];
+      const sim = roomSimRef.current;
+      if (!room) return;
+
+      // Apply 3D-like Vertical Perspective Fold during In-Place Flip!
+      ctx.save();
+      if (sim.flipSeq) {
+        const progress = sim.flipSeq.timer / sim.flipSeq.duration; // 0..1
+        const fold = Math.abs(progress - 0.5) * 2; // 1 -> 0 -> 1
+        const scaleY = Math.max(0.05, fold);
+        ctx.fillStyle = '#05070f';
+        ctx.fillRect(0, 0, vw, vh);
+        ctx.translate(vw / 2, vh / 2);
+        ctx.scale(1 + (1 - scaleY) * 0.06, scaleY);
+        ctx.translate(-vw / 2, -vh / 2);
+      }
+
+      if (viewModeRef.current === 'sideview') {
+        renderSideViewLayer(ctx, room, sim, pState, vw, vh);
+      } else {
+        renderTopDownLayer(ctx, room, sim, pState, vw, vh);
+      }
+      ctx.restore();
+
+      // Glowing horizon seam line during perspective flip!
+      if (sim.flipSeq) {
+        const intensity = 1 - Math.abs(sim.flipSeq.timer / sim.flipSeq.duration - 0.5) * 2;
+        ctx.fillStyle = `rgba(56, 189, 248, ${intensity * 0.85})`;
+        ctx.fillRect(0, vh / 2 - 4, vw, 8);
+        ctx.fillStyle = `rgba(255, 255, 255, ${intensity * 0.9})`;
+        ctx.fillRect(0, vh / 2 - 1, vw, 2);
+      }
+
+      if (sim.ambushSeq) {
+        const t = sim.ambushSeq.timer / sim.ambushSeq.duration;
+        if (t > 0.45) {
+          const flash = Math.sin(t * 28) > 0 ? (t - 0.45) * 1.4 : (t - 0.45) * 0.6;
+          ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, flash)})`;
+          ctx.fillRect(0, 0, vw, vh);
+        }
+      }
+
+      if (sim.fadeAlpha > 0) {
+        ctx.fillStyle = `rgba(5, 7, 15, ${sim.fadeAlpha})`;
+        ctx.fillRect(0, 0, vw, vh);
+      }
+    };
+
+    const renderCutscene = (ctx, vw, vh, time) => {
+      const cx = vw / 2;
+      const floorY = Math.round(vh * 0.68);
+      const lines = CUTSCENES[cutsceneMetaRef.current.key] || CUTSCENES.opening;
+      const scene = lines[Math.min(cutsceneIdx, lines.length - 1)] || lines[0];
+      const theme = scene.bg.startsWith('park') ? 'park_gate' :
+        scene.bg.startsWith('mountain') ? 'mountain_trail' :
+        scene.bg.startsWith('hideout') ? 'hideout_throne' : 'bedroom';
+
+      drawRoomBackdrop(ctx, vw, vh, theme, time * 16, time);
+      drawPixelTile(ctx, 0, floorY, vw, vh - floorY, 'floor', theme, time);
+
+      const heroPose = scene.heroPose || 'idle';
+      const heroExpr = scene.expr || 'normal';
+      const cKey = cutsceneMetaRef.current.key;
+      const csMonsterStage =
+        cKey === 'opening' ? 0 :
+        cKey === 'ch1_to_ch2' ? 1 :
+        cKey === 'ch2_to_ch3' ? 2 :
+        cKey === 'ch3_to_ch4' ? 3 :
+        cKey === 'ending_pacifist' && scene.bg === 'living' ? 0 :
+        getMonsterStage(playerStateRef.current);
+
+      if (scene.partyCheer) {
+        // ===== 3인 다같이 강해지는 걸 기뻐하는 파워업 환호 애니메이션!! =====
+        const beat = scene.partyCheer;
+        const trioScale = Math.max(3.8, Math.min(5.4, vw / 215));
+        const spread = Math.min(185, Math.round(vw * 0.17));
+        const gatherT = beat === 'gather' ? Math.min(1, (time * 1.35) % 2.4) : 1;
+        const easeGather = 1 - Math.pow(1 - Math.min(1, gatherT), 3);
+        const sideOffset = spread + (1 - easeGather) * 95;
+
+        // 1. Expanding golden power-up energy shockwaves behind the trio!
+        ctx.save();
+        for (let ring = 0; ring < 3; ring++) {
+          const prog = ((time * 0.85 + ring * 0.33) % 1);
+          ctx.strokeStyle = ring === 0 ? 'rgba(250, 204, 21, 0.55)' : ring === 1 ? 'rgba(192, 132, 252, 0.48)' : 'rgba(52, 211, 153, 0.48)';
+          ctx.lineWidth = Math.max(1.5, (1 - prog) * 6);
+          ctx.globalAlpha = 1 - prog;
+          ctx.beginPath();
+          ctx.arc(cx, floorY - 82, 36 + prog * 210, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
+
+        // 2. Three luminous vertical POWER-UP aura pillars (Ryuna · Hero · Kai)!
+        const trioSpecs = [
+          {
+            id: 'mage',
+            x: cx - sideOffset,
+            flip: false,
+            pillar: 'rgba(192, 132, 252, 0.28)',
+            rim: '#e879f9',
+            phase: 0.7,
+            bubble: beat === 'fireworks' ? '우리 셋 최고!! ✨' : beat === 'aura' ? '마력 UP!! ✨' : '별빛이 넘쳐!! ✨',
+          },
+          {
+            id: 'hero',
+            x: cx,
+            flip: false,
+            pillar: 'rgba(251, 191, 36, 0.32)',
+            rim: '#fde047',
+            phase: 0,
+            bubble: beat === 'fireworks' ? '예쓰!! 무적이야!! 🔥' : beat === 'jump' ? '진짜 세졌어!! 🔥' : '힘이 솟아올라!! 🔥',
+          },
+          {
+            id: 'archer',
+            x: cx + sideOffset,
+            flip: true,
+            pillar: 'rgba(52, 211, 153, 0.28)',
+            rim: '#6ee7b7',
+            phase: 1.4,
+            bubble: beat === 'fireworks' ? '끝까지 가자!! 🏹' : beat === 'jump' ? '활빛 2배!! 🏹' : '완벽한 호흡!! 🏹',
+          },
+        ];
+
+        for (const m of trioSpecs) {
+          const pulseW = 54 + Math.sin(time * 9 + m.phase) * 8;
+          ctx.save();
+          ctx.fillStyle = m.pillar;
+          ctx.fillRect(Math.round(m.x - pulseW / 2), 24, Math.round(pulseW), floorY - 24);
+          // Rising power-up sparkles inside each pillar!
+          for (let s = 0; s < 5; s++) {
+            const sy = floorY - 12 - (((time * 120 + s * 58 + m.phase * 40) % Math.max(120, floorY - 40)));
+            const sx = m.x + Math.sin(time * 7 + s * 1.7 + m.phase) * (pulseW * 0.45);
+            ctx.fillStyle = s % 2 === 0 ? m.rim : '#ffffff';
+            ctx.fillRect(Math.round(sx), Math.round(sy), 4, 4);
+          }
+          ctx.restore();
+
+          // Ground shadow + glowing power ring under each character
+          const hopWave = Math.abs(Math.sin(time * (beat === 'fireworks' || beat === 'jump' ? 7.6 : 5.4) + m.phase));
+          const jumpH = (beat === 'fireworks' || beat === 'jump' ? 38 : 22) * hopWave;
+          ctx.save();
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.38)';
+          ctx.beginPath();
+          ctx.ellipse(m.x, floorY + 2, 30 - jumpH * 0.22, 9, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = m.rim;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.ellipse(m.x, floorY + 2, 34 + Math.sin(time * 8 + m.phase) * 4, 11, 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // Synchronized happy jumping/cheering sprite!
+          const charPose = hopWave > 0.45 ? 'jump' : 'cheer';
+          const spriteW = 16 * trioScale;
+          const spriteH = 16 * trioScale;
+          drawPartyMemberSprite(
+            ctx,
+            m.id,
+            Math.round(m.x - spriteW / 2),
+            Math.round(floorY - spriteH - jumpH),
+            trioScale,
+            m.flip,
+            {
+              pose: charPose,
+              time: time + m.phase,
+              speedRatio: 0.75,
+              expr: 'happy',
+              monsterStage: csMonsterStage,
+            }
+          );
+
+          // Bouncing joyful pixel speech/emote bubble above each character!
+          const bubY = Math.round(floorY - spriteH - jumpH - 26 + Math.sin(time * 9 + m.phase) * 3);
+          ctx.save();
+          ctx.font = `12px ${FONT_8BIT}`;
+          const tw = ctx.measureText(m.bubble).width + 18;
+          ctx.fillStyle = 'rgba(7, 10, 24, 0.92)';
+          ctx.fillRect(Math.round(m.x - tw / 2), bubY - 18, Math.round(tw), 24);
+          ctx.strokeStyle = m.rim;
+          ctx.lineWidth = 2;
+          ctx.strokeRect(Math.round(m.x - tw / 2), bubY - 18, Math.round(tw), 24);
+          ctx.fillStyle = '#ffffff';
+          ctx.textAlign = 'center';
+          ctx.fillText(m.bubble, Math.round(m.x), bubY - 2);
+          ctx.restore();
+        }
+
+        // 3. Top Glowing Celebration Banner & 36 Colorful Rising Confetti + Gold Stars!
+        const confettiCols = ['#fde047', '#f472b6', '#38bdf8', '#4ade80', '#c084fc', '#fb923c'];
+        ctx.save();
+        for (let i = 0; i < 36; i++) {
+          const px = ((i * 73 + Math.sin(time * 2.4 + i) * 38) % vw + vw) % vw;
+          const py = ((floorY + 30 - ((time * (62 + (i % 4) * 20) + i * 47) % (floorY + 60))) + (floorY + 60)) % (floorY + 60);
+          ctx.save();
+          ctx.translate(px, py);
+          ctx.rotate(time * (4 + (i % 3)) + i);
+          ctx.fillStyle = confettiCols[i % confettiCols.length];
+          ctx.fillRect(-4, -2.5, 8, 5);
+          ctx.restore();
+        }
+        const bannerW = Math.min(390, vw - 48);
+        const bannerY = Math.max(146, Math.round(vh * 0.21)) + Math.sin(time * 6) * 3;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+        ctx.fillRect(Math.round(cx - bannerW / 2), Math.round(bannerY), bannerW, 34);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(Math.round(cx - bannerW / 2), Math.round(bannerY), bannerW, 34);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `15px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('✨ 3인 동시 POWER UP!! 다 같이 강해졌다!! ★', Math.round(cx), Math.round(bannerY + 23));
+        ctx.restore();
+      } else if (scene.ryunaTutorial) {
+        // ===== 류나의 상세 튜토리얼 강의 스테이지! =====
+        const tutScale = Math.max(4.0, Math.min(5.2, vw / 220));
+        const ryunaX = cx + 88;
+        const heroX = cx - 96;
+        const floatY = -8 + Math.sin(time * 5.2) * 8;
+
+        // Starlight lecture aura behind Ryuna
+        ctx.save();
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.22)';
+        ctx.beginPath();
+        ctx.arc(ryunaX, floorY - 68, 84 + Math.sin(time * 6) * 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(192, 132, 252, 0.7)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.ellipse(ryunaX, floorY + 2, 42, 11, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+
+        // Hero listening & reacting eagerly on the left, Ryuna teaching on the right!
+        const heroHop = heroPose === 'jump' ? -Math.abs(Math.sin(time * 6.5)) * 24 : 0;
+        const spriteW = 16 * tutScale;
+        const spriteH = 16 * tutScale;
+        drawPartyMemberSprite(ctx, 'hero', Math.round(heroX - spriteW / 2), Math.round(floorY - spriteH + heroHop), tutScale, false, {
+          pose: heroPose,
+          time,
+          speedRatio: 0.4,
+          expr: 'happy',
+          monsterStage: csMonsterStage,
+        });
+        drawPartyMemberSprite(ctx, 'mage', Math.round(ryunaX - spriteW / 2), Math.round(floorY - spriteH + floatY), tutScale, true, {
+          pose: 'jump',
+          time,
+          speedRatio: 0.6,
+          expr: 'happy',
+          monsterStage: 0,
+        });
+
+        // Floating topic badge right under top HUD!
+        const topicMap = {
+          basics: '📖 STEP 1 · 이동(WASD) · 달리기(Shift/R) · 상호작용(Enter)',
+          abilities: '📖 STEP 2 · 교체(Q / 1·2·3) · 각자 고유 능력(F)',
+          gimmicks: '📖 STEP 3 · 프리즘 시점 전환 · 파랑/주황 레이저 · 점프 기믹',
+          battle: '📖 STEP 4 · 델타룬 개별 행동 예약 · 챕터별 1스킬 습득',
+          synergy: '📖 STEP 5 · 같은 턴 스킬 조합 시너지 발견 · 4종 회피 · 자비',
+          finish: '📖 STEP 6 · 🏪 신비한 상점 공간 · 다른 비밀 맵 동료 찾기!',
+        };
+        const topicText = topicMap[scene.ryunaTutorial] || '📖 류나의 상세 튜토리얼';
+        const bW = Math.min(540, vw - 44);
+        const bY = Math.max(146, Math.round(vh * 0.21));
+        ctx.save();
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+        ctx.fillRect(Math.round(cx - bW / 2), bY, bW, 34);
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(Math.round(cx - bW / 2), bY, bW, 34);
+        ctx.fillStyle = '#f0abfc';
+        ctx.font = `14px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(topicText, Math.round(cx), bY + 22);
+        ctx.restore();
+      } else if (scene.bg === 'living_danger' || scene.bg === 'living_flash') {
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.3)';
+        ctx.beginPath();
+        ctx.arc(cx + 140, floorY - 105, 105 + Math.sin(time * 8) * 16, 0, Math.PI * 2);
+        ctx.fill();
+        const villainBob = Math.sin(time * 9) * 5;
+        drawPixelSprite(ctx, 'villain', 'villain', cx + 150, floorY - 130 + villainBob, 5.5, true, {
+          scaleX: 1 + Math.sin(time * 9) * 0.05,
+          scaleY: 1 - Math.sin(time * 9) * 0.04,
+        });
+        const momShake = Math.sin(time * 28) * 3;
+        drawPixelSprite(ctx, 'mom', 'mom', cx + 45 + momShake, floorY - 120 + Math.sin(time * 7) * 5, 5, false);
+        drawHeroWithExpression(ctx, cx - 220, floorY - 88, 5.5, false, {
+          pose: heroPose, time, expr: heroPose === 'shock' ? 'shock' : 'hurt', monsterStage: csMonsterStage,
+        });
+      } else if (scene.bg === 'hideout_miracle') {
+        ctx.fillStyle = `rgba(250, 204, 21, ${0.32 + Math.sin(time * 9) * 0.14})`;
+        ctx.beginPath();
+        ctx.arc(cx, floorY - 110, 140 + Math.sin(time * 7) * 20, 0, Math.PI * 2);
+        ctx.fill();
+        drawHeroWithExpression(ctx, cx - 44, floorY - 135 + Math.sin(time * 6) * 8, 5.5, false, {
+          pose: 'fly', time, speedRatio: 1, expr: 'happy', monsterStage: csMonsterStage,
+        });
+      } else if (scene.bg === 'bedroom_weapon') {
+        drawHeroWithExpression(ctx, cx - 72, floorY - 96, 6, false, { pose: 'cheer', time, expr: 'happy', monsterStage: csMonsterStage });
+        drawPixelSprite(ctx, 'doldoli', 'hero', cx + 52, floorY - 130 + Math.sin(time * 5) * 6, 5.5, false);
+      } else if (scene.bg === 'living') {
+        drawPixelSprite(ctx, 'mom', 'mom', cx + 60, floorY - 88, 5.5, true, { scaleY: 1 + Math.sin(time * 3) * 0.03 });
+        drawHeroWithExpression(ctx, cx - 140, floorY - 88, 5.5, false, { pose: 'idle', time, expr: 'normal', monsterStage: csMonsterStage });
+      } else {
+        const leapY = heroPose === 'jump' ? -Math.abs(Math.sin(time * 6)) * 22 : 0;
+        drawHeroWithExpression(ctx, cx - 48, floorY - 96 + leapY, 6, false, {
+          pose: heroPose, time, speedRatio: heroPose === 'jump' ? 0.9 : 0.2, expr: heroExpr, monsterStage: csMonsterStage,
+        });
+      }
+    };
+
+    const loop = (now) => {
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+      const canvas = canvasRef.current;
+      const stageEl = stageRef.current;
+      if (canvas && stageEl) {
+        const rect = stageEl.getBoundingClientRect();
+        const rw = Math.max(480, Math.round(rect.width));
+        const rh = Math.max(360, Math.round(rect.height));
+        if (canvas.width !== rw || canvas.height !== rh) {
+          canvas.width = rw;
+          canvas.height = rh;
+          viewRef.current.w = rw;
+          viewRef.current.h = rh;
+          syncBattleBoxSize(rw, rh);
+        }
+      }
+      const ctx = canvas ? canvas.getContext('2d') : null;
+      const mode = screenRef.current;
+      const vw = viewRef.current.w;
+      const vh = viewRef.current.h;
+
+      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
+        stepExplore(dt);
+      } else if (mode === 'battle' && battleRef.current) {
+        const prevPhase = battleRef.current.phase;
+        updateBattle(battleRef.current, playerStateRef.current, keysRef.current, justPressedRef.current, dt);
+        if (battleRef.current.phase !== prevPhase) {
+          syncBattleUi();
+          syncHud();
+        }
+      }
+
+      if (ctx) {
+        if (mode === 'explore') renderExplore(ctx, vw, vh);
+        else if (mode === 'battle' && battleRef.current) {
+          renderBattleCanvas(ctx, vw, vh, battleRef.current, playerStateRef.current, now / 1000);
+        } else if (mode === 'cutscene') renderCutscene(ctx, vw, vh, now / 1000);
+        else drawRoomBackdrop(ctx, vw, vh, 'hideout_hall', now * 0.04, now / 1000);
+      }
+
+      hudTick += dt;
+      if (hudTick > 0.22 && (mode === 'explore' || mode === 'battle')) {
+        hudTick = 0;
+        syncHud();
+      }
+
+      justPressedRef.current.left = false;
+      justPressedRef.current.right = false;
+      justPressedRef.current.up = false;
+      justPressedRef.current.down = false;
+      justPressedRef.current.jump = false;
+      justPressedRef.current.dash = false;
+      justPressedRef.current.interact = false;
+      justPressedRef.current.confirm = false;
+      justPressedRef.current.cancel = false;
+      justPressedRef.current.fieldSkill = false;
+
+      rafId = requestAnimationFrame(loop);
+    };
+
+    rafId = requestAnimationFrame(loop);
+    return () => { if (rafId) cancelAnimationFrame(rafId); };
+  }, [cutsceneIdx, loadRoom, showToast, startCutscene, syncBattleUi, syncHud, triggerPerspectiveFlip]);
+
+  const handleUseInventoryInMenu = (itemId) => {
+    const pState = playerStateRef.current;
+    const item = CONSUMABLES[itemId];
+    if (!item || !pState.inventory[itemId]) return;
+    pState.inventory[itemId] -= 1;
+    if (pState.inventory[itemId] <= 0) delete pState.inventory[itemId];
+    if (item.heal) pState.hp = Math.min(pState.maxHp, pState.hp + item.heal);
+    if (item.tp) pState.tp = Math.min(100, pState.tp + item.tp);
+    soundEngine.sfx('heal');
+    showToast(`[${item.name}] 사용! HP ${pState.hp}/${pState.maxHp}`);
+    syncHud();
+  };
+
+  const handleEquipWeapon = (weaponId) => {
+    const pState = playerStateRef.current;
+    if (!pState.weapons.includes(weaponId)) return;
+    pState.weaponId = weaponId;
+    soundEngine.sfx('menuSelect');
+    showToast(`⚔ [${WEAPONS[weaponId].name}] 장착!`);
+    syncHud();
+  };
+
+  // Admin-only (ADMIN강윤) Chapter Warp & Route Tester Helpers!
+  const isAdminTester = /admin/i.test(playerName || '');
+
+  const handleAdminWarp = (roomId, spawnOverride = null) => {
+    soundEngine.ensureContext();
+    soundEngine.sfx('modeShift');
+    const rm = TOPDOWN_ROOMS[roomId];
+    if (!rm) return;
+    let resolvedSpawn = spawnOverride;
+    if (spawnOverride && spawnOverride.bossId) {
+      const targetAmb = (rm.ambushes || []).find((a) => a.id === spawnOverride.bossId);
+      if (targetAmb && targetAmb.bossX) {
+        resolvedSpawn = { x: Math.max(120, targetAmb.bossX - 360), y: targetAmb.bossY || 380 };
+      } else {
+        resolvedSpawn = null;
+      }
+    }
+    const pState = playerStateRef.current;
+    battleRef.current = null;
+    syncBattleUi();
+    setBossIntro(null);
+    setModalDialog(null);
+    setMenuOpen(false);
+    setAdminWarpOpen(false);
+    // Ensure appropriate chapter stage & relics so every chapter can be checked smoothly
+    const chNum = typeof rm.chapter === 'number' ? rm.chapter : 1;
+    pState.chapter = rm.chapter;
+    if (chNum >= 2 && !pState.relics.includes('sprint')) pState.relics.push('sprint');
+    if (chNum >= 3) {
+      for (const rid of ['doubleJump', 'airDash', 'wallJump']) {
+        if (!pState.relics.includes(rid)) pState.relics.push(rid);
+      }
+    }
+    if (chNum >= 4 && !pState.relics.includes('timeFocus')) pState.relics.push('timeFocus');
+    if (chNum === 8) {
+      pState.weakenedByMirror = true;
+      pState.monsterStage = 1;
+    } else if (chNum === 6 || chNum === 7) {
+      pState.weakenedByMirror = false;
+      pState.monsterStage = 4;
+    } else {
+      pState.weakenedByMirror = false;
+      pState.monsterStage = Math.max(0, Math.min(3, chNum - 1));
+    }
+    // Allow re-testing bosses in the target room
+    if (rm.ambushes) {
+      pState.defeatedAmbushes = pState.defeatedAmbushes.filter(
+        (id) => !rm.ambushes.some((a) => a.id === id)
+      );
+    }
+    pState.hp = pState.maxHp;
+    setScreen('explore');
+    loadRoom(roomId, resolvedSpawn);
+    saveGame(pState);
+    setHasSave(true);
+    syncHud();
+    showToast(`🛠️ [ADMIN 워프] ${rm.code} ${rm.name} 이동 완료!`);
+  };
+
+  const handleAdminSetRoute = (routeType) => {
+    const pState = playerStateRef.current;
+    if (routeType === 'pacifist') {
+      pState.kills = 0;
+      pState.spares = Math.max(6, pState.spares || 0);
+      showToast('💛 [ADMIN] 불살 루트로 설정! (Ch.8 최종보스: 마력)');
+    } else if (routeType === 'genocide') {
+      pState.kills = Math.max(8, pState.kills || 0);
+      pState.spares = 0;
+      showToast('💀 [ADMIN] 몰살 루트로 설정! (Ch.8 최종보스: 엄마 · 일반/보스 1방 킬)');
+    } else {
+      pState.kills = 2;
+      pState.spares = 2;
+      showToast('⚖️ [ADMIN] 노말 루트로 설정! (Ch.8 최종보스: 진·마법 괴한)');
+    }
+    soundEngine.sfx('menuSelect');
+    saveGame(pState);
+    syncHud();
+  };
+
+  const handleAdminMaxGear = () => {
+    const pState = playerStateRef.current;
+    pState.level = Math.max(pState.level, 10);
+    pState.maxHp = Math.max(pState.maxHp, 260);
+    pState.hp = pState.maxHp;
+    pState.tp = 100;
+    pState.chapterBonusAtk = Math.max(pState.chapterBonusAtk || 0, 36);
+    pState.relics = RELICS.map((r) => r.id);
+    pState.weapons = ['doldoli', 'frying_pan', 'umbrella_sword', 'hiking_spear', 'wrench_hammer', 'golden_doldoli'];
+    pState.weaponId = 'golden_doldoli';
+    pState.gold = Math.max(pState.gold || 0, 1500);
+    pState.inventory = {
+      onigiri: 5,
+      cup_noodle: 5,
+      energy_drink: 5,
+      insulation_tape: 5,
+    };
+    soundEngine.sfx('relic');
+    saveGame(pState);
+    syncHud();
+    showToast('✨ [ADMIN] 8유물 + 황금 돌돌이 + 회복 아이템 풀세팅 완료!');
+  };
+
+  const handleAdminFullReset = () => {
+    clearRunSave();
+    const emptyMeta = { clearedEndings: [], lastEnding: null, totalClears: 0, visitedChapters: [] };
+    saveMeta(emptyMeta);
+    setMeta(emptyMeta);
+    metaRef.current = emptyMeta;
+    setHasSave(false);
+    setAdminWarpOpen(false);
+    setScreen('title');
+    soundEngine.playBgm('title');
+    showToast('🔄 [ADMIN] 세이브 & 엔딩 기록 완전 초기화!');
+  };
+
+  const handleEquipArmor = (armorId) => {
+    const pState = playerStateRef.current;
+    const nextArmor = ARMORS[armorId];
+    if (!nextArmor) return;
+    const prevArmor = ARMORS[pState.armorId] || ARMORS.hoodie;
+    const hpDelta = (nextArmor.bonusHp || 0) - (prevArmor?.bonusHp || 0);
+    pState.armorId = armorId;
+    pState.maxHp = Math.max(80, pState.maxHp + hpDelta);
+    pState.hp = Math.min(pState.maxHp, Math.max(1, pState.hp + Math.max(0, hpDelta)));
+    soundEngine.sfx('menuSelect');
+    saveGame(pState);
+    syncHud();
+    showToast(`🛡️ [${nextArmor.name}] 장착! (DEF ${nextArmor.def}${nextArmor.tpRegen ? ` · 매턴 TP +${nextArmor.tpRegen}` : ''})`);
+  };
+
+  const handleBuyShopItem = (entry) => {
+    const pState = playerStateRef.current;
+    if (entry.type === 'weapon' && (pState.weapons || []).includes(entry.weaponId)) {
+      soundEngine.sfx('menuMove');
+      setShopSpeech('이미 가지고 있는 무기라네! 메뉴에서 장착해 보게나.');
+      return;
+    }
+    if (entry.type === 'armor' && (pState.armors || []).includes(entry.armorId)) {
+      soundEngine.sfx('menuMove');
+      setShopSpeech('이미 가지고 있는 방어구라네! 메뉴에서 갈아입어 보게나.');
+      return;
+    }
+    if ((pState.gold || 0) < entry.price) {
+      soundEngine.sfx('playerHurt');
+      setShopSpeech(`골드가 조금 부족하군! (${entry.price}G 필요 · 현재 ${pState.gold || 0}G)`);
+      return;
+    }
+    pState.gold -= entry.price;
+    if (entry.type === 'item') {
+      pState.inventory[entry.itemId] = (pState.inventory[entry.itemId] || 0) + 1;
+      soundEngine.sfx('chest');
+      setShopSpeech(`고맙네! [${entry.name}] 하나 잘 챙겨두었네!`);
+    } else if (entry.type === 'weapon') {
+      pState.weapons.push(entry.weaponId);
+      pState.weaponId = entry.weaponId;
+      soundEngine.sfx('relic');
+      setShopSpeech(`멋진 선택이야!! [${entry.name}]을(를) 바로 장착해 두었네!`);
+    } else if (entry.type === 'armor') {
+      pState.armors = Array.isArray(pState.armors) ? pState.armors : ['hoodie'];
+      if (!pState.armors.includes(entry.armorId)) pState.armors.push(entry.armorId);
+      const prevArmor = ARMORS[pState.armorId] || ARMORS.hoodie;
+      const nextArmor = ARMORS[entry.armorId];
+      const hpDelta = (nextArmor?.bonusHp || 0) - (prevArmor?.bonusHp || 0);
+      pState.armorId = entry.armorId;
+      pState.maxHp = Math.max(80, pState.maxHp + hpDelta);
+      pState.hp = Math.min(pState.maxHp, pState.hp + Math.max(0, hpDelta));
+      soundEngine.sfx('relic');
+      setShopSpeech(`든든하구먼!! [${entry.name}]을(를) 바로 입혀 주었네! (DEF ${nextArmor?.def})`);
+    } else if (entry.type === 'maxHp') {
+      pState.maxHp += entry.amount;
+      pState.hp = pState.maxHp;
+      soundEngine.sfx('relic');
+      setShopSpeech(`따뜻한 별빛이 감싼다! 최대 HP가 +${entry.amount} 늘어 ${pState.maxHp}이 되었네!`);
+    }
+    saveGame(pState);
+    syncHud();
+    showToast(`🛍️ ${entry.name} 구매 완료! (-${entry.price}G)`, 2200);
+  };
+
+  const handleSellShopItem = (kind, id, sellPrice, label) => {
+    const pState = playerStateRef.current;
+    if (kind === 'weapon') {
+      if (pState.weaponId === id || (pState.weapons || []).length <= 1) {
+        soundEngine.sfx('menuMove');
+        setShopSpeech('장착 중인 무기는 팔 수 없다네! 먼저 다른 무기로 바꿔 끼게나.');
+        return;
+      }
+      pState.weapons = pState.weapons.filter((w) => w !== id);
+    } else if (kind === 'armor') {
+      if (pState.armorId === id || (pState.armors || []).length <= 1) {
+        soundEngine.sfx('menuMove');
+        setShopSpeech('지금 입고 있는 방어구는 팔 수 없다네! 먼저 다른 방어구로 갈아입게나.');
+        return;
+      }
+      pState.armors = pState.armors.filter((a) => a !== id);
+    } else if (kind === 'item') {
+      const cur = pState.inventory[id] || 0;
+      if (cur <= 0) return;
+      if (cur <= 1) delete pState.inventory[id];
+      else pState.inventory[id] = cur - 1;
+    }
+    pState.gold = (pState.gold || 0) + sellPrice;
+    soundEngine.sfx('chest');
+    saveGame(pState);
+    syncHud();
+    setShopSpeech(`오호, 좋은 물건이군! [${label}]을(를) ${sellPrice}G에 매입했네!`);
+    showToast(`💰 ${label} 판매 완료! (+${sellPrice}G)`, 2000);
+  };
+
+  const currentRoom = TOPDOWN_ROOMS[hud.roomId] || TOPDOWN_ROOMS.ch1_home;
+  const currentArmor = ARMORS[hud.armorId] || ARMORS.hoodie;
+  const currentChapter = CHAPTER_INFO[currentRoom.chapter] || CHAPTER_INFO[1];
+  const currentWeapon = WEAPONS[hud.weaponId] || WEAPONS.doldoli;
+  const activeCutsceneLines = CUTSCENES[cutsceneKey] || CUTSCENES.opening;
+  const activeCutscene = activeCutsceneLines[cutsceneIdx] || activeCutsceneLines[0];
+
+  const tutorialMessages = [
+    '??? : WASD 또는 화살표로 상하좌우 자유롭게 걸어보자!',
+    '??? : 위쪽 보물상자에 다가가 [Enter] 키로 열어보자!',
+    '??? : 거실 틈새 앞 [🔄 프리즘]에서 [Enter]를 눌러 화면을 옆면으로 바꿔 점프해 건너자!',
+  ];
+
+  return (
+    <div className={styles.page}>
+      <div className={styles.stageWrap} ref={stageRef}>
+        <canvas ref={canvasRef} width={1120} height={640} className={styles.canvas} />
+
+        {/* Fullscreen Floating 8-Bit Top HUD */}
+        <div className={styles.topHud}>
+          <div className={styles.titleGroup}>
+            <span className={styles.badge}>
+              {screen === 'explore' && viewMode === 'sideview' ? '🔄 옆면 시점 (점프!)' : currentChapter.title}
+            </span>
+            <span className={styles.roomName}>
+              {screen === 'title' ? 'UMRPG · 8-BIT PIXEL RPG' : `${currentRoom.code} ${currentRoom.name}`}
+            </span>
+          </div>
+
+          <div className={styles.hudStats}>
+            <span>LV.{hud.level}</span>
+            <div className={styles.barGroup}>
+              <span style={{ color: '#4ade80' }}>HP</span>
+              <div className={styles.barTrack}>
+                <div className={styles.hpFill} style={{ width: `${Math.max(0, Math.min(100, (hud.hp / hud.maxHp) * 100))}%` }} />
+              </div>
+              <span>{hud.hp}/{hud.maxHp}</span>
+            </div>
+            <div className={styles.barGroup}>
+              <span style={{ color: '#facc15' }}>TP</span>
+              <div className={styles.barTrack}>
+                <div className={styles.tpFill} style={{ width: `${Math.min(100, hud.tp)}%` }} />
+              </div>
+              <span>{hud.tp}%</span>
+            </div>
+            <span style={{ color: '#38bdf8' }}>🔨 {currentWeapon.name}</span>
+            <span style={{ color: '#4ade80' }}>🛡️ {currentArmor.name}</span>
+            <span style={{ color: '#facc15' }}>💰 {hud.gold}G</span>
+            <span style={{ color: '#e879f9' }}>✨ 유물 {hud.relics.length}/8</span>
+            {screen === 'explore' && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                {(hud.party || ['hero']).map((mId, idx) => {
+                  const m = PARTY_MEMBERS[mId];
+                  if (!m) return null;
+                  const active = (hud.activeChar || 'hero') === mId;
+                  return (
+                    <button
+                      key={mId}
+                      type="button"
+                      onClick={() => switchActiveCharacter(mId)}
+                      className={styles.pixelBtn}
+                      style={{
+                        padding: '2px 7px',
+                        fontSize: 11,
+                        borderColor: active ? m.color : '#334155',
+                        color: active ? '#ffffff' : '#94a3b8',
+                        background: active ? m.color : '#0f172a',
+                      }}
+                      title={`${m.name} (${m.fieldSkillName})`}
+                    >
+                      {idx + 1}.{m.name}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <span
+              style={{
+                color:
+                  getPlayerRoute(hud) === 'genocide'
+                    ? '#ff3333'
+                    : getPlayerRoute(hud) === 'pacifist'
+                    ? '#ffff00'
+                    : '#94a3b8',
+              }}
+            >
+              {getPlayerRoute(hud) === 'genocide'
+                ? '💀 몰살'
+                : getPlayerRoute(hud) === 'pacifist'
+                ? '💛 불살'
+                : '⚖️ 노말'}
+            </span>
+          </div>
+
+          <div className={styles.topActions}>
+            {isAdminTester && (
+              <button
+                type="button"
+                className={styles.pixelBtn}
+                style={{ borderColor: '#facc15', color: '#fef08a', background: '#422006' }}
+                onClick={() => { setAdminWarpOpen((p) => !p); soundEngine.sfx('menuMove'); }}
+                title="ADMIN 전용 챕터 자유 이동 패널"
+              >
+                🛠️ 워프
+              </button>
+            )}
+            {screen === 'explore' && viewMode === 'topdown' && (
+              <button
+                type="button"
+                className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`}
+                onClick={() => { setMenuOpen((p) => !p); soundEngine.sfx('menuMove'); }}
+              >
+                🎒 메뉴(I)
+              </button>
+            )}
+            <button type="button" className={styles.pixelBtn} onClick={toggleMute}>
+              {muted ? '🔇 음소거' : '🔊 BGM'}
+            </button>
+            <button type="button" className={styles.pixelBtn} onClick={toggleFullscreen}>
+              ⛶ 전체화면
+            </button>
+          </div>
+        </div>
+
+        {/* Tutorial Banner */}
+        {screen === 'explore' && viewMode === 'topdown' && currentRoom.isTutorialRoom && hud.tutorialStep < 3 && !toast && (
+          <div className={styles.tutorialBanner}>{tutorialMessages[hud.tutorialStep]}</div>
+        )}
+
+        {toast && <div className={styles.toast}>{toast}</div>}
+
+        {/* Title Screen — '다시 처음부터' ONLY unlocks after clearing an ending, and chapter names reveal ONLY when visited! */}
+        {screen === 'title' && (() => {
+          const hasCleared = (meta.clearedEndings?.length || 0) > 0;
+          const savedRun = hasSave ? loadGame() : null;
+          const worldStatus = getChapterWorldStatus(meta, savedRun?.visitedRooms || []);
+          return (
+            <div className={styles.overlay}>
+              <span
+                className={styles.logoTag}
+                style={{
+                  borderColor:
+                    worldStatus.mode === 'genocide' ? '#ff3333' :
+                    worldStatus.mode === 'pacifist' ? '#facc15' :
+                    worldStatus.mode === 'neutral' ? '#38bdf8' : '#e879f9',
+                  color:
+                    worldStatus.mode === 'genocide' ? '#ff6666' :
+                    worldStatus.mode === 'pacifist' ? '#fef08a' :
+                    worldStatus.mode === 'neutral' ? '#7dd3fc' : '#f0abfc',
+                }}
+              >
+                {worldStatus.mode === 'genocide'
+                  ? 'GANGYOON!LAB! · 💀 GENOCIDE WORLD'
+                  : worldStatus.mode === 'pacifist'
+                  ? 'GANGYOON!LAB! · 💛 PACIFIST WORLD'
+                  : worldStatus.mode === 'neutral'
+                  ? 'GANGYOON!LAB! · ⚖️ NEUTRAL WORLD'
+                  : 'GANGYOON!LAB! 8-BIT PIXEL RPG · UMRPG'}
+              </span>
+              <h1
+                className={styles.mainTitle}
+                style={worldStatus.mode === 'genocide' ? { color: '#ff4444' } : undefined}
+              >
+                UMRPG
+              </h1>
+              <p className={styles.subtitle}>
+                {worldStatus.banner}
+                <br />
+                {!hasCleared && hasSave
+                  ? '진행 중인 모험이 있습니다. 끝까지 클리어해야 [다시 처음부터]가 열립니다!'
+                  : '현실적인 망치 같은 돌돌이로 괴한에게 납치된 엄마를 구하러 떠나자!'}
+              </p>
+
+              {/* Dynamic Chapter Roadmap — Only Visited Chapters Reveal Their Name! */}
+              <div className={styles.featureChips} style={{ marginTop: 0, marginBottom: 20 }}>
+                {worldStatus.chapters.map((ch) => {
+                  const isAdded = ch.status === 'added';
+                  const isVanished = ch.status === 'vanished';
+                  if (isAdded && ch.roomId) {
+                    return (
+                      <button
+                        key={String(ch.id)}
+                        type="button"
+                        onClick={() => handleEnterBonusChapter(ch.roomId)}
+                        className={styles.chip}
+                        style={{
+                          cursor: 'pointer',
+                          borderColor: worldStatus.mode === 'genocide' ? '#ff3333' : '#facc15',
+                          color: worldStatus.mode === 'genocide' ? '#ff6666' : '#fef08a',
+                          background: 'rgba(66, 32, 6, 0.85)',
+                          fontFamily: 'inherit',
+                        }}
+                      >
+                        ✨ {ch.label} [{ch.note}] ▶
+                      </button>
+                    );
+                  }
+                  return (
+                    <span
+                      key={String(ch.id)}
+                      className={styles.chip}
+                      style={
+                        isVanished
+                          ? {
+                              textDecoration: 'line-through',
+                              opacity: 0.48,
+                              borderColor: '#7f1d1d',
+                              color: '#fca5a5',
+                            }
+                          : ch.unvisited
+                          ? {
+                              opacity: 0.65,
+                              borderColor: '#334155',
+                              color: '#94a3b8',
+                            }
+                          : {
+                              borderColor: '#38bdf8',
+                              color: '#e0f2fe',
+                            }
+                      }
+                    >
+                      {isVanished ? `✖ ${ch.label} (${ch.note})` : ch.label}
+                    </span>
+                  );
+                })}
+              </div>
+
+              <div className={styles.titleBtnRow}>
+                {/* First-ever play (no save yet) */}
+                {!hasSave && !hasCleared && (
+                  <button type="button" className={styles.bigBtn} onClick={handleNewGame}>
+                    🚀 모험 시작하기
+                  </button>
+                )}
+
+                {/* In-progress run (before clearing any ending): ONLY Continue — NO '처음부터'! */}
+                {hasSave && (
+                  <button type="button" className={`${styles.bigBtn} ${hasCleared ? styles.bigBtnSecondary : ''}`} onClick={handleContinueGame}>
+                    💾 이어하기
+                  </button>
+                )}
+
+                {/* '다시 처음부터' ONLY unlocks after clearing at least 1 ending! */}
+                {hasCleared && (
+                  <button type="button" className={styles.bigBtn} onClick={handleNewGame}>
+                    {worldStatus.mode === 'genocide'
+                      ? '💀 다시 처음부터 (침묵의 공허 진입)'
+                      : '🔄 다시 처음부터 (새 회차)'}
+                  </button>
+                )}
+              </div>
+
+              <div className={styles.featureChips}>
+                <span className={styles.chip}>🔄 인플레이스 시점 전환 (탑다운 ↔ 옆면 점프!)</span>
+                <span className={styles.chip}>🕹️ Enter 상호작용·점프 · Shift 닫기</span>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Cutscene Box with Authentic Undertale Typography & Live Portrait */}
+        {screen === 'cutscene' && (
+          <div className={styles.cutsceneBox} onClick={advanceCutscene} role="button" tabIndex={0}>
+            <PortraitBox
+              who={activeCutscene.portrait || 'hero'}
+              expr={activeCutscene.expr || 'normal'}
+              isTalking={typedLen < activeCutscene.text.length}
+              monsterStage={
+                cutsceneKey === 'opening' ? 0 :
+                cutsceneKey === 'ch1_to_ch2' ? 1 :
+                cutsceneKey === 'ch2_to_ch3' ? 2 :
+                cutsceneKey === 'ch3_to_ch4' ? 3 :
+                cutsceneKey === 'ending_pacifist' && activeCutscene.bg === 'living' ? 0 :
+                getMonsterStage(hud)
+              }
+            />
+            <div className={styles.dialogueBody}>
+              <div className={styles.speakerRow}>
+                <span className={styles.speakerName}>* {activeCutscene.speaker}</span>
+                <button type="button" className={styles.pixelBtn} onClick={(e) => { e.stopPropagation(); skipCutscene(); }}>
+                  건너뛰기 ⏭
+                </button>
+              </div>
+              <UndertaleText
+                text={activeCutscene.text.slice(0, typedLen)}
+                expr={activeCutscene.expr || 'normal'}
+              />
+              <span className={styles.cutsceneHint}>
+                ({cutsceneIdx + 1}/{activeCutsceneLines.length}) ♥ [Enter / 클릭]
+              </span>
+            </div>
+          </div>
+        )}
+
+        {/* Boss Pre-Battle Sight Dialogue Box (Undertale Style!) */}
+        {screen === 'explore' && bossIntro && (() => {
+          const curLine = bossIntro.lines[bossIntro.idx] || bossIntro.lines[0];
+          return (
+            <div className={styles.cutsceneBox} onClick={advanceBossIntro} role="button" tabIndex={0}>
+              <PortraitBox
+                who={curLine.portrait || 'villain'}
+                expr={curLine.expr || 'evil'}
+                isTalking={bossIntro.typedLen < curLine.text.length}
+                monsterStage={getMonsterStage(hud)}
+              />
+              <div className={styles.dialogueBody}>
+                <div className={styles.speakerRow}>
+                  <span className={styles.speakerName}>* {curLine.speaker}</span>
+                </div>
+                <UndertaleText
+                  text={curLine.text.slice(0, bossIntro.typedLen)}
+                  expr={curLine.expr || 'evil'}
+                />
+                <span className={styles.cutsceneHint}>
+                  ({bossIntro.idx + 1}/{bossIntro.lines.length}) ♥ [Enter / 클릭]
+                </span>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Modal Dialog with Authentic Undertale Typography & Live Portrait */}
+        {screen === 'explore' && modalDialog && (
+          <div className={styles.cutsceneBox} onClick={() => setModalDialog(null)} role="button" tabIndex={0}>
+            <PortraitBox who={modalDialog.portrait || 'hero'} expr={modalDialog.expr || 'happy'} isTalking={false} monsterStage={getMonsterStage(hud)} />
+            <div className={styles.dialogueBody}>
+              <div className={styles.speakerRow}>
+                <span className={styles.speakerName}>* {modalDialog.speaker}</span>
+              </div>
+              <UndertaleText text={modalDialog.text} expr={modalDialog.expr || 'normal'} />
+              <span className={styles.cutsceneHint}>♥ [Enter / Shift / 클릭] 닫기</span>
+            </div>
+          </div>
+        )}
+
+        {/* Battle Command Dock */}
+        {screen === 'battle' && battleUi && (
+          <div className={styles.battleDock}>
+            {/* Deltarune-Style Per-Member Action Queue Strip! */}
+            {battleUi.phase === 'menu' && (battleUi.partyOrder?.length || 1) > 1 && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                {(battleUi.partyOrder || ['hero']).map((mId, idx) => {
+                  const m = PARTY_MEMBERS[mId] || PARTY_MEMBERS.hero;
+                  const isCurrent = idx === battleUi.selectingIdx;
+                  const queued = (battleUi.queuedActions || []).find((q) => q.actorId === mId);
+                  return (
+                    <div
+                      key={mId}
+                      style={{
+                        flex: 1,
+                        padding: '6px 10px',
+                        background: isCurrent ? 'rgba(30, 41, 59, 0.96)' : 'rgba(5, 7, 15, 0.92)',
+                        border: `3px solid ${isCurrent ? '#fde047' : queued ? m.color : '#334155'}`,
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        alignItems: 'center',
+                        gap: 6,
+                        fontSize: 12,
+                      }}
+                    >
+                      <strong style={{ color: isCurrent ? '#fde047' : m.accent }}>
+                        {isCurrent ? '▶ ' : ''}{m.name}
+                      </strong>
+                      <span style={{ color: queued ? '#86efac' : isCurrent ? '#fef08a' : '#64748b' }}>
+                        {queued ? `✅ ${queued.label}` : isCurrent ? '행동 선택 중!' : '대기 중'}
+                      </span>
+                    </div>
+                  );
+                })}
+                {battleUi.selectingIdx > 0 && (
+                  <button
+                    type="button"
+                    className={styles.pixelBtn}
+                    onClick={() => { undoPartyAction(battleRef.current); syncBattleUi(); }}
+                  >
+                    ◀ 이전(Shift)
+                  </button>
+                )}
+              </div>
+            )}
+
+            {battleUi.phase === 'menu' && battleUi.subType === 'skill' && (() => {
+              const unlockedSkills = getUnlockedBattleSkills(hud, battleUi.currentActorId);
+              const availTp = battleUi.availableTp ?? hud.tp;
+              const discCount = (hud.discoveredSynergies || []).length;
+              const curChNum = getUnlockedChapterNum(hud);
+              return (
+                <div className={styles.battleSubPanel}>
+                  {unlockedSkills.length === 0 ? (
+                    <div style={{ gridColumn: '1 / -1', padding: '10px 12px', color: '#94a3b8', fontSize: 13 }}>
+                      🔒 아직 습득한 스킬이 없습니다. (현재 Ch.{curChNum} · 챕터당 1개씩 새 스킬을 알아갑니다!)
+                    </div>
+                  ) : (
+                    unlockedSkills.map((sk, idx) => {
+                      const canPay = availTp >= sk.tpCost;
+                      const isSynergy = sk.owner === 'synergy';
+                      return (
+                        <button
+                          key={sk.id}
+                          type="button"
+                          disabled={!canPay}
+                          className={`${styles.subOptionBtn} ${isSynergy ? styles.subOptionGold : ''} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                          onMouseEnter={() => setBattleSubIdx(idx)}
+                          onClick={() => executeSelectedSubOption(idx)}
+                        >
+                          <span
+                            className={styles.subOptionTitle}
+                            style={{
+                              color: isSynergy
+                                ? '#fde047'
+                                : sk.owner === 'mage'
+                                ? '#e879f9'
+                                : sk.owner === 'archer'
+                                ? '#4ade80'
+                                : '#fb923c',
+                            }}
+                          >
+                            {battleSubIdx === idx ? <span className={styles.cmdHeart}>♥</span> : '* '}
+                            {sk.name} (TP {sk.tpCost})
+                          </span>
+                          <span className={styles.subOptionDesc}>{sk.desc}</span>
+                        </button>
+                      );
+                    })
+                  )}
+                  {(hud.party || []).length >= 2 && (
+                    <div style={{ gridColumn: '1 / -1', fontSize: 11, color: '#cbd5e1', paddingTop: 4, borderTop: '1px dashed #334155' }}>
+                      🔮 시너지 발견 {discCount}/{SYNERGY_SKILLS.length} · 같은 턴에 동료 스킬을 조합하면 숨겨진 시너지를 알아냅니다!
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
+            {battleUi.phase === 'menu' && battleUi.subType === 'act' && (
+              <div className={styles.battleSubPanel}>
+                {battleUi.acts.map((act, idx) => (
+                  <button
+                    key={act.id}
+                    type="button"
+                    className={`${styles.subOptionBtn} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                    onMouseEnter={() => setBattleSubIdx(idx)}
+                    onClick={() => executeSelectedSubOption(idx)}
+                  >
+                    <span className={styles.subOptionTitle}>
+                      {battleSubIdx === idx ? <span className={styles.cmdHeart}>♥</span> : '* '}
+                      {act.label}
+                    </span>
+                    <span className={styles.subOptionDesc}>TP +{act.tp || 12}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {battleUi.phase === 'menu' && battleUi.subType === 'item' && (
+              <div className={styles.battleSubPanel}>
+                {Object.keys(hud.inventory).length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>사용할 아이템이 없습니다. (Shift 닫기)</div>
+                ) : (
+                  Object.entries(hud.inventory).map(([itemId, count], idx) => {
+                    const item = CONSUMABLES[itemId];
+                    if (!item) return null;
+                    return (
+                      <button
+                        key={itemId}
+                        type="button"
+                        className={`${styles.subOptionBtn} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                        onMouseEnter={() => setBattleSubIdx(idx)}
+                        onClick={() => executeSelectedSubOption(idx)}
+                      >
+                        <span className={styles.subOptionTitle}>{battleSubIdx === idx ? '▶ ' : ''}🎒 {item.name} ×{count}</span>
+                        <span className={styles.subOptionDesc}>{item.desc}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {battleUi.phase === 'menu' && battleUi.subType === 'relic' && (
+              <div className={styles.battleSubPanel}>
+                {hud.relics.length === 0 ? (
+                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>해금된 유물이 없습니다. (Shift 닫기)</div>
+                ) : (
+                  hud.relics.map((relicId, idx) => {
+                    const r = RELIC_BY_ID[relicId];
+                    if (!r) return null;
+                    const canPay = (battleUi.availableTp ?? hud.tp) >= r.battleSkill.tpCost;
+                    return (
+                      <button
+                        key={relicId}
+                        type="button"
+                        disabled={!canPay}
+                        className={`${styles.subOptionBtn} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                        onMouseEnter={() => setBattleSubIdx(idx)}
+                        onClick={() => executeSelectedSubOption(idx)}
+                      >
+                        <span className={styles.subOptionTitle} style={{ color: r.color }}>
+                          {battleSubIdx === idx ? '▶ ' : ''}✨ {r.battleSkill.name} (TP {r.battleSkill.tpCost})
+                        </span>
+                        <span className={styles.subOptionDesc}>{r.owner}의 {r.itemName}</span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+
+            {battleUi.phase === 'menu' && battleUi.subType === 'mercy' && (
+              <div className={styles.battleSubPanel}>
+                <button
+                  type="button"
+                  className={`${styles.subOptionBtn} ${battleUi.canSpare ? styles.subOptionGold : ''} ${battleSubIdx === 0 ? styles.subOptionSelected : ''}`}
+                  onMouseEnter={() => setBattleSubIdx(0)}
+                  onClick={() => executeSelectedSubOption(0)}
+                >
+                  <span className={styles.subOptionTitle} style={{ color: battleUi.canSpare ? '#fde047' : '#f8fafc' }}>
+                    {battleSubIdx === 0 ? '▶ ' : ''}💛 살려주기 / 정화하기 (SPARE)
+                  </span>
+                  <span className={styles.subOptionDesc}>
+                    {battleUi.canSpare
+                      ? '✨ 상대의 마음이 흔들리고 있다...'
+                      : '싸우지 않고 상대를 살려준다.'}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.subOptionBtn} ${battleSubIdx === 1 ? styles.subOptionSelected : ''}`}
+                  onMouseEnter={() => setBattleSubIdx(1)}
+                  onClick={() => executeSelectedSubOption(1)}
+                >
+                  <span className={styles.subOptionTitle}>{battleSubIdx === 1 ? '▶ ' : ''}🏃 도망치기 (FLEE)</span>
+                  <span className={styles.subOptionDesc}>
+                    {battleUi.isBoss ? '보스 앞에서는 도망칠 수 없다!' : '일반 돌발 전투에서 빠져나간다.'}
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {battleUi.phase === 'menu' && (
+              <div className={styles.battleCmdRowFive}>
+                {[
+                  ['fight', 'FIGHT 공격'],
+                  ['skill', '⚡ SKILL'],
+                  ['act', 'ACT 행동'],
+                  ['item', '🤖 ITEM'],
+                  ['relic', 'RELIC 유물'],
+                  ['mercy', 'MERCY 자비'],
+                ].map(([id, label], idx) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`${styles.cmdBtn} ${id === 'mercy' ? styles.cmdBtnMercy : ''} ${
+                      id === 'mercy' && battleUi.canSpare ? styles.cmdBtnMercyReady : ''
+                    } ${battleMenuIdx === idx ? styles.cmdBtnSelected : ''}`}
+                    onMouseEnter={() => setBattleMenuIdx(idx)}
+                    onClick={() => { setBattleMenuIdx(idx); handleBattleCommand(id); }}
+                  >
+                    {battleMenuIdx === idx && <span className={styles.cmdHeart}>♥</span>}
+                    {label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {battleUi.phase === 'attackBar' && (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <button type="button" className={styles.bigBtn} onClick={() => triggerAttackInput(battleRef.current, playerStateRef.current)}>
+                  🔨 지금 타격! (Enter / Space)
+                </button>
+              </div>
+            )}
+
+            {battleUi.phase === 'message' && (
+              <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+                <button type="button" className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`} onClick={() => { justPressedRef.current.confirm = true; }}>
+                  다음 (Enter) ▶
+                </button>
+              </div>
+            )}
+
+            {['victory', 'defeat', 'flee', 'scriptedDefeat', 'pacifistMiracle'].includes(battleUi.phase) && (
+              <div style={{ display: 'flex', justifyContent: 'center' }}>
+                <button type="button" className={styles.bigBtn} onClick={handleFinishBattle}>
+                  {battleUi.phase === 'pacifistMiracle'
+                    ? '💛 진·불살 엔딩 보기 (Enter)'
+                    : battleUi.phase === 'scriptedDefeat'
+                    ? '✨ 기적적인 탈출 이벤트 (Enter)'
+                    : '▶ 필드로 돌아가기 (Enter)'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Controls Strip */}
+        {screen === 'explore' && !modalDialog && !menuOpen && (
+          <div className={styles.controlsStrip}>
+            {viewMode === 'topdown' ? (
+              <>
+                <div>
+                  <span className={styles.keyCap}>WASD</span>/<span className={styles.keyCap}>←↑↓→</span> 이동
+                  · <span className={styles.keyCap}>Shift/R</span> 달리기
+                  · <span className={styles.keyCap}>Enter</span> 상호작용·전환
+                  · <span className={styles.keyCap}>Q</span> 캐릭터 교체
+                  · <span className={styles.keyCap}>F</span> {(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).fieldSkillName}
+                </div>
+                <div>🔄 프리즘 [Enter] 옆면 전환 · [Q] 아들(훅/타격) ↔ 류나(순간이동) ↔ 카이(거울 활)</div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span className={styles.keyCap}>A/D</span> 이동
+                  · <span className={styles.keyCap}>Shift/R</span> 달리기
+                  · <span className={styles.keyCap}>W/↑/Space/Enter</span> 점프{hud.relics.includes('doubleJump') ? '(2단)' : ''}
+                  · <span className={styles.keyCap}>Q</span> 교체
+                  · <span className={styles.keyCap}>F</span> {(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).fieldSkillName}
+                </div>
+                <div>🪝 갈고리 앵커·🔨 타격 오브제·✨ 순간이동(F)으로 틈새를 멋지게 돌파하자!</div>
+              </>
+            )}
+          </div>
+        )}
+
+        {/* ADMIN-ONLY Chapter Free Warp Modal (Visible ONLY to ADMIN강윤!) */}
+        {isAdminTester && adminWarpOpen && (
+          <div className={styles.menuOverlay} onClick={() => setAdminWarpOpen(false)}>
+            <div className={styles.menuCard} onClick={(e) => e.stopPropagation()} style={{ borderColor: '#facc15' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: 17, color: '#fef08a' }}>
+                  🛠️ ADMIN 전용 챕터 자유 이동 & 루트 체크 패널 ({playerName})
+                </strong>
+                <button type="button" className={styles.pixelBtn} onClick={() => setAdminWarpOpen(false)}>닫기 (Shift)</button>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+                <button type="button" className={styles.pixelBtn} style={{ borderColor: '#facc15', color: '#fef08a' }} onClick={() => handleAdminSetRoute('pacifist')}>
+                  💛 불살 루트 (Ch.8: 마력)
+                </button>
+                <button type="button" className={styles.pixelBtn} style={{ borderColor: '#38bdf8', color: '#bae6fd' }} onClick={() => handleAdminSetRoute('neutral')}>
+                  ⚖️ 노말 루트 (Ch.8: 괴한)
+                </button>
+                <button type="button" className={styles.pixelBtn} style={{ borderColor: '#f43f5e', color: '#fda4af' }} onClick={() => handleAdminSetRoute('genocide')}>
+                  💀 몰살 루트 (Ch.8: 엄마)
+                </button>
+                <button type="button" className={styles.pixelBtn} style={{ borderColor: '#c084fc', color: '#f0abfc' }} onClick={handleAdminMaxGear}>
+                  ✨ 8유물·황금돌돌이 풀세팅
+                </button>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#4ade80', color: '#86efac' }}
+                  onClick={() => {
+                    const pState = playerStateRef.current;
+                    pState.party = ['hero', 'mage', 'archer'];
+                    pState.tp = 100;
+                    soundEngine.sfx('relic');
+                    saveGame(pState);
+                    syncHud();
+                    showToast('👥 [ADMIN] 3인 파티 (아들·류나·카이) 전원 합류 + TP 100%!');
+                  }}
+                >
+                  👥 3인 파티 전원 합류 (류나+카이)
+                </button>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#f472b6', color: '#fbcfe8' }}
+                  onClick={() => {
+                    const pState = playerStateRef.current;
+                    pState.party = ['hero', 'mage', 'archer'];
+                    setAdminWarpOpen(false);
+                    startCutscene('party_powerup_cheer', () => {
+                      setScreen('explore');
+                      roomSimRef.current.cheerTimer = 2.6;
+                      syncHud();
+                    });
+                  }}
+                >
+                  🎉 3인 파워업 기쁨 애니 보기
+                </button>
+                <button type="button" className={styles.pixelBtn} style={{ borderColor: '#64748b' }} onClick={handleAdminFullReset}>
+                  🔄 세이브 완전초기화
+                </button>
+              </div>
+
+              <div className={styles.gridTwo}>
+                {[
+                  { label: '🏪 신비한 차원 상점 (비밀 공간)', roomId: 'shop_room' },
+                  { label: '🌙 별빛 경계 다락방 (류나 영입 맵)', roomId: 'ryuna_sanctuary' },
+                  { label: '💎 거울 호수 쉼터 (카이 영입 맵)', roomId: 'kai_mirror_grove' },
+                  { label: 'Ch.0 평화 아침 (불살 에필로그)', roomId: 'ch0_epilogue' },
+                  { label: 'Ch.1-1 우리 집 (시작)', roomId: 'ch1_home' },
+                  { label: 'Ch.1-2 지하 세탁실 (보스 앞)', roomId: 'ch1_laundry', spawn: { bossId: 'ambush_washer' } },
+                  { label: 'Ch.2 밤의 공원 (시작)', roomId: 'ch2_park' },
+                  { label: 'Ch.2 시계탑 보스 앞', roomId: 'ch2_park', spawn: { bossId: 'ambush_clockknight' } },
+                  { label: 'Ch.3 험준한 산 (시작)', roomId: 'ch3_mountain' },
+                  { label: 'Ch.3 송전탑 보스 앞', roomId: 'ch3_mountain', spawn: { bossId: 'ambush_pylon' } },
+                  { label: 'Ch.4 괴한의 아지트 (시작)', roomId: 'ch4_hideout' },
+                  { label: 'Ch.4 괴한 1차전 앞', roomId: 'ch4_hideout', spawn: { bossId: 'ambush_villain' } },
+                  { label: 'Ch.5 숨겨진 수련장 (시작)', roomId: 'ch5_training' },
+                  { label: 'Ch.5 펀칭백 사범 앞', roomId: 'ch5_training', spawn: { bossId: 'ambush_punchbag' } },
+                  { label: 'Ch.6 비밀 마력 실험실 (시작)', roomId: 'ch6_lab' },
+                  { label: 'Ch.6 주입기 코어 보스 앞', roomId: 'ch6_lab', spawn: { bossId: 'ambush_lab_core' } },
+                  { label: 'Ch.7 거울 세계 (시작)', roomId: 'ch7_mirror' },
+                  { label: 'Ch.7 거울 속 [괴물화된 나] 앞', roomId: 'ch7_mirror', spawn: { bossId: 'ambush_mirror_monster_self' } },
+                  { label: 'Ch.8 최후의 결전장 (최종 보스 앞!)', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ch8_final' } },
+                  { label: 'Ch.??? 침묵의 공허 (몰살 세계)', roomId: 'ch_void' },
+                ].map((dest) => (
+                  <button
+                    key={dest.label}
+                    type="button"
+                    className={styles.subOptionBtn}
+                    onClick={() => handleAdminWarp(dest.roomId, dest.spawn || null)}
+                  >
+                    <span className={styles.subOptionTitle}>🚀 {dest.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Mysterious Dimensional Shop Modal (Undertale/Deltarune Style!) */}
+        {screen === 'explore' && shopOpen && (
+          <div className={styles.menuOverlay} onClick={() => setShopOpen(false)}>
+            <div className={styles.menuCard} onClick={(e) => e.stopPropagation()} style={{ borderColor: '#facc15' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                <strong style={{ fontSize: 17, color: '#fef08a' }}>
+                  🏪 신비한 차원 상점 · 미스터 별빛의 가게
+                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ color: '#facc15', fontSize: 15, fontWeight: 700 }}>💰 {hud.gold}G</span>
+                  <button type="button" className={styles.pixelBtn} onClick={() => setShopOpen(false)}>나가기 (Shift)</button>
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: 14, alignItems: 'center', padding: 12, background: '#05070f', border: '3px solid #ffffff' }}>
+                <PortraitBox who="shopkeeper" expr="happy" isTalking={false} monsterStage={0} />
+                <div style={{ flex: 1 }}>
+                  <div style={{ color: '#fde047', fontSize: 13, marginBottom: 4 }}>* 🎩 차원 상인 미스터 별빛</div>
+                  <div style={{ color: '#f8fafc', fontSize: 14, lineHeight: 1.6, whiteSpace: 'pre-line' }}>{shopSpeech}</div>
+                </div>
+              </div>
+
+              <div className={styles.menuTabs}>
+                {[
+                  ['gear', '⚔️ 무기·방어구 구매'],
+                  ['item', '🎒 소비 아이템 구매'],
+                  ['sell', '💰 물건 팔기 (SELL)'],
+                  ['talk', '💬 상인과 대화'],
+                ].map(([id, label]) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`${styles.tabBtn} ${shopTab === id ? styles.tabBtnActive : ''}`}
+                    onClick={() => { setShopTab(id); soundEngine.sfx('menuMove'); }}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              {(shopTab === 'gear' || shopTab === 'buy') && (
+                <div className={styles.gridTwo}>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#38bdf8' }}>⚔️ 상점 무기 (WEAPONS)</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {SHOP_STOCK.filter((e) => e.type === 'weapon').map((entry) => {
+                        const owned = (hud.weapons || []).includes(entry.weaponId);
+                        const canAfford = (hud.gold || 0) >= entry.price;
+                        return (
+                          <div key={entry.id} className={`${styles.infoCard} ${owned ? styles.infoCardUnlocked : ''}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              <button
+                                type="button"
+                                className={styles.pixelBtn}
+                                disabled={owned || !canAfford}
+                                style={{ borderColor: owned ? '#22c55e' : canAfford ? '#facc15' : '#475569', color: owned ? '#86efac' : canAfford ? '#fef08a' : '#64748b' }}
+                                onClick={() => handleBuyShopItem(entry)}
+                              >
+                                {owned ? '보유 중' : `${entry.price}G 구매`}
+                              </button>
+                            </div>
+                            <span style={{ fontSize: 11, color: '#94a3b8' }}>{entry.desc}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#4ade80' }}>🛡️ 상점 방어구 (ARMORS)</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {SHOP_STOCK.filter((e) => e.type === 'armor').map((entry) => {
+                        const owned = (hud.armors || []).includes(entry.armorId);
+                        const canAfford = (hud.gold || 0) >= entry.price;
+                        return (
+                          <div key={entry.id} className={`${styles.infoCard} ${owned ? styles.infoCardUnlocked : ''}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              <button
+                                type="button"
+                                className={styles.pixelBtn}
+                                disabled={owned || !canAfford}
+                                style={{ borderColor: owned ? '#22c55e' : canAfford ? '#facc15' : '#475569', color: owned ? '#86efac' : canAfford ? '#fef08a' : '#64748b' }}
+                                onClick={() => handleBuyShopItem(entry)}
+                              >
+                                {owned ? '보유 중' : `${entry.price}G 구매`}
+                              </button>
+                            </div>
+                            <span style={{ fontSize: 11, color: '#94a3b8' }}>{entry.desc}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {shopTab === 'item' && (
+                <div className={styles.gridTwo}>
+                  {SHOP_STOCK.filter((e) => e.category === 'item').map((entry) => {
+                    const canAfford = (hud.gold || 0) >= entry.price;
+                    return (
+                      <div key={entry.id} className={styles.infoCard}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                          <strong style={{ fontSize: 14, color: '#f8fafc' }}>{entry.name}</strong>
+                          <button
+                            type="button"
+                            className={styles.pixelBtn}
+                            disabled={!canAfford}
+                            style={{ borderColor: canAfford ? '#facc15' : '#475569', color: canAfford ? '#fef08a' : '#64748b' }}
+                            onClick={() => handleBuyShopItem(entry)}
+                          >
+                            {entry.price}G 구매
+                          </button>
+                        </div>
+                        <span style={{ fontSize: 12, color: '#94a3b8' }}>{entry.desc}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              {shopTab === 'sell' && (
+                <div className={styles.gridTwo}>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#facc15' }}>⚔️ 보유 무기 · 🛡️ 방어구 팔기</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(hud.weapons || []).map((wId) => {
+                        const wp = WEAPONS[wId];
+                        if (!wp) return null;
+                        const eq = hud.weaponId === wId;
+                        const price = Math.max(30, wp.atk * 5);
+                        return (
+                          <div key={`sw_${wId}`} className={styles.infoCard}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <strong style={{ fontSize: 13 }}>🔨 {wp.name} (ATK {wp.atk})</strong>
+                              <button
+                                type="button"
+                                className={styles.pixelBtn}
+                                disabled={eq}
+                                onClick={() => handleSellShopItem('weapon', wId, price, wp.name)}
+                              >
+                                {eq ? '장착 중' : `+${price}G 팔기`}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {(hud.armors || ['hoodie']).map((aId) => {
+                        const ar = ARMORS[aId];
+                        if (!ar) return null;
+                        const eq = (hud.armorId || 'hoodie') === aId;
+                        const price = Math.max(25, ar.def * 12);
+                        return (
+                          <div key={`sa_${aId}`} className={styles.infoCard}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                              <strong style={{ fontSize: 13 }}>🛡️ {ar.name} (DEF {ar.def})</strong>
+                              <button
+                                type="button"
+                                className={styles.pixelBtn}
+                                disabled={eq}
+                                onClick={() => handleSellShopItem('armor', aId, price, ar.name)}
+                              >
+                                {eq ? '장착 중' : `+${price}G 팔기`}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#4ade80' }}>🍙 소비 아이템 팔기</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {Object.keys(hud.inventory || {}).length === 0 ? (
+                        <p style={{ fontSize: 13, color: '#94a3b8' }}>팔 수 있는 소비 아이템이 없습니다.</p>
+                      ) : (
+                        Object.entries(hud.inventory).map(([itemId, count]) => {
+                          const it = CONSUMABLES[itemId];
+                          if (!it) return null;
+                          const shopMatch = SHOP_STOCK.find((s) => s.itemId === itemId);
+                          const sellPrice = Math.max(12, Math.round((shopMatch?.price || 40) * 0.6));
+                          return (
+                            <div key={`si_${itemId}`} className={styles.infoCard}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                                <strong style={{ fontSize: 13 }}>{it.name} ×{count}</strong>
+                                <button
+                                  type="button"
+                                  className={styles.pixelBtn}
+                                  onClick={() => handleSellShopItem('item', itemId, sellPrice, it.name)}
+                                >
+                                  +{sellPrice}G 팔기
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {shopTab === 'talk' && (
+                <div className={styles.gridTwo}>
+                  {SHOP_TOPICS.map((topic) => (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      className={styles.subOptionBtn}
+                      onClick={() => {
+                        setShopSpeech(topic.text);
+                        soundEngine.sfx('menuSelect');
+                        if (topic.unlocksLore) {
+                          unlockCharacterLore(topic.unlocksLore, topic.loreToast);
+                        }
+                      }}
+                    >
+                      <span className={styles.subOptionTitle}>{topic.label}</span>
+                      <span className={styles.subOptionDesc}>미스터 별빛에게 물어보기</span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Pause Menu */}
+        {screen === 'explore' && menuOpen && (
+          <div className={styles.menuOverlay} onClick={() => setMenuOpen(false)}>
+            <div className={styles.menuCard} onClick={(e) => e.stopPropagation()}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <strong style={{ fontSize: 17 }}>
+                  📘 UMRPG · LV.{hud.level} (EXP {hud.exp}/{hud.nextExp}) · 💰 {hud.gold}G · ⏱ {formatPlayTime(hud.playTimeSec)}
+                </strong>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={styles.pixelBtn}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      setScreen('title');
+                      soundEngine.playBgm('title');
+                    }}
+                  >
+                    🏠 타이틀
+                  </button>
+                  <button type="button" className={styles.pixelBtn} onClick={() => setMenuOpen(false)}>닫기 (Shift)</button>
+                </div>
+              </div>
+              <div className={styles.menuTabs}>
+                {[
+                  ['items', '🎒 무기 & 아이템'],
+                  ['party', `👥 동료 프로필 (${(hud.party || ['hero']).length}/3)`],
+                  ['relics', `✨ 8명의 유물 (${hud.relics.length}/8)`],
+                  ['map', '🗺️ Ch.1~8 여정'],
+                ].map(([id, label]) => (
+                  <button key={id} type="button" className={`${styles.tabBtn} ${menuTab === id ? styles.tabBtnActive : ''}`} onClick={() => setMenuTab(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {menuTab === 'party' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {['hero', 'mage', 'archer'].map((mId) => {
+                    const m = PARTY_MEMBERS[mId];
+                    const joined = (hud.party || ['hero']).includes(mId);
+                    const isActive = (hud.activeChar || 'hero') === mId;
+                    const loreKnown = (hud.discoveredLore || []).includes(m.loreKey);
+                    const displaySpecies = loreKnown ? m.species : m.speciesHidden;
+                    const displayOrigin = loreKnown ? m.origin : m.originHidden;
+                    const displayBio = loreKnown ? m.bio : m.bioHidden;
+                    return (
+                      <div
+                        key={mId}
+                        className={`${styles.infoCard} ${joined ? styles.infoCardUnlocked : ''}`}
+                        style={{ display: 'flex', flexDirection: 'row', gap: 14, alignItems: 'center', borderColor: isActive ? m.color : undefined }}
+                      >
+                        <PortraitBox
+                          who={joined ? m.portrait : 'doldoli'}
+                          expr="happy"
+                          isTalking={false}
+                          monsterStage={mId === 'hero' ? getMonsterStage(hud) : 0}
+                        />
+                        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 4 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                            <strong style={{ color: joined ? m.accent : '#64748b', fontSize: 15 }}>
+                              {joined
+                                ? `${m.name} (${m.gender}) — ${displaySpecies}`
+                                : `??? (${mId === 'mage' ? 'Ch.1 별도 비밀 맵에서 합류' : 'Ch.2 별도 비밀 맵에서 합류'})`}
+                              {joined && loreKnown && (
+                                <span style={{ marginLeft: 8, fontSize: 11, color: '#fde047' }}>✨ 진실 해금</span>
+                              )}
+                            </strong>
+                            {joined && (
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                {mId === 'mage' && (
+                                  <button
+                                    type="button"
+                                    className={styles.pixelBtn}
+                                    style={{ borderColor: '#c084fc', color: '#f0abfc' }}
+                                    onClick={() => {
+                                      setMenuOpen(false);
+                                      const retBgm = TOPDOWN_ROOMS[playerStateRef.current.roomId]?.bgm || 'ch1_home';
+                                      startCutscene('ryuna_detailed_tutorial', () => {
+                                        setScreen('explore');
+                                        soundEngine.playBgm(retBgm);
+                                        syncHud();
+                                      });
+                                    }}
+                                  >
+                                    📖 튜토리얼 다시 듣기
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  className={styles.pixelBtn}
+                                  disabled={isActive}
+                                  onClick={() => switchActiveCharacter(mId)}
+                                >
+                                  {isActive ? '조작 중' : '교체'}
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                          {joined ? (
+                            <>
+                              <span style={{ fontSize: 12, color: '#fde047' }}>
+                                출신: {displayOrigin} · 무기: {m.weapon} · F능력: {m.fieldSkillName}
+                              </span>
+                              <span style={{ fontSize: 12, color: '#cbd5e1', lineHeight: 1.5 }}>{displayBio}</span>
+                              {!loreKnown && (
+                                <span style={{ fontSize: 11, color: '#94a3b8' }}>
+                                  🔒 모험 중 숨겨진 설정을 알게 되면 자동으로 표시됩니다.
+                                </span>
+                              )}
+                            </>
+                          ) : (
+                            <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                              모험을 진행하며 새로운 동료를 만나보자!
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {/* Chapter Skill Unlock Progress (1 per Chapter) & Synergy Discovery Book */}
+                  <div className={styles.infoCard} style={{ borderColor: '#f59e0b', gap: 6 }}>
+                    <strong style={{ color: '#fde047', fontSize: 13 }}>
+                      ⚡ 챕터별 습득 스킬 (Ch.1~8 · 챕터당 1개 · 현재 {getUnlockedChapterNum(hud)}/8)
+                    </strong>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {BATTLE_SKILLS.filter((s) => !s.isSynergy).map((sk) => {
+                        const unlocked = isSkillUnlockedForState(sk, { ...hud, party: ['hero', 'mage', 'archer'] });
+                        return (
+                          <span
+                            key={sk.id}
+                            style={{
+                              fontSize: 11,
+                              padding: '3px 7px',
+                              border: `1px solid ${unlocked ? '#38bdf8' : '#334155'}`,
+                              background: unlocked ? 'rgba(14, 165, 233, 0.14)' : 'rgba(15, 23, 42, 0.6)',
+                              color: unlocked ? '#e0f2fe' : '#64748b',
+                            }}
+                          >
+                            {unlocked ? `Ch.${sk.unlockChapter} ${sk.name}` : `🔒 Ch.${sk.unlockChapter} 미습득`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <strong style={{ color: '#e879f9', fontSize: 13, marginTop: 4 }}>
+                      🔮 시너지 발견 도감 ({(hud.discoveredSynergies || []).length}/{SYNERGY_SKILLS.length}) — 같은 턴에 동료 스킬을 조합해 발견!
+                    </strong>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                      {SYNERGY_SKILLS.map((syn) => {
+                        const found = (hud.discoveredSynergies || []).includes(syn.id);
+                        return (
+                          <span key={syn.id} style={{ fontSize: 11, color: found ? '#fde047' : '#64748b' }}>
+                            {found
+                              ? `✨ ${syn.name} (TP ${syn.tpCost}) — 조합: ${syn.comboHint}`
+                              : `🔒 ??? — 전투에서 동료 스킬들을 같은 턴에 조합해보자!`}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {menuTab === 'items' && (
+                <div className={styles.gridTwo}>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#38bdf8' }}>🔨 현실 무기</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {hud.weapons.map((wId) => {
+                        const wp = WEAPONS[wId];
+                        if (!wp) return null;
+                        const eq = hud.weaponId === wId;
+                        return (
+                          <div key={wId} className={`${styles.infoCard} ${eq ? styles.infoCardUnlocked : ''}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                              <strong>{wp.name} (ATK {wp.atk})</strong>
+                              <button type="button" className={styles.pixelBtn} disabled={eq} onClick={() => handleEquipWeapon(wId)}>
+                                {eq ? '장착 중' : '장착'}
+                              </button>
+                            </div>
+                            <span style={{ fontSize: 12, color: '#94a3b8' }}>{wp.desc}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <h4 style={{ margin: '12px 0 8px', color: '#a855f7' }}>🛡️ 방어구 (ARMOR)</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {(hud.armors || ['hoodie']).map((aId) => {
+                        const ar = ARMORS[aId];
+                        if (!ar) return null;
+                        const eq = (hud.armorId || 'hoodie') === aId;
+                        return (
+                          <div key={aId} className={`${styles.infoCard} ${eq ? styles.infoCardUnlocked : ''}`}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                              <strong>{ar.name} (DEF {ar.def})</strong>
+                              <button type="button" className={styles.pixelBtn} disabled={eq} onClick={() => handleEquipArmor(aId)}>
+                                {eq ? '장착 중' : '장착'}
+                              </button>
+                            </div>
+                            <span style={{ fontSize: 12, color: '#94a3b8' }}>{ar.desc}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div>
+                    <h4 style={{ margin: '0 0 8px', color: '#4ade80' }}>🍙 소비 아이템</h4>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                      {Object.keys(hud.inventory).length === 0 ? (
+                        <p style={{ fontSize: 13, color: '#94a3b8' }}>보유한 아이템이 없습니다.</p>
+                      ) : (
+                        Object.entries(hud.inventory).map(([itemId, count]) => {
+                          const it = CONSUMABLES[itemId];
+                          if (!it) return null;
+                          return (
+                            <div key={itemId} className={styles.infoCard}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <strong>{it.name} ×{count}</strong>
+                                <button type="button" className={styles.pixelBtn} onClick={() => handleUseInventoryInMenu(itemId)}>사용</button>
+                              </div>
+                              <span style={{ fontSize: 12, color: '#94a3b8' }}>{it.desc}</span>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
+              {menuTab === 'relics' && (
+                <div className={styles.gridTwo}>
+                  {RELICS.map((r) => {
+                    const unlocked = hud.relics.includes(r.id);
+                    return (
+                      <div key={r.id} className={`${styles.infoCard} ${unlocked ? styles.infoCardUnlocked : ''}`}>
+                        <strong style={{ color: unlocked ? r.color : '#64748b' }}>
+                          {r.order}. {unlocked ? `${r.owner}의 ${r.itemName}` : `??? (${r.owner})`}
+                        </strong>
+                        <span style={{ fontSize: 13, color: '#f8fafc' }}>능력: {unlocked ? r.abilityName : r.howToGet}</span>
+                        <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                          {unlocked ? `${r.shortDesc} — "${r.story}"` : '옆면 시점 높은 선반이나 스토리 진행으로 발견!'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+              {menuTab === 'map' && (
+                <div className={styles.gridTwo}>
+                  {TOPDOWN_ORDER.map((rId) => {
+                    const rm = TOPDOWN_ROOMS[rId];
+                    const visited = hud.visitedRooms.includes(rId);
+                    const isHere = hud.roomId === rId;
+                    return (
+                      <div key={rId} className={`${styles.infoCard} ${isHere ? styles.infoCardUnlocked : ''}`}>
+                        <strong style={{ color: isHere ? '#fde047' : visited ? '#e0f2fe' : '#64748b' }}>
+                          {isHere ? '📍 ' : visited ? '✅ ' : '🔒 '}
+                          {visited ? `${rm.code} · ${rm.name}` : rm.chapter === 'void' ? 'Ch.??? ???' : `Ch.${rm.chapter} ???`}
+                        </strong>
+                        <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                          {isHere ? '현재 위치' : visited ? '탐험 완료' : '아직 가보지 않은 곳'}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 3 Distinct Route Endings Screen (Pacifist / Neutral / Genocide)! */}
+        {screen === 'ch4clear' && (() => {
+          const endType = hud.endingReached || getPlayerRoute(hud);
+          const isPacifist = endType === 'pacifist';
+          const isGenocide = endType === 'genocide';
+          return (
+            <div className={styles.overlay}>
+              <span
+                className={styles.logoTag}
+                style={{
+                  borderColor: isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#38bdf8',
+                  color: isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#7dd3fc',
+                }}
+              >
+                {isGenocide
+                  ? '💀 몰살 엔딩'
+                  : isPacifist
+                  ? '💛 진·불살 엔딩'
+                  : '⚖️ 노말 엔딩'}
+              </span>
+              <h2
+                className={styles.mainTitle}
+                style={{
+                  fontSize: 44,
+                  color: isGenocide ? '#ff4444' : isPacifist ? '#ffff00' : '#ffffff',
+                }}
+              >
+                {isGenocide
+                  ? '돌이킬 수 없는 침묵'
+                  : isPacifist
+                  ? '목소리의 주인 [마력]과 열린 기적'
+                  : '약해진 인간으로 이겨낸 최후의 승리'}
+              </h2>
+              <p className={styles.subtitle}>
+                {isGenocide ? (
+                  <>
+                    실험실도, 거울 속 괴물도, 그리고 앞을 막아선 [엄마]마저 쓰러뜨리고 말았다...
+                    <br />
+                    아무도 남지 않은 조용한 공허만이 세상을 뒤덮었다.
+                  </>
+                ) : isPacifist ? (
+                  <>
+                    거울 속 괴물만은 어쩔 수 없이 베어냈지만, 단 한 명의 생명도 해치지 않고 끝까지 [자비]를 지켜냈다!
+                    <br />
+                    튜토리얼부터 곁을 지켜준 목소리의 주인 [마력]의 시험을 통과하고 엄마와 함께 평화로운 집으로 돌아왔다!!
+                    <br />
+                    <span style={{ color: '#ff4444', fontWeight: 700 }}>
+                      ??? : &quot;...다 죽여 버려도 돼!&quot;
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    거울 속 괴물화된 나를 쓰러뜨리며 몸이 약해졌지만, 포기하지 않는 마음으로 Ch.8 [진·마법 괴한]을 꺾고 엄마를 구해냈다!
+                    <br />
+                    <span style={{ color: '#fef08a', fontWeight: 700 }}>
+                      ??? : &quot;...아무도 안 죽일 수 있지 않았을까?&quot;
+                    </span>
+                  </>
+                )}
+              </p>
+              <div className={styles.featureChips} style={{ marginBottom: 22 }}>
+                <span className={styles.chip}>⏱ {formatPlayTime(hud.playTimeSec)}</span>
+                <span className={styles.chip}>⭐ LV.{hud.level}</span>
+                <span className={styles.chip}>⚔ 처치 {hud.kills || 0}</span>
+                <span className={styles.chip}>💛 정화 {hud.spares || 0}</span>
+                <span className={styles.chip}>✨ 유물 {hud.relics.length}/8</span>
+              </div>
+              <div className={styles.titleBtnRow}>
+                {isPacifist && (
+                  <button type="button" className={styles.bigBtn} onClick={() => handleEnterBonusChapter('ch0_epilogue')}>
+                    💛 추가 챕터: Ch.0 평화로운 아침 ▶
+                  </button>
+                )}
+                {!isPacifist && !isGenocide && (
+                  <button type="button" className={styles.bigBtn} onClick={() => handleEnterBonusChapter('ch5_training')}>
+                    ✨ 추가 챕터: Ch.5 숨겨진 수련장 ▶
+                  </button>
+                )}
+                {isGenocide && (
+                  <button type="button" className={styles.bigBtn} onClick={() => handleEnterBonusChapter('ch_void')}>
+                    💀 Ch.??? 침묵의 공허로... ▶
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={`${styles.bigBtn} ${styles.bigBtnSecondary}`}
+                  onClick={() => {
+                    setScreen('title');
+                    soundEngine.playBgm('title');
+                  }}
+                >
+                  🏠 타이틀로 (🔄 다시 처음부터 해금!)
+                </button>
+              </div>
+            </div>
+          );
+        })()}
+      </div>
+    </div>
+  );
+}
+
+function rectsOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+  return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+}

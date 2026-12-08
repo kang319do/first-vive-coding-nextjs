@@ -39,13 +39,18 @@ const FONT_8BIT = "'Galmuri11', 'DungGeunMo', monospace";
 
 const DUO_PARTNER_MAP = {
   clock: 'toaster',
-  toaster: 'clock',
-  bench: 'bench',
-  lantern: 'lantern',
+  toaster: 'fridge_yeti',
+  fridge_yeti: 'clock',
+  bench: 'arcade_ghost',
+  lantern: 'tv_spotlight',
   dummy: 'dumbbell',
   dumbbell: 'dummy',
   lab_syringe: 'lab_capsule',
-  lab_capsule: 'lab_syringe',
+  lab_capsule: 'arcade_ghost',
+  tv_camera: 'tv_mic',
+  tv_mic: 'tv_spotlight',
+  tv_spotlight: 'arcade_ghost',
+  arcade_ghost: 'tv_camera',
 };
 
 const DEFAULT_CMD_ORDER = ['fight', 'skill', 'act', 'item', 'relic', 'mercy'];
@@ -320,10 +325,19 @@ export function createBattleState(enemyId, playerState, ambushId = null) {
   const isSystemEnemy = Boolean(tpl.isFinalCh8Boss || tpl.metaSystemBoss);
   const isRyunaBoss = Boolean(tpl.isRyunaMonsterBoss || enemyId === 'ryuna_monster_boss');
   const rawParty = Array.isArray(playerState.party) && playerState.party.length ? [...playerState.party] : ['hero'];
+  const glitchChaosMode = rawParty.includes('glitch');
+  if (glitchChaosMode && !tpl.isScriptedDefeat) {
+    // Secret Glitch Ally ERR-00: Difficulty explodes dramatically!
+    tpl.maxHp = Math.round(tpl.maxHp * 1.48);
+    tpl.atk = Math.round(tpl.atk * 1.65);
+  }
   let activePartyOrder = rawParty;
   let heroExcludedBySystem = false;
   let guestKaiJoined = false;
   let introMessage = tpl.introText;
+  if (glitchChaosMode) {
+    introMessage = `${tpl.introText}\n⚠️ [ERR_0x00FF · 난이도 극한 폭주!] ERR-00의 오류로 적이 훨씬 강하고 빨라졌지만, 아군 화력이 폭주한다!!`;
+  }
 
   // When Ryuna transforms into a Full Monster Boss, remove Ryuna ('mage') from the player's battle party!
   if (isRyunaBoss) {
@@ -363,6 +377,8 @@ export function createBattleState(enemyId, playerState, ambushId = null) {
     isOneShotGenocide,
     heroExcludedBySystem,
     guestKaiJoined,
+    glitchChaosMode,
+    isMirrorWorldBattle: playerState.roomId === 'ch7_mirror' || playerState.roomId === 'kai_mirror_grove',
     omega: isOmegaFlowey
       ? {
           active: true,
@@ -687,7 +703,8 @@ export function startAttackMinigame(battle, playerState, actorId = null) {
       : actor === 'mage'
       ? 'rhythm'
       : weapon.style || 'precision';
-  battle.barReversed = actor === 'archer';
+  // In Mirror World: everyone EXCEPT Kai is reversed! Outside Mirror World: only Kai is reversed!
+  battle.barReversed = battle.isMirrorWorldBattle ? actor !== 'archer' : actor === 'archer';
   battle.phase = 'attackBar';
   battle.subType = null;
   battle.enemy.quote = getMonsterAttackExplanation(battle, battle.attackStyle);
@@ -865,7 +882,7 @@ export function startEnemyTurn(battle, playerState) {
     d.patternId = pat.id;
     d.patternName = pat.name;
   }
-  d.duration = isBossEnemy ? Math.max(4.6, +(pat.duration * 0.85).toFixed(1)) : pat.duration;
+  d.duration = (isBossEnemy ? Math.max(4.6, +(pat.duration * 0.85).toFixed(1)) : pat.duration) + (battle.glitchChaosMode ? 1.5 : 0);
   d.introDelay = isBossEnemy ? 1.3 : 0.95;
   d.modeBannerTimer = 1.6;
   d.platforms = buildBattlePlatforms(d.patternId, d.mode);
@@ -1050,12 +1067,15 @@ function applyFinalWeaponDamage(battle, playerState, weapon, accuracy, isCrit, c
   const actorName = PARTY_MEMBERS[actorId]?.name || '리키';
   const raw = (weapon.atk + playerState.level * 1.1 + chapterAtk) * accuracy * critMult * boost * mirrorWeakMult;
   // Rebalanced damage: Hero/Ryuna moderated for real challenge; Kai hits HARD (1.55x) to reward reversed controls!
-  const actorScale = actorId === 'archer' ? 1.55 : actorId === 'mage' ? 0.78 : 0.85;
+  const actorScale =
+    actorId === 'glitch' ? 2.15 : actorId === 'archer' ? 1.55 : actorId === 'mage' ? 0.78 : 0.85;
+  const glitchPartyBoost = battle.glitchChaosMode ? 1.4 : 1;
   const hitPartnerDirectly = battle.enemy.hp <= 0 && battle.partner && !battle.partner.defeated;
   const targetDef = hitPartnerDirectly ? battle.partner.curDef : battle.enemy.curDef;
+  const defPen = actorId === 'glitch' ? 0.25 : 0.55;
   const dmg = battle.enemy.isScriptedDefeat
-    ? Math.max(1, Math.round(raw * 0.14))
-    : Math.max(4, Math.round(raw * actorScale - targetDef * 0.55));
+    ? Math.max(1, Math.round(raw * 0.14 * glitchPartyBoost))
+    : Math.max(4, Math.round(raw * actorScale * glitchPartyBoost - targetDef * defPen));
 
   let targetNameLabel = battle.enemy.name;
   if (hitPartnerDirectly) {
@@ -1088,7 +1108,13 @@ function applyFinalWeaponDamage(battle, playerState, weapon, accuracy, isCrit, c
     108,
     hitCol
   );
-  playerState.tp = Math.min(100, playerState.tp + (isCrit ? 18 : 10));
+  if (actorId === 'archer') {
+    // Kai's Magic Arrows consume Mana (TP)!
+    playerState.tp = Math.max(0, (playerState.tp || 0) - 10);
+    addFloatingText(battle, '🏹 마력 -10%', 560, 382, '#34d399');
+  } else {
+    playerState.tp = Math.min(100, playerState.tp + (isCrit ? 18 : 10));
+  }
   soundEngine.sfx(isCrit ? 'attackCrit' : 'attackHit');
 
   let mirrorPainText = '';
@@ -1198,7 +1224,8 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
   const weapon = WEAPONS[playerState.weaponId] || WEAPONS.doldoli;
   const baseAtk = weapon.atk + playerState.level * 1.1 + (playerState.chapterBonusAtk || 0);
   const boost = battle.atkBoostTurns > 0 ? 1.18 : 1;
-  const kaiSkillBonus = sk.owner === 'archer' ? 1.38 : 1;
+  const kaiSkillBonus = sk.owner === 'archer' ? 1.38 : sk.owner === 'glitch' ? 1.35 : 1;
+  const glitchPartySkillBoost = battle.glitchChaosMode ? 1.4 : 1;
   let totalDmg = 0;
 
   if (sk.power) {
@@ -1212,8 +1239,8 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
       }
     } else {
       totalDmg = battle.enemy.isScriptedDefeat
-        ? Math.max(2, Math.round(baseAtk * sk.power * 0.16))
-        : Math.max(6, Math.round(baseAtk * sk.power * boost * kaiSkillBonus - defFactor));
+        ? Math.max(2, Math.round(baseAtk * sk.power * 0.16 * glitchPartySkillBoost))
+        : Math.max(6, Math.round(baseAtk * sk.power * boost * kaiSkillBonus * glitchPartySkillBoost - defFactor));
       if (battle.enemy.hp > 0) {
         battle.enemy.hp = Math.max(0, battle.enemy.hp - totalDmg);
         // Skills also splash 45% damage to the duo partner if alive!
@@ -1260,8 +1287,21 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
   }
   if (sk.defDown) battle.enemy.curDef = Math.max(0, battle.enemy.curDef - sk.defDown);
   if (sk.atkDown) battle.enemy.curAtk = Math.max(4, battle.enemy.curAtk - sk.atkDown);
+  if (sk.atkTurns) battle.atkBoostTurns = Math.max(battle.atkBoostTurns, sk.atkTurns);
   if (sk.defTurns) battle.defBoostTurns = Math.max(battle.defBoostTurns, sk.defTurns);
+  if (sk.speedTurns) battle.speedTurns = Math.max(battle.speedTurns, sk.speedTurns);
+  if (sk.slowTurns) battle.slowTurns = Math.max(battle.slowTurns, sk.slowTurns);
   if (sk.shieldHits) battle.shieldHits += sk.shieldHits;
+
+  if (sk.anim === 'kai_keyboard') {
+    addFloatingText(battle, '⌨️ ⬆️ 우리 팀 버프!!', 235, 118, '#34d399');
+    addFloatingText(battle, '⌨️ ⬇️ 몬스터 디버프!!', 730, 118, '#f43f5e');
+    spawnHitParticles(battle, 235, 175, '#34d399', 22);
+    spawnHitParticles(battle, 730, 155, '#e879f9', 22);
+    battle.enemy.hurtTimer = 0.45;
+    battle.screenShake = 6;
+    soundEngine.sfx('modeShift');
+  }
 
   // Kai's System Counter-Hack: purges active Final Boss system hacks (unshuffles UI, unlocks buttons, stops box glitch)!
   let counterHackedBoss = false;
@@ -1287,7 +1327,7 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
   battle.partyAnim = {
     type: sk.anim || 'melee_smash',
     timer: 0,
-    duration: sk.owner === 'synergy' ? 1.15 : 0.88,
+    duration: sk.anim === 'kai_keyboard' ? 1.35 : sk.owner === 'synergy' ? 1.15 : 0.88,
     actorId: sk.owner === 'synergy' ? 'hero' : sk.owner,
     hits: sk.hits || 1,
     label: sk.name,
@@ -1308,12 +1348,12 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
     msg = `✨ 류나의 [성운 마력탄]! 방어를 꿰뚫고 ${totalDmg} 마법 피해!`;
   } else if (sk.id === 'archer_system_override') {
     msg = counterHackedBoss
-      ? `💻 [카이 · 코드 패치 사격!!] > enemy.hp -= ${totalDmg}; boss.hack.purge()!!\n"흥, 게임 시스템 조작? 내가 바로 패치해 줬어!" (UI·잠금·박스 해킹 즉시 해제 & 방어 무시 ${totalDmg} 피해!!)`
-      : `💻 [카이 · 코드 패치 사격!!] > enemy.def -= 2; enemy.hp -= ${totalDmg}!\n카이가 게임 코드 화살을 꽂아 넣어 방어 무시 ${totalDmg} 피해 & 방어 약화!!`;
+      ? `⌨️ 카이가 홀로그램 키보드를 펼쳐 초고속 타이핑!! > TEAM.BUFF_ALL(); ENEMY.NERF_ALL(); boss.hack.purge()!!\n우리 팀 공·방·속·방벽 버프 + 몬스터 공·방·속 디버프 & 해킹 즉시 해제!!`
+      : `⌨️ 카이가 홀로그램 키보드를 펼쳐 명령어를 입력했다!! > TEAM.BUFF_ALL(); ENEMY.DEBUFF_ALL()!!\n우리 팀 공격·방어·속도·보호막 버프 + 몬스터 공격·방어·탄막 속도 대폭 약화!!`;
   } else if (sk.id === 'archer_combo_volley') {
-    msg = `🏹 카이의 [3연발 활 콤보]! 화살 3발이 연달아 명중하며 ${totalDmg} 피해!`;
+    msg = `⌨️ 카이가 홀로그램 키보드를 펼쳤다!! > TEAM.atk++; TEAM.spd++; ENEMY.def--; ENEMY.atk--;\n우리 팀 공격력·속도 버프 + 몬스터 방어(-3)·공격(-2) 디버프!!`;
   } else if (sk.id === 'archer_mirror_shot') {
-    msg = `💎 카이의 [거울 굴절 사격]! 방어 무시 2연사 ${totalDmg} 피해 + 적 공격 약화!`;
+    msg = `⌨️ 카이가 거울 키보드를 펼쳐 방화벽을 가동했다!! > TEAM.shield(); ENEMY.slow(); ENEMY.atk--;\n우리 팀 HP+${sk.heal}·방어·보호막 2회 버프 + 몬스터 공격(-3)·탄막 슬로우 디버프!!`;
   } else if (sk.id === 'hero_guard_stance') {
     msg = `🛡️ 주인공의 [철벽 기합]! HP +${sk.heal} 회복 + 방어력 상승 + 보호막 전개!`;
   } else {
@@ -1678,7 +1718,7 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
   const by = BATTLE_BOX.y;
   const bw = BATTLE_BOX.w;
   const bh = BATTLE_BOX.h;
-  const slowMult = battle.slowTurns > 0 ? 0.62 : 1;
+  const slowMult = (battle.slowTurns > 0 ? 0.62 : 1) * (battle.glitchChaosMode ? 1.38 : 1);
 
   const isPreparing = d.introDelay > 0;
   if (isPreparing) {
@@ -1717,18 +1757,35 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
   const hasFlightBoost = playerState.relics.includes('flightBoost');
   const hasParry = playerState.relics.includes('parry');
 
-  const moveX = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  const moveY = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+  const dodgeCharId = battle.heroExcludedBySystem
+    ? battle.partyOrder?.includes('archer')
+      ? 'archer'
+      : battle.partyOrder?.[0] || 'archer'
+    : battle.isMirrorWorldBattle && playerState.activeChar === 'archer'
+    ? 'archer'
+    : 'hero';
+  // Mirror World rule: everything EXCEPT Kai (who was born in the Mirror World) is reversed!
+  const mirrorSign = battle.isMirrorWorldBattle ? (dodgeCharId === 'archer' ? 1 : -1) : 1;
+
+  const moveX = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * mirrorSign;
+  const moveY = ((keys.down ? 1 : 0) - (keys.up ? 1 : 0)) * mirrorSign;
   if (moveX !== 0) d.facing = moveX;
 
   if (d.mode === 'shield') {
-    // 4-Directional Shield Guard Mode!
+    // 4-Directional Shield Guard Mode! (Reversed in Mirror World unless Kai!)
     d.px = bx + bw / 2 - d.pw / 2;
     d.py = by + bh / 2 - d.ph / 2;
-    if (keys.right) d.shieldDir = 0;
-    else if (keys.down) d.shieldDir = 1;
-    else if (keys.left) d.shieldDir = 2;
-    else if (keys.up) d.shieldDir = 3;
+    if (mirrorSign < 0) {
+      if (keys.right) d.shieldDir = 2;
+      else if (keys.down) d.shieldDir = 3;
+      else if (keys.left) d.shieldDir = 0;
+      else if (keys.up) d.shieldDir = 1;
+    } else {
+      if (keys.right) d.shieldDir = 0;
+      else if (keys.down) d.shieldDir = 1;
+      else if (keys.left) d.shieldDir = 2;
+      else if (keys.up) d.shieldDir = 3;
+    }
   } else {
     const speedBonus = (hasSprint ? 1.22 : 1) * (battle.speedTurns > 0 ? 1.2 : 1) * (d.mode === 'flight' && hasFlightBoost ? 1.2 : 1);
     const baseSpeed = (keys.sprint && hasSprint ? 290 : 230) * speedBonus;
@@ -1754,15 +1811,17 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
       d.vy = d.dashDirY * 580;
       d.afterimages.push({ x: d.px, y: d.py, facing: d.facing, life: 0.22 });
     } else if (d.mode === 'rail') {
-      // Muffet-Style 3-Rail Snap Movement!
+      // 3-Rail Snap Movement (Up/Down reversed in Mirror World unless Kai!)
       const railYs = [by + bh * 0.22, by + bh * 0.5, by + bh * 0.78];
-      if (justPressed.up && d.railIdx > 0) {
+      const railUp = mirrorSign < 0 ? justPressed.down : justPressed.up;
+      const railDown = mirrorSign < 0 ? justPressed.up : justPressed.down;
+      if (railUp && d.railIdx > 0) {
         d.railIdx -= 1;
         d.railZipFlash = 0.16;
         d.squashX = 0.78;
         d.squashY = 1.24;
         soundEngine.sfx('menuMove');
-      } else if (justPressed.down && d.railIdx < 2) {
+      } else if (railDown && d.railIdx < 2) {
         d.railIdx += 1;
         d.railZipFlash = 0.16;
         d.squashX = 0.78;
@@ -3538,10 +3597,17 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
           { id: partyIds[0], x: partyBaseX + 26, y: partyMidY - 58 },
           { id: partyIds[1], x: partyBaseX - 24, y: partyMidY + 14 },
         ]
-      : [
+      : partyIds.length === 3
+      ? [
           { id: partyIds[0], x: partyBaseX + 34, y: partyMidY - 76 },
           { id: partyIds[1], x: partyBaseX - 28, y: partyMidY - 12 },
           { id: partyIds[2], x: partyBaseX + 24, y: partyMidY + 48 },
+        ]
+      : [
+          { id: partyIds[0], x: partyBaseX + 36, y: partyMidY - 82 },
+          { id: partyIds[1], x: partyBaseX - 30, y: partyMidY - 34 },
+          { id: partyIds[2], x: partyBaseX + 30, y: partyMidY + 16 },
+          { id: partyIds[3], x: partyBaseX - 26, y: partyMidY + 58 },
         ];
 
   const pa = battle.partyAnim;
@@ -3928,6 +3994,98 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
       }
     }
     ctx.restore();
+  } else if (pa && pa.type === 'kai_keyboard') {
+    // ⌨️ Kai Unfolds a Glowing Holographic Mechanical Keyboard -> Team BUFF + Monster DEBUFF!!
+    const archSlot = partySlots.find((s) => s.id === 'archer') || partySlots[0];
+    const openT = easeOutCubic(Math.min(1, paRatio * 2.4));
+    const fadeT = paRatio > 0.85 ? Math.max(0, (1 - paRatio) / 0.15) : 1;
+    const kbW = Math.round(136 * openT);
+    const kbH = Math.round(48 * openT);
+    const kbX = Math.round(archSlot.x + 56);
+    const kbY = Math.round(archSlot.y - 6);
+    ctx.save();
+    ctx.globalAlpha = fadeT;
+
+    // 1) Holographic projection beams from Kai's hands to keyboard corners
+    ctx.strokeStyle = 'rgba(52, 211, 153, 0.55)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(archSlot.x + 34, archSlot.y + 20);
+    ctx.lineTo(kbX, kbY);
+    ctx.moveTo(archSlot.x + 34, archSlot.y + 24);
+    ctx.lineTo(kbX, kbY + kbH);
+    ctx.stroke();
+
+    // 2) Glowing Cyan-Emerald Translucent Mechanical Keyboard Deck!
+    if (kbW > 24 && kbH > 14) {
+      ctx.fillStyle = 'rgba(6, 36, 46, 0.92)';
+      ctx.fillRect(kbX, kbY, kbW, kbH);
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 2.5;
+      ctx.strokeRect(kbX, kbY, kbW, kbH);
+      // 3 rows of animated typing keys!
+      const activeKeyIdx = Math.floor(time * 24) % 24;
+      const keyCols = 8;
+      const keyRows = 3;
+      const cellW = (kbW - 10) / keyCols;
+      const cellH = (kbH - 10) / keyRows;
+      for (let r = 0; r < keyRows; r++) {
+        for (let c = 0; c < keyCols; c++) {
+          const idx = r * keyCols + c;
+          const isHit = idx === activeKeyIdx || idx === (activeKeyIdx + 7) % 24;
+          ctx.fillStyle = isHit ? (idx % 2 === 0 ? '#fde047' : '#f43f5e') : '#10b981';
+          ctx.fillRect(
+            Math.round(kbX + 5 + c * cellW),
+            Math.round(kbY + 5 + r * cellH),
+            Math.max(2, Math.round(cellW - 3)),
+            Math.max(2, Math.round(cellH - 3))
+          );
+        }
+      }
+      // Floating holographic command header above keyboard
+      ctx.font = `10px ${FONT_8BIT}`;
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#a7f3d0';
+      ctx.fillText('⌨️ TEAM.BUFF() + ENEMY.DEBUFF()', kbX + kbW / 2, kbY - 7);
+    }
+
+    // 3) Emerald-Gold Upward BUFF Pillars on ALL party members!
+    for (const sl of partySlots) {
+      const aBuff = Math.sin(paRatio * Math.PI);
+      ctx.fillStyle = `rgba(52, 211, 153, ${0.26 * aBuff})`;
+      ctx.fillRect(Math.round(sl.x + 2), Math.round(sl.y - 30), 44, 82);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(sl.x + 24, sl.y + 42 - paRatio * 48, 22, 7, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = `10px ${FONT_8BIT}`;
+      ctx.fillStyle = '#fde047';
+      ctx.textAlign = 'center';
+      ctx.fillText('▲ BUFF', sl.x + 24, Math.round(sl.y - 12 - paRatio * 14));
+    }
+
+    // 4) Crimson-Violet DEBUFF Code Streams firing from keyboard onto the Monster!
+    const debuffTags = ['ATK--', 'DEF--', 'SLOW!'];
+    for (let i = 0; i < 3; i++) {
+      const lt = easeOutCubic(Math.max(0, Math.min(1, paRatio * 1.65 - i * 0.14)));
+      if (lt <= 0.02) continue;
+      const sx = kbX + kbW;
+      const sy = kbY + kbH * 0.5;
+      const dx = sx + (enemyCenterX - sx) * lt;
+      const dy = sy + (enemyCenterY + (i - 1) * 24 - sy) * lt - Math.sin(lt * Math.PI) * 28;
+      ctx.strokeStyle = i % 2 === 0 ? '#f43f5e' : '#c084fc';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(dx - 30, dy);
+      ctx.lineTo(dx + 6, dy);
+      ctx.stroke();
+      ctx.font = `11px ${FONT_8BIT}`;
+      ctx.fillStyle = '#fda4af';
+      ctx.textAlign = 'center';
+      ctx.fillText(`▼ ${debuffTags[i]}`, dx, dy - 7);
+    }
+    ctx.restore();
   } else if (pa && (pa.type === 'archer_volley' || pa.type === 'kai_system_hack' || pa.type === 'synergy_triple' || pa.type === 'attack_with_archer')) {
     const archSlot = partySlots.find((s) => s.id === 'archer') || partySlots[0];
     const isCodeHack = pa.type === 'kai_system_hack';
@@ -4008,41 +4166,49 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
     drawEnemyCastingAura(ctx, enemyCenterX + battle.enemy.shakeX, enemyCenterY, spritePx * 0.64, battle.enemyId || battle.enemy.id, time);
   }
 
+  const hasVerticalDuo = Boolean(battle.partner && !battle.partner.defeated && battle.partner.hp > 0);
+  const topEy = hasVerticalDuo ? Math.max(hudClearY + 42, ey - 38) : ey;
+  const topScale = hasVerticalDuo ? Math.max(2.6, enemyScale * 0.84) : enemyScale;
+  const topSize = (battle.enemy.sprite.length > 16 || ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'omega_villain', 'tv_host'].includes(battle.enemy.sprite) ? 24 : 16) * topScale;
+  const topEx = Math.round(enemyCenterX - topSize / 2) + battle.enemy.shakeX;
+
   if (battle.enemy.hp > 0 || !battle.partner) {
-    drawPixelSprite(ctx, battle.enemy.sprite, battle.enemy.sprite, ex, ey, enemyScale, false, {
+    drawPixelSprite(ctx, battle.enemy.sprite, battle.enemy.sprite, topEx, topEy, topScale, false, {
       scaleX: enemyExpr === 'hurt' ? 1.14 : breatheX,
       scaleY: enemyExpr === 'hurt' ? 0.86 : breatheY,
       rotation: enemyTilt,
       tintWhite: battle.enemy.hurtTimer > 0.25,
     });
-    drawEnemyExpressionOverlay(ctx, enemyCenterX + battle.enemy.shakeX, enemyCenterY, spritePx, enemyExpr, time);
+    drawEnemyExpressionOverlay(ctx, enemyCenterX + battle.enemy.shakeX, topEy + topSize / 2, topSize, enemyExpr, time);
   }
 
-  // Duo Partner Sprite & Mini HP Bar (Compact Regular Mob 2-Enemy Fight!)
-  if (battle.partner && !battle.partner.defeated && battle.partner.hp > 0) {
-    const pScale = Math.max(2.8, enemyScale * 0.92);
+  // Duo Partner Sprite & Mini HP Bar — Stacked VERTICALLY (세로 배열) directly below main enemy!
+  if (hasVerticalDuo) {
+    const pScale = Math.max(2.6, enemyScale * 0.82);
     const pSize = 16 * pScale;
-    const px = Math.min(w - pSize - 24, ex + spritePx + 22) + battle.partner.shakeX;
-    const py = ey + 18 + Math.sin(time * 3.8 + 1.2) * 4 + battle.partner.recoilY;
+    const px = Math.round(enemyCenterX - pSize / 2) + battle.partner.shakeX;
+    const py = Math.min(BATTLE_BOX.y - pSize - 16, Math.round(topEy + topSize + 14)) + Math.sin(time * 3.8 + 1.2) * 3 + battle.partner.recoilY;
     drawPixelSprite(ctx, battle.partner.sprite, battle.partner.sprite, px, py, pScale, false, {
       scaleX: battle.partner.hurtTimer > 0 ? 1.14 : breatheX,
       scaleY: battle.partner.hurtTimer > 0 ? 0.86 : breatheY,
       tintWhite: battle.partner.hurtTimer > 0.25,
     });
-    // Partner Mini HP Bar
-    const pBarW = 86;
+    // Partner Mini HP Bar neatly placed to the right of the vertically-stacked bottom enemy!
+    const pBarW = 84;
+    const pBarX = Math.min(w - pBarW - 12, Math.round(px + pSize + 12));
+    const pBarY = Math.round(py + pSize * 0.45);
     const pRatio = Math.max(0, battle.partner.displayHp / battle.partner.maxHp);
     ctx.fillStyle = '#334155';
-    ctx.fillRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), pBarW, 9);
+    ctx.fillRect(pBarX, pBarY, pBarW, 9);
     ctx.fillStyle = '#facc15';
-    ctx.fillRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), Math.round(pBarW * pRatio), 9);
+    ctx.fillRect(pBarX, pBarY, Math.round(pBarW * pRatio), 9);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), pBarW, 9);
+    ctx.strokeRect(pBarX, pBarY, pBarW, 9);
     ctx.fillStyle = '#fef08a';
     ctx.font = `10px ${FONT_8BIT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(`2인조 · ${battle.partner.name}`, Math.round(px + pSize / 2), Math.round(py - 23));
+    ctx.textAlign = 'left';
+    ctx.fillText(`세로 2인조 · ${battle.partner.name}`, pBarX, pBarY - 5);
   }
 
   // Final Boss 4th-Wall Game-System Hack Terminal Overlay & Glitch Scanlines!
@@ -4356,6 +4522,31 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
     ctx.font = `bold 17px ${FONT_8BIT}`;
     ctx.textAlign = 'center';
     ctx.fillText('💛 하지만, 영혼은 끝내 부서지기를 거부했다!!', Math.round(w / 2), Math.round(by + bh / 2 + 6));
+    ctx.restore();
+  }
+
+  // Secret Glitch Companion [ERR-00] Visual Error Scanlines & Extreme Difficulty / Power Overlay!
+  if (battle.glitchChaosMode) {
+    ctx.save();
+    if (Math.sin(time * 9) > 0.45) {
+      for (let g = 0; g < 5; g++) {
+        const gy = (Math.floor(time * 75) * 41 + g * 97) % Math.max(200, h - 80);
+        ctx.fillStyle = g % 2 === 0 ? 'rgba(244, 63, 94, 0.14)' : 'rgba(34, 211, 238, 0.14)';
+        ctx.fillRect(0, gy, w, 3 + (g % 2) * 3);
+      }
+    }
+    const errW = 248;
+    const errX = Math.max(12, w - errW - 14);
+    const errY = hudClearY - 14;
+    ctx.fillStyle = 'rgba(24, 4, 16, 0.9)';
+    ctx.fillRect(errX, errY, errW, 24);
+    ctx.strokeStyle = Math.floor(time * 8) % 2 === 0 ? '#f43f5e' : '#22d3ee';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(errX, errY, errW, 24);
+    ctx.fillStyle = '#fda4af';
+    ctx.font = `10px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('⚠️ ERR-00 오류 폭주 · 난이도↑↑ 화력↑↑', errX + errW / 2, errY + 16);
     ctx.restore();
   }
 
@@ -4843,6 +5034,8 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
       ? battle.partyOrder?.includes('archer')
         ? 'archer'
         : battle.partyOrder?.[0] || 'archer'
+      : battle.isMirrorWorldBattle && playerState.activeChar === 'archer'
+      ? 'archer'
       : 'hero';
     drawPartyMemberSprite(ctx, dodgeCharId, d.px - 4, d.py - 2, 2.3, d.facing < 0, {
       pose,
@@ -4910,6 +5103,18 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
 
   // No system mode labels! Only the monster explains its own style — show clean countdown timer only.
   ctx.font = `13px ${FONT_8BIT}`;
+  if (battle.isMirrorWorldBattle) {
+    const isKaiDodging =
+      (battle.heroExcludedBySystem && battle.partyOrder?.includes('archer')) ||
+      playerState.activeChar === 'archer';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = isKaiDodging ? '#6ee7b7' : '#f0abfc';
+    ctx.fillText(
+      isKaiDodging ? '🪞 거울 세계 · 🏹 카이 정상 조작!' : '🪞 거울 세계 · 조작 반전! (카이만 정상)',
+      bx,
+      by - 10
+    );
+  }
   ctx.textAlign = 'right';
   ctx.fillStyle = battle.omega?.active ? '#fde047' : '#e2e8f0';
   ctx.fillText(

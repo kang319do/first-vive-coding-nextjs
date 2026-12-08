@@ -47,6 +47,8 @@ export function createInitialPlayerState(playerName = '리키') {
     visitedRooms: ['ch1_home'],
     error404Count: 0,
     hasHoverboard: false,
+    foundHiddenClues: [],
+    unlockedHiddenBosses: [],
     tutorialStep: 0,
     playTimeSec: 0,
     endingReached: null, // 'pacifist' | 'neutral' | 'genocide'

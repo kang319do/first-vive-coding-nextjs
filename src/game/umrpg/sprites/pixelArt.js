@@ -166,6 +166,31 @@ const PALETTES = {
     w: '#f8fafc', c: '#38bdf8', r: '#ef4444', g: '#22c55e',
     p: '#a855f7', s: '#94a3b8', d: '#334155',
   },
+  tv_camera: {
+    k: '#0b0f1a', d: '#1e293b', g: '#64748b', s: '#cbd5e1',
+    r: '#ef4444', c: '#38bdf8', w: '#ffffff', y: '#facc15',
+  },
+  tv_mic: {
+    k: '#0b0f1a', s: '#e2e8f0', g: '#64748b', d: '#334155',
+    y: '#fde047', c: '#22d3ee', p: '#e879f9', w: '#ffffff',
+  },
+  tv_spotlight: {
+    k: '#0b0f1a', d: '#1e293b', y: '#fde047', o: '#f59e0b',
+    w: '#ffffff', c: '#38bdf8', p: '#c084fc', s: '#94a3b8',
+  },
+  fridge_yeti: {
+    k: '#0b0f1a', w: '#f0f9ff', c: '#7dd3fc', b: '#0284c7',
+    d: '#1e3a8a', s: '#cbd5e1', y: '#fde047', r: '#f43f5e',
+  },
+  arcade_ghost: {
+    k: '#0b0f1a', p: '#e879f9', m: '#a21caf', c: '#22d3ee',
+    w: '#ffffff', y: '#fde047', r: '#f43f5e', d: '#3b0764',
+  },
+  tv_host: {
+    k: '#0b0f1a', r: '#dc2626', d: '#7f1d1d', y: '#fde047',
+    w: '#ffffff', c: '#38bdf8', p: '#e879f9', g: '#94a3b8',
+    s: '#1e293b', b: '#0f172a',
+  },
 };
 
 const SPRITES = {
@@ -1274,10 +1299,147 @@ const SPRITES = {
     '..kcck......',
     '..kkk.......',
   ],
+  tv_camera: [
+    '....kkkk..kk....',
+    '...kddddkkrrk...',
+    '..kddddddddddk..',
+    '.kddkkcccckkddk.',
+    '.kdkccwwwwcckdk.',
+    '.kdkcwwccwwckdk.',
+    '.kdkccwwwwcckdk.',
+    '.kddkkcccckkddk.',
+    '..kddddyyddddk..',
+    '...kkkkkkkkkk...',
+    '.....kk..kk.....',
+    '....ksskkssk....',
+    '...kss.kk.ssk...',
+    '..kggk.kk.kggk..',
+    '..kkk..kk..kkk..',
+    '................',
+  ],
+  tv_mic: [
+    '.....kkkkkk.....',
+    '....kssssssk....',
+    '...ksscwwcssk...',
+    '...ksscyycssk...',
+    '...ksspppppsk...',
+    '....kssssssk....',
+    '.....kddddk.....',
+    '...k.kddddk.k...',
+    '..kck.kssk.kck..',
+    '..kck.kssk.kck..',
+    '...k..kssk..k...',
+    '......kssk......',
+    '.....kddddk.....',
+    '...kkddddddkk...',
+    '..kddddddddddk..',
+    '..kkkkkkkkkkkk..',
+  ],
+  tv_spotlight: [
+    '......kkkk......',
+    '.....kddddk.....',
+    '..kkkddddddkkk..',
+    '.kddkwwwwwwkddk.',
+    '.kdkwwyyyywwkdk.',
+    '.kdkwywwwwywkdk.',
+    '.kdkwwyyyywwkdk.',
+    '.kddkwwwwwwkddk.',
+    '..kkkddddddkkk..',
+    '....kcc..cck....',
+    '...kcc....cck...',
+    '..kcc..pp..cck..',
+    '..kk..pppp..kk..',
+    '......kppk......',
+    '.......kk.......',
+    '................',
+  ],
+  fridge_yeti: [
+    '..kkkkkkkkkkkk..',
+    '.kwwwwwwwwwwwwk.',
+    '.kwccccccccccwk.',
+    '.kwckkwwwwkkcwk.',
+    '.kwckrwwwwrkcwk.',
+    '.kwcwwwwwwwwcwk.',
+    '.kwwccccccccwwk.',
+    '.kkkkkkkkkkkkkk.',
+    '.kwwwwwwwwwwwwk.',
+    '.kwccbbbbbbccwk.',
+    '.kwcbwwwwwwbcwk.',
+    '.kwccbbbbbbccwk.',
+    '.kwwwwwwwwwwwwk.',
+    '..kkbbkkkkbbkk..',
+    '..kbbk....kbbk..',
+    '..kkkk....kkkk..',
+  ],
+  arcade_ghost: [
+    '....kkkkkkkk....',
+    '...kppppppppk...',
+    '..kppmmmmmmppk..',
+    '.kppmmppppmmppk.',
+    '.kpmkwwkkwwkmpk.',
+    '.kpmkwckkwckmpk.',
+    '.kpmkwwkkwwkmpk.',
+    '.kppmmppppmmppk.',
+    '.kppmmmmmmmmppk.',
+    '.kppppyyyyppppk.',
+    '.kppmmmmmmmmppk.',
+    '.kppmmppppmmppk.',
+    '.kpp.kppppk.ppk.',
+    '.kpk..kppk..kpk.',
+    '..k....kk....k..',
+    '................',
+  ],
+  tv_host: [
+    '....kk............kk....',
+    '.....kyk........kyk.....',
+    '......kck......kck......',
+    '.......kck....kck.......',
+    '....kkkkkkkkkkkkkkkk....',
+    '...kggggggggggggggggk...',
+    '...kgkkkkkkkkkkkkkkgk...',
+    '...kgkcccccccccccckgk...',
+    '...kgkcwkkcccckkwckgk...',
+    '...kgkcwkyccccykwckgk...',
+    '...kgkcccccccccccckgk...',
+    '...kgkccwwwwwwwwcckgk...',
+    '...kgkcccwyyyywccckgk...',
+    '...kgkkkkkkkkkkkkkkgk...',
+    '...kggggggggggggggggk...',
+    '....kkkkkkkyykkkkkkk....',
+    '...krrrrrkkyykkrrrrrk...',
+    '..krrrrrrkwwwwkrrrrrrk..',
+    '..krrddrrkwyywkrrddrrk..',
+    '..krrddrrkwwwwkrrddrrk..',
+    '...krrrrrkkyykkrrrrrk...',
+    '....kbbbbk....kbbbbk....',
+    '...kbbbbk......kbbbbk...',
+    '...kkkkk........kkkkk...',
+  ],
 };
 
+const HD_SUB = 3; // 3x HD-2D supersampled shaded pixel art for EVERY character, boss, enemy, NPC & item!
+
+function parseHexRgb(hex) {
+  if (!hex || typeof hex !== 'string') return null;
+  let h = hex.trim();
+  if (!h.startsWith('#')) return null;
+  h = h.slice(1);
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  if (h.length !== 6) return null;
+  const n = parseInt(h, 16);
+  if (Number.isNaN(n)) return null;
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function shadeHex(hex, delta) {
+  const rgb = parseHexRgb(hex);
+  if (!rgb) return hex;
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return `rgb(${clamp(rgb[0] + delta)}, ${clamp(rgb[1] + delta)}, ${clamp(rgb[2] + delta)})`;
+}
+
 function getSpriteCanvas(name, paletteKey, flipX = false, tintWhite = false) {
-  const cacheKey = `${name}|${paletteKey}|${flipX ? 1 : 0}|${tintWhite ? 1 : 0}`;
+  const cacheKey = `hd3|${name}|${paletteKey}|${flipX ? 1 : 0}|${tintWhite ? 1 : 0}`;
   if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
   const grid = SPRITES[name];
   const palette = PALETTES[paletteKey];
@@ -1286,21 +1448,100 @@ function getSpriteCanvas(name, paletteKey, flipX = false, tintWhite = false) {
   const h = grid.length;
   const w = grid[0].length;
   const off = document.createElement('canvas');
-  off.width = w;
-  off.height = h;
+  off.width = w * HD_SUB;
+  off.height = h * HD_SUB;
   const octx = off.getContext('2d');
   octx.imageSmoothingEnabled = false;
 
+  const getCharAt = (c, r) => {
+    if (r < 0 || r >= h || c < 0 || c >= w) return '.';
+    const rawCol = flipX ? w - 1 - c : c;
+    const ch = grid[r]?.[rawCol];
+    return !ch || ch === '.' || ch === ' ' ? '.' : ch;
+  };
+
+  // Pass 1: Sculpted 3x HD-2D beveled pixel rendering with top-left rim highlights,
+  // bottom-right ambient occlusion, vertical volume gradient & contact shading!
   for (let row = 0; row < h; row++) {
-    const line = grid[row];
+    const vNorm = h > 1 ? row / (h - 1) : 0.5;
     for (let col = 0; col < w; col++) {
-      const ch = line[col];
-      if (ch === '.' || ch === ' ') continue;
-      const color = tintWhite ? '#ffffff' : palette[ch];
-      if (!color) continue;
-      octx.fillStyle = color;
-      const drawX = flipX ? w - 1 - col : col;
-      octx.fillRect(drawX, row, 1, 1);
+      const ch = getCharAt(col, row);
+      if (ch === '.') continue;
+      const baseColor = tintWhite ? '#ffffff' : palette[ch];
+      if (!baseColor) continue;
+
+      const x0 = col * HD_SUB;
+      const y0 = row * HD_SUB;
+
+      if (tintWhite) {
+        octx.fillStyle = '#ffffff';
+        octx.fillRect(x0, y0, HD_SUB, HD_SUB);
+        continue;
+      }
+
+      const rgb = parseHexRgb(baseColor);
+      const lum = rgb ? (rgb[0] * 0.299 + rgb[1] * 0.587 + rgb[2] * 0.114) : 128;
+      const isOutline = lum < 36;
+
+      // Subtle vertical body illumination (+10 at crown -> -14 at feet)
+      const gradShift = isOutline ? 0 : Math.round((0.42 - vNorm) * 24);
+      octx.fillStyle = shadeHex(baseColor, gradShift);
+      octx.fillRect(x0, y0, HD_SUB, HD_SUB);
+
+      const up = getCharAt(col, row - 1);
+      const dn = getCharAt(col, row + 1);
+      const lt = getCharAt(col - 1, row);
+      const rt = getCharAt(col + 1, row);
+
+      if (!isOutline) {
+        // Crisp sunlit top & left edge bevel highlights
+        if (up === '.' || up !== ch) {
+          octx.fillStyle = shadeHex(baseColor, up === '.' ? 36 : 16);
+          octx.fillRect(x0, y0, HD_SUB, 1);
+        }
+        if (lt === '.' || lt !== ch) {
+          octx.fillStyle = shadeHex(baseColor, lt === '.' ? 26 : 12);
+          octx.fillRect(x0, y0, 1, HD_SUB);
+        }
+        // Rich bottom & right volumetric core shading
+        if (dn === '.' || dn !== ch) {
+          octx.fillStyle = shadeHex(baseColor, dn === '.' ? -34 : -18);
+          octx.fillRect(x0, y0 + HD_SUB - 1, HD_SUB, 1);
+        }
+        if (rt === '.' || rt !== ch) {
+          octx.fillStyle = shadeHex(baseColor, rt === '.' ? -26 : -14);
+          octx.fillRect(x0 + HD_SUB - 1, y0, 1, HD_SUB);
+        }
+        // Specular gleam dot on bright eyes, jewels, gold & energy highlights
+        if (lum >= 195 && (up === '.' || lt === '.' || up !== ch)) {
+          octx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+          octx.fillRect(x0, y0, 1, 1);
+        }
+      } else {
+        // Enrich dark ink outlines with deep indigo-violet specular rim on top-facing pixels
+        if (up === '.') {
+          octx.fillStyle = 'rgba(148, 163, 184, 0.34)';
+          octx.fillRect(x0, y0, HD_SUB, 1);
+        }
+        if (dn === '.') {
+          octx.fillStyle = '#03050c';
+          octx.fillRect(x0, y0 + HD_SUB - 1, HD_SUB, 1);
+        }
+      }
+
+      // Crisp 1-subpixel silhouette micro-outline on exposed non-dark edges
+      if (!isOutline) {
+        octx.fillStyle = 'rgba(6, 9, 20, 0.65)';
+        if (up === '.') octx.fillRect(x0, y0, HD_SUB, 1);
+        if (dn === '.') octx.fillRect(x0, y0 + HD_SUB - 1, HD_SUB, 1);
+        if (lt === '.') octx.fillRect(x0, y0, 1, HD_SUB);
+        if (rt === '.') octx.fillRect(x0 + HD_SUB - 1, y0, 1, HD_SUB);
+        // Re-apply top-left warm rim highlight just inside the micro-outline!
+        if (up === '.') {
+          octx.fillStyle = 'rgba(255, 255, 255, 0.38)';
+          octx.fillRect(x0 + (lt === '.' ? 1 : 0), y0 + 1, Math.max(1, HD_SUB - (lt === '.' ? 1 : 0) - (rt === '.' ? 1 : 0)), 1);
+        }
+      }
     }
   }
 
@@ -1309,13 +1550,13 @@ function getSpriteCanvas(name, paletteKey, flipX = false, tintWhite = false) {
 }
 
 /**
- * 부드러운 스쿼시/스트레치 · 회전 · 발광 · 피격 플래시를 지원하는 고퀄 도트 렌더러
+ * 부드러운 스쿼시/스트레치 · 회전 · 발광 · 피격 플래시를 지원하는 HD-2D 고퀄 도트 렌더러
  */
 export function drawPixelSprite(ctx, name, paletteKey, x, y, scale = 3, flipX = false, opts = null) {
   const img = getSpriteCanvas(name, paletteKey, flipX, Boolean(opts?.tintWhite));
   if (!img) return;
-  const drawW = img.width * scale;
-  const drawH = img.height * scale;
+  const drawW = (img.width / HD_SUB) * scale;
+  const drawH = (img.height / HD_SUB) * scale;
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
@@ -1328,9 +1569,9 @@ export function drawPixelSprite(ctx, name, paletteKey, x, y, scale = 3, flipX = 
     ctx.translate(Math.round(ax), Math.round(ay));
     if (opts.rotation) ctx.rotate(opts.rotation);
     ctx.scale(sx, sy);
-    ctx.drawImage(img, Math.round(-drawW / 2), Math.round(-drawH), drawW, drawH);
+    ctx.drawImage(img, Math.round(-drawW / 2), Math.round(-drawH), Math.round(drawW), Math.round(drawH));
   } else {
-    ctx.drawImage(img, Math.round(x), Math.round(y), drawW, drawH);
+    ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(drawW), Math.round(drawH));
   }
   ctx.restore();
 }
@@ -2022,132 +2263,258 @@ export function drawTopDownChasm(ctx, chasm, time) {
  */
 export function drawHeroWithExpression(ctx, x, y, scale = 3, flipX = false, opts = {}) {
   const {
-    pose = 'idle', // 'idle' | 'walk1' | 'walk2' | 'walk3' | 'jump' | 'fly' | 'shock' | 'hurt' | 'cheer' | 'kneel'
+    pose = 'idle',
     scaleX = 1,
     scaleY = 1,
     lean = 0,
     time = 0,
     speedRatio = 0,
-    expr = 'normal', // 'normal' | 'shock' | 'hurt' | 'determined' | 'happy'
-    monsterStage = 0, // 0=human(Ch.1), 1=eye glow(Ch.2), 2=small horns+aura(Ch.3), 3=full monster aura+horns(Ch.4)
+    expr = 'normal',
+    monsterStage = 0,
   } = opts;
 
-  const spriteName = `hero_${pose}`;
   const drawW = 16 * scale;
   const drawH = 16 * scale;
+  const u = scale;
+  const isWalk = pose === 'walk1' || pose === 'walk2' || pose === 'walk3';
+  const isJump = pose === 'jump' || pose === 'fly';
+  const isCheer = pose === 'cheer';
+  const isHurt = pose === 'hurt' || expr === 'hurt';
+  const isKneel = pose === 'kneel';
+  const walkSwing = isWalk ? Math.sin(time * (13 + speedRatio * 7)) : 0;
 
   ctx.save();
-  ctx.imageSmoothingEnabled = false;
+  ctx.translate(Math.round(x + drawW / 2), Math.round(y + drawH));
+  if (lean) ctx.rotate(lean);
+  ctx.scale((flipX ? -1 : 1) * scaleX, scaleY);
 
-  // Stage 2~3: Creeping dark-violet monster aura behind the hero (unbeknownst to him!)
+  // Stage 2+: Creeping violet monster aura behind Ricky!
   if (monsterStage >= 2) {
-    const auraR = drawW * (monsterStage >= 3 ? 0.62 : 0.48) + Math.sin(time * 5.5) * 3;
-    ctx.fillStyle = monsterStage >= 3 ? 'rgba(147, 51, 234, 0.28)' : 'rgba(168, 85, 247, 0.16)';
+    const auraR = drawW * (monsterStage >= 3 ? 0.66 : 0.5) + Math.sin(time * 5.5) * 3;
+    const ag = ctx.createRadialGradient(0, -drawH * 0.48, 2, 0, -drawH * 0.48, auraR);
+    ag.addColorStop(0, monsterStage >= 3 ? 'rgba(168, 85, 247, 0.48)' : 'rgba(168, 85, 247, 0.25)');
+    ag.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = ag;
     ctx.beginPath();
-    ctx.arc(x + drawW / 2, y + drawH * 0.55, auraR, 0, Math.PI * 2);
+    ctx.arc(0, -drawH * 0.48, auraR, 0, Math.PI * 2);
     ctx.fill();
   }
 
-  // Flowing 3-segment sinusoidal red bandana ribbon behind the head (organic cloth physics!)
-  const dir = flipX ? 1 : -1;
-  const bandX = x + (flipX ? drawW * 0.72 : drawW * 0.24);
-  const bandY = y + drawH * 0.19;
-  const waveSpeed = 9 + speedRatio * 12;
-  const amp = 2 + speedRatio * 4.5;
-  const segLen = (3.4 + speedRatio * 3.8) * (scale / 3);
-  const bandH = Math.max(3, Math.round(scale * 1.05));
-  const cMain = monsterStage >= 3 ? '#a855f7' : '#ef4444';
-  const cDark = monsterStage >= 3 ? '#581c87' : '#b91c1c';
-  for (let seg = 0; seg < 3; seg++) {
-    const wv = Math.sin(time * waveSpeed - seg * 0.95) * amp * ((seg + 1) / 3);
-    ctx.fillStyle = seg === 2 ? cDark : cMain;
-    ctx.fillRect(
-      Math.round(bandX + dir * (2 + seg * segLen * 0.85)),
-      Math.round(bandY + wv + seg * 0.6),
-      Math.round(dir * (segLen + 1)),
-      Math.max(2, bandH - (seg === 2 ? 1 : 0))
-    );
-  }
+  const crouchY = isKneel ? u * 2.2 : 0;
+  const hopY = isJump ? -u * 1.1 : isCheer ? -Math.abs(Math.sin(time * 10)) * u * 1.2 : 0;
+  const oy = crouchY + hopY;
 
-  // Draw body sprite with lean, squash & stretch
-  drawPixelSprite(ctx, spriteName, 'hero', x, y, scale, flipX, {
-    scaleX,
-    scaleY,
-    rotation: lean,
-  });
-
-  // Natural periodic eye blink (when idle or walking calmly)
-  const blinkCycle = time % 3.8;
-  const isBlinking = (pose === 'idle' || pose.startsWith('walk')) && blinkCycle > 3.66;
-  const eyeY = Math.round(y + 4 * scale);
-  const e1 = Math.round(x + (flipX ? 6 : 5) * scale);
-  const e2 = Math.round(x + (flipX ? 10 : 9) * scale);
-  if (isBlinking) {
-    ctx.fillStyle = '#fde0c2';
-    ctx.fillRect(e1, eyeY, scale, scale);
-    ctx.fillRect(e2, eyeY, scale, scale);
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(e1, eyeY + Math.floor(scale * 0.55), scale, Math.max(1, Math.floor(scale * 0.45)));
-    ctx.fillRect(e2, eyeY + Math.floor(scale * 0.55), scale, Math.max(1, Math.floor(scale * 0.45)));
-  } else if (monsterStage >= 1) {
-    // Stage 1: 1 eye faintly glows violet; Stage 2: both violet; Stage 3: piercing magenta-crimson eyes!
-    const eyeGlow = monsterStage >= 3 ? '#f43f5e' : monsterStage >= 2 ? '#e879f9' : '#c084fc';
-    ctx.fillStyle = eyeGlow;
-    ctx.fillRect(e2, eyeY, Math.max(2, Math.round(scale)), Math.max(2, Math.round(scale)));
-    if (monsterStage >= 2) {
-      ctx.fillStyle = monsterStage >= 3 ? '#e879f9' : '#c084fc';
-      ctx.fillRect(e1, eyeY, Math.max(2, Math.round(scale)), Math.max(2, Math.round(scale)));
+  // 1) Flowing 2-tone crimson bandana ribbon trailing behind head!
+  const bandMain = monsterStage >= 3 ? '#a855f7' : '#ef4444';
+  const bandHi = monsterStage >= 3 ? '#e879f9' : '#fca5a5';
+  const bandDark = monsterStage >= 3 ? '#581c87' : '#991b1b';
+  const waveSpeed = 9.5 + speedRatio * 12;
+  const amp = (1.6 + speedRatio * 3.8) * (u / 3);
+  for (let seg = 0; seg < 4; seg++) {
+    const wv = Math.sin(time * waveSpeed - seg * 0.85) * amp * ((seg + 1) / 4);
+    const rx = -u * (4.4 + seg * 1.55);
+    const ry = -u * 11.4 + oy + wv + seg * u * 0.25;
+    ctx.fillStyle = '#090914';
+    ctx.fillRect(Math.round(rx - 1), Math.round(ry - 1), Math.round(u * 2.0 + 2), Math.round(u * 1.25 + 2));
+    ctx.fillStyle = seg === 3 ? bandDark : bandMain;
+    ctx.fillRect(Math.round(rx), Math.round(ry), Math.round(u * 2.0), Math.round(u * 1.25));
+    if (seg < 2) {
+      ctx.fillStyle = bandHi;
+      ctx.fillRect(Math.round(rx), Math.round(ry), Math.round(u * 2.0), Math.max(1, Math.round(u * 0.35)));
     }
   }
 
-  // Stage 2~3: Sprouting Shadow-Violet Monster Horns on top of head!
-  if (monsterStage >= 2) {
-    const hornH = Math.round((monsterStage >= 3 ? 4.2 : 2.5) * scale);
-    const hornW = Math.max(3, Math.round(1.4 * scale));
-    const leftHornX = Math.round(x + 4.2 * scale);
-    const rightHornX = Math.round(x + 10.4 * scale);
-    const hornBaseY = Math.round(y + 0.8 * scale);
+  // 2) Sneakers & Animated Legs (navy adventure pants + stylized red-white-gold sneakers!)
+  const legSpread = isJump ? u * 1.3 : isWalk ? walkSwing * u * 1.9 : 0;
+  const drawLeg = (lx, lyOffset, shade) => {
+    ctx.fillStyle = '#090914';
+    ctx.fillRect(Math.round(lx - u * 1.5), Math.round(-u * 4.4 + oy + lyOffset), Math.round(u * 3.0), Math.round(u * 3.0));
+    ctx.fillStyle = shade ? '#1e3a8a' : '#2563eb';
+    ctx.fillRect(Math.round(lx - u * 1.15), Math.round(-u * 4.2 + oy + lyOffset), Math.round(u * 2.3), Math.round(u * 2.4));
+    ctx.fillStyle = '#090914';
+    ctx.fillRect(Math.round(lx - u * 1.7), Math.round(-u * 2.0 + oy + lyOffset), Math.round(u * 3.7), Math.round(u * 2.1));
+    ctx.fillStyle = '#dc2626';
+    ctx.fillRect(Math.round(lx - u * 1.4), Math.round(-u * 1.7 + oy + lyOffset), Math.round(u * 3.1), Math.round(u * 1.1));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(lx - u * 1.4), Math.round(-u * 0.7 + oy + lyOffset), Math.round(u * 3.1), Math.round(u * 0.55));
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(Math.round(lx + u * 0.2), Math.round(-u * 1.5 + oy + lyOffset), Math.round(u * 0.9), Math.round(u * 0.45));
+  };
+  drawLeg(-u * 1.8 - legSpread * 0.55, isJump ? -u * 0.6 : Math.max(0, -walkSwing) * -u * 0.7, true);
+  drawLeg(u * 1.8 + legSpread * 0.55, isJump ? -u * 1.1 : Math.max(0, walkSwing) * -u * 0.7, false);
 
-    ctx.fillStyle = '#3b0764';
-    ctx.fillRect(leftHornX, hornBaseY - hornH, hornW, hornH);
-    ctx.fillRect(rightHornX, hornBaseY - hornH, hornW, hornH);
-    ctx.fillStyle = monsterStage >= 3 ? '#e879f9' : '#a855f7';
-    ctx.fillRect(leftHornX - (monsterStage >= 3 ? 2 : 0), hornBaseY - hornH - Math.round(scale * 0.7), Math.max(2, hornW - 1), Math.round(hornH * 0.55));
-    ctx.fillRect(rightHornX + (monsterStage >= 3 ? 2 : 0), hornBaseY - hornH - Math.round(scale * 0.7), Math.max(2, hornW - 1), Math.round(hornH * 0.55));
+  // 3) Signature Hammer-Doldoli held at the ready!
+  const armSwing = isWalk ? -walkSwing * u * 1.4 : 0;
+  ctx.save();
+  const dolX = u * 4.8;
+  const dolY = -u * 6.8 + oy + (isCheer ? -u * 2.4 : armSwing * 0.5);
+  ctx.translate(Math.round(dolX), Math.round(dolY));
+  ctx.rotate(isCheer ? -0.45 : isJump ? -0.25 : 0.22);
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 0.6), Math.round(-u * 2.6), Math.round(u * 1.3), Math.round(u * 4.2));
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(Math.round(-u * 0.4), Math.round(-u * 0.8), Math.round(u * 0.9), Math.round(u * 2.2));
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 1.6), Math.round(-u * 3.8), Math.round(u * 3.3), Math.round(u * 2.1));
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(Math.round(-u * 1.3), Math.round(-u * 3.5), Math.round(u * 2.7), Math.round(u * 1.5));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(Math.round(-u * 1.3), Math.round(-u * 3.5), Math.round(u * 2.7), Math.max(1, Math.round(u * 0.45)));
+  ctx.restore();
+
+  // 4) Sculpted Adventure Hoodie Torso (crimson-white layered jacket + gold zipper + collar!)
+  const bodyGrad = ctx.createLinearGradient(0, -u * 9.5 + oy, 0, -u * 3.6 + oy);
+  bodyGrad.addColorStop(0, monsterStage >= 3 ? '#c084fc' : '#f87171');
+  bodyGrad.addColorStop(0.35, monsterStage >= 3 ? '#9333ea' : '#ef4444');
+  bodyGrad.addColorStop(1, monsterStage >= 3 ? '#581c87' : '#b91c1c');
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 4.4), Math.round(-u * 9.2 + oy), Math.round(u * 8.8), Math.round(u * 5.6));
+  ctx.fillStyle = bodyGrad;
+  ctx.fillRect(Math.round(-u * 3.9), Math.round(-u * 8.8 + oy), Math.round(u * 7.8), Math.round(u * 4.8));
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(Math.round(-u * 1.0), Math.round(-u * 8.7 + oy), Math.round(u * 2.0), Math.round(u * 4.5));
+  ctx.fillStyle = '#facc15';
+  ctx.fillRect(Math.round(-u * 0.25), Math.round(-u * 8.5 + oy), Math.max(1.5, u * 0.5), Math.round(u * 4.2));
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(Math.round(-u * 3.8), Math.round(-u * 4.4 + oy), Math.round(u * 7.6), Math.max(1.5, Math.round(u * 0.55)));
+  const lArmY = isCheer ? -u * 11.4 + oy : -u * 8.2 + oy - armSwing * 0.6;
+  const rArmY = isCheer ? -u * 11.4 + oy : -u * 8.2 + oy + armSwing * 0.6;
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 5.5), Math.round(lArmY), Math.round(u * 2.0), Math.round(u * 3.6));
+  ctx.fillRect(Math.round(u * 3.5), Math.round(rArmY), Math.round(u * 2.0), Math.round(u * 3.6));
+  ctx.fillStyle = bandMain;
+  ctx.fillRect(Math.round(-u * 5.2), Math.round(lArmY + u * 0.3), Math.round(u * 1.4), Math.round(u * 2.1));
+  ctx.fillRect(Math.round(u * 3.8), Math.round(rArmY + u * 0.3), Math.round(u * 1.4), Math.round(u * 2.1));
+  ctx.fillStyle = '#fde68a';
+  ctx.fillRect(Math.round(-u * 5.1), Math.round(lArmY + u * 2.4), Math.round(u * 1.3), Math.round(u * 0.95));
+  ctx.fillRect(Math.round(u * 3.8), Math.round(rArmY + u * 2.4), Math.round(u * 1.3), Math.round(u * 0.95));
+
+  // 5) High-Detail Head, Warm Shaded Face, Layered Spiky Hair & Anime Highlight Arc!
+  const headY = -u * 15.0 + oy;
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 4.6), Math.round(headY + u * 1.3), Math.round(u * 9.2), Math.round(u * 5.5));
+  const skinGrad = ctx.createLinearGradient(0, headY + u * 1.5, 0, headY + u * 6.6);
+  skinGrad.addColorStop(0, '#fef3c7');
+  skinGrad.addColorStop(0.68, '#fde68a');
+  skinGrad.addColorStop(1, '#f59e0b');
+  ctx.fillStyle = skinGrad;
+  ctx.fillRect(Math.round(-u * 4.1), Math.round(headY + u * 1.7), Math.round(u * 8.2), Math.round(u * 4.7));
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.28)';
+  ctx.fillRect(Math.round(-u * 3.2), Math.round(headY + u * 4.7), Math.round(u * 1.4), Math.round(u * 0.7));
+  ctx.fillRect(Math.round(u * 2.1), Math.round(headY + u * 4.7), Math.round(u * 1.4), Math.round(u * 0.7));
+
+  // Stylized spiky hair silhouette + multi-tone chestnut gradient + shine arc!
+  ctx.fillStyle = '#090914';
+  ctx.beginPath();
+  ctx.moveTo(-u * 5.2, headY + u * 3.2);
+  ctx.lineTo(-u * 4.6, headY + u * 0.4);
+  ctx.lineTo(-u * 2.2, headY - u * 0.8);
+  ctx.lineTo(0, headY + u * 0.2);
+  ctx.lineTo(u * 2.4, headY - u * 0.9);
+  ctx.lineTo(u * 4.9, headY + u * 0.5);
+  ctx.lineTo(u * 5.4, headY + u * 3.2);
+  ctx.lineTo(u * 4.0, headY + u * 3.5);
+  ctx.lineTo(-u * 4.0, headY + u * 3.5);
+  ctx.closePath();
+  ctx.fill();
+
+  const hairGrad = ctx.createLinearGradient(0, headY - u * 0.6, 0, headY + u * 3.2);
+  hairGrad.addColorStop(0, monsterStage >= 3 ? '#581c87' : '#92400e');
+  hairGrad.addColorStop(0.55, monsterStage >= 3 ? '#3b0764' : '#451a03');
+  hairGrad.addColorStop(1, '#1c1008');
+  ctx.fillStyle = hairGrad;
+  ctx.beginPath();
+  ctx.moveTo(-u * 4.6, headY + u * 2.8);
+  ctx.lineTo(-u * 4.0, headY + u * 0.6);
+  ctx.lineTo(-u * 2.0, headY - u * 0.3);
+  ctx.lineTo(0, headY + u * 0.5);
+  ctx.lineTo(u * 2.2, headY - u * 0.4);
+  ctx.lineTo(u * 4.3, headY + u * 0.7);
+  ctx.lineTo(u * 4.8, headY + u * 2.8);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = monsterStage >= 3 ? 'rgba(232, 121, 249, 0.55)' : 'rgba(253, 224, 71, 0.45)';
+  ctx.fillRect(Math.round(-u * 2.6), Math.round(headY + u * 0.5), Math.round(u * 1.9), Math.max(1.5, u * 0.45));
+  ctx.fillRect(Math.round(u * 0.8), Math.round(headY + u * 0.5), Math.round(u * 2.0), Math.max(1.5, u * 0.45));
+
+  // Forehead crimson headband + golden emblem
+  ctx.fillStyle = '#090914';
+  ctx.fillRect(Math.round(-u * 4.5), Math.round(headY + u * 1.8), Math.round(u * 9.0), Math.round(u * 1.4));
+  ctx.fillStyle = bandMain;
+  ctx.fillRect(Math.round(-u * 4.2), Math.round(headY + u * 2.0), Math.round(u * 8.4), Math.round(u * 1.0));
+  ctx.fillStyle = bandHi;
+  ctx.fillRect(Math.round(-u * 4.2), Math.round(headY + u * 2.0), Math.round(u * 8.4), Math.max(1, Math.round(u * 0.3)));
+  ctx.fillStyle = '#fde047';
+  ctx.fillRect(Math.round(-u * 0.8), Math.round(headY + u * 2.1), Math.round(u * 1.6), Math.round(u * 0.8));
+
+  // 6) Expressive Shaded Anime Eyes + Sparkling Catchlights + Blink + Mouth!
+  const blinkCycle = time % 3.8;
+  const isBlinking = (pose === 'idle' || isWalk) && blinkCycle > 3.66;
+  const eY = Math.round(headY + u * 3.25);
+  const e1 = Math.round(-u * 2.4);
+  const e2 = Math.round(u * 1.3);
+  const eyeW = Math.max(3, Math.round(u * 1.45));
+  const eyeH = Math.max(3, Math.round(u * 1.65));
+  if (isBlinking) {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(e1, Math.round(eY + eyeH * 0.55), eyeW, Math.max(1.5, u * 0.4));
+    ctx.fillRect(e2, Math.round(eY + eyeH * 0.55), eyeW, Math.max(1.5, u * 0.4));
+  } else if (isHurt) {
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = Math.max(1.5, u * 0.45);
+    ctx.beginPath();
+    ctx.moveTo(e1, eY); ctx.lineTo(e1 + eyeW, eY + eyeH);
+    ctx.moveTo(e1 + eyeW, eY); ctx.lineTo(e1, eY + eyeH);
+    ctx.moveTo(e2, eY); ctx.lineTo(e2 + eyeW, eY + eyeH);
+    ctx.moveTo(e2 + eyeW, eY); ctx.lineTo(e2, eY + eyeH);
+    ctx.stroke();
+  } else {
+    const irisCol = monsterStage >= 3 ? '#f43f5e' : monsterStage >= 1 ? '#e879f9' : '#2563eb';
+    for (const ex of [e1, e2]) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ex - 1, eY, eyeW + 1, eyeH);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(ex, eY, eyeW, eyeH);
+      ctx.fillStyle = irisCol;
+      ctx.fillRect(ex, Math.round(eY + eyeH * 0.42), eyeW, Math.round(eyeH * 0.52));
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(ex, eY, Math.max(1.5, Math.round(eyeW * 0.45)), Math.max(1.5, Math.round(eyeH * 0.42)));
+    }
   }
+  ctx.fillStyle = isCheer || expr === 'happy' ? '#dc2626' : '#78350f';
+  ctx.fillRect(Math.round(-u * 0.6), Math.round(headY + u * 5.35), Math.round(u * 1.8), Math.max(1.5, Math.round(u * (isCheer || expr === 'happy' ? 0.65 : 0.35))));
 
-  // Stage 1~3: Drifting purple monster wisps around the hero!
+  // Stage 2~4: Glowing purple crystal horns + drifting wisps!
+  if (monsterStage >= 2) {
+    const hornH = monsterStage >= 3 ? u * 2.7 : u * 1.6;
+    ctx.fillStyle = '#090914';
+    ctx.beginPath();
+    ctx.moveTo(-u * 3.4, headY + u * 0.6); ctx.lineTo(-u * 4.5, headY - hornH); ctx.lineTo(-u * 1.8, headY + u * 0.3); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(u * 3.4, headY + u * 0.6); ctx.lineTo(u * 4.5, headY - hornH); ctx.lineTo(u * 1.8, headY + u * 0.3); ctx.fill();
+    ctx.fillStyle = monsterStage >= 3 ? '#e879f9' : '#c084fc';
+    ctx.beginPath();
+    ctx.moveTo(-u * 3.1, headY + u * 0.4); ctx.lineTo(-u * 4.0, headY - hornH * 0.78); ctx.lineTo(-u * 2.1, headY + u * 0.2); ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(u * 3.1, headY + u * 0.4); ctx.lineTo(u * 4.0, headY - hornH * 0.78); ctx.lineTo(u * 2.1, headY + u * 0.2); ctx.fill();
+  }
   if (monsterStage >= 1) {
     const wispCount = monsterStage >= 3 ? 5 : monsterStage >= 2 ? 3 : 1;
     for (let i = 0; i < wispCount; i++) {
       const a = time * (2.6 + i * 0.4) + i * ((Math.PI * 2) / wispCount);
-      const wx = x + drawW / 2 + Math.cos(a) * (drawW * (0.48 + monsterStage * 0.08));
-      const wy = y + drawH * 0.42 + Math.sin(a * 1.4) * (drawH * 0.32) - ((time * 14 + i * 9) % 10);
       ctx.fillStyle = i % 2 === 0 ? '#c084fc' : monsterStage >= 3 ? '#f43f5e' : '#7e22ce';
-      const sz = monsterStage >= 3 ? 4 : 3;
-      ctx.fillRect(Math.round(wx), Math.round(wy), sz, sz);
+      ctx.fillRect(Math.round(Math.cos(a) * drawW * 0.52), Math.round(-drawH * 0.55 + Math.sin(a * 1.4) * drawH * 0.3), 4, 4);
     }
   }
-
-  // Expressive micro-FX around head (sweat drops on shock/hurt, sparkles on cheer/happy)
   if (expr === 'shock' || pose === 'shock') {
     ctx.fillStyle = '#38bdf8';
-    const dropY = y + ((time * 24) % 10);
-    ctx.fillRect(Math.round(x + drawW + 2), Math.round(dropY), 4, 7);
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(x + drawW + 3), Math.round(dropY + 1), 2, 2);
+    ctx.fillRect(Math.round(u * 5.2), Math.round(headY + ((time * 24) % 8)), 4, 7);
   } else if (expr === 'happy' || pose === 'cheer') {
     for (let i = 0; i < 3; i++) {
       const a = time * 4 + i * 2.1;
-      const sx = x + drawW / 2 + Math.cos(a) * (drawW * 0.65);
-      const sy = y + Math.sin(a) * 10 - 6;
       ctx.fillStyle = i % 2 === 0 ? '#fde047' : '#ffffff';
-      ctx.fillRect(Math.round(sx), Math.round(sy), 4, 4);
+      ctx.fillRect(Math.round(Math.cos(a) * drawW * 0.6), Math.round(headY - 4 + Math.sin(a) * 6), 4, 4);
     }
-  } else if (expr === 'determined') {
-    ctx.fillStyle = '#fb923c';
-    const pulse = Math.sin(time * 9) * 2;
-    ctx.fillRect(Math.round(x + drawW - 2), Math.round(y + 2 + pulse), 5, 5);
   }
 
   ctx.restore();
@@ -2249,8 +2616,8 @@ export function drawCharacterPortrait(ctx, who, expr = 'normal', size = 96, time
   }
 
   // Boss & Mini-Boss & Shopkeeper & Town NPC pixel sprite portraits inside dialogue box!
-  if (['vacuum', 'washer', 'vending', 'clockknight', 'tent', 'pylon', 'mirror', 'punchbag', 'shadow_self', 'lab_drone', 'lab_core', 'mana_entity', 'omega_villain', 'shopkeeper', 'npc_cat', 'npc_neighbor', 'npc_kid', 'npc_hiker', 'npc_spirit', 'npc_robot'].includes(who)) {
-    const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'omega_villain'].includes(who);
+  if (['vacuum', 'washer', 'vending', 'clockknight', 'tent', 'pylon', 'mirror', 'punchbag', 'shadow_self', 'lab_drone', 'lab_core', 'mana_entity', 'omega_villain', 'tv_host', 'tv_camera', 'tv_mic', 'tv_spotlight', 'fridge_yeti', 'arcade_ghost', 'shopkeeper', 'npc_cat', 'npc_neighbor', 'npc_kid', 'npc_hiker', 'npc_spirit', 'npc_robot'].includes(who)) {
+    const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'omega_villain', 'tv_host'].includes(who);
     const sc = isBig ? 3.4 : 4.6;
     const pxW = (isBig ? 24 : 16) * sc;
     const sx = (size - pxW) / 2;
@@ -2444,6 +2811,29 @@ export function drawCharacterPortrait(ctx, who, expr = 'normal', size = 96, time
     // Confident grin
     px(9, 15 + bobY, 6, mouthOpen ? 2 : 1, '#0f766e');
     if (mouthOpen) px(10, 15 + bobY, 4, 1, '#ffffff');
+    ctx.restore();
+    return;
+  }
+
+  if (who === 'ally_glitch') {
+    const jitter = Math.sin(time * 28) > 0.65 ? 1 : 0;
+    // RGB chromatic glitch backdrop
+    px(2 + jitter, 2, 20, 20, '#090914');
+    px(3 - jitter, 3, 18, 3, '#f43f5e');
+    px(3 + jitter, 18, 18, 3, '#22d3ee');
+    // Corrupted dark hood + flickering glitch shards
+    px(4, 4 + bobY, 16, 16, '#1e1b4b');
+    px(6, 5 + bobY, 12, 13, '#0f172a');
+    // Neon asymmetric error eyes (X and glowing cyan block)
+    px(7, 9 + bobY, 3, 3, '#f43f5e');
+    px(8, 10 + bobY, 1, 1, '#ffffff');
+    px(14 + jitter, 9 + bobY, 3, 3, '#22d3ee');
+    px(15 + jitter, 10 + bobY, 1, 1, '#fde047');
+    // Static mouth bar
+    px(8, 14 + bobY, 8, mouthOpen ? 2 : 1, jitter ? '#22d3ee' : '#f43f5e');
+    // Floating error bits
+    px(2, 6 + (Math.floor(time * 12) % 8), 2, 2, '#f43f5e');
+    px(20, 4 + (Math.floor(time * 15) % 10), 2, 2, '#22d3ee');
     ctx.restore();
     return;
   }
@@ -2674,6 +3064,120 @@ export function drawPartyMemberSprite(ctx, charId, x, y, scale = 3, flipX = fals
     return;
   }
 
+  if (charId === 'glitch') {
+    // 👾 Ultra High-Detail Secret Glitch Phantom [ERR-00]:
+    // Sculpted cyber-hood, tattered gradient cloak, holographic halo, neon asymmetric visor eyes & floating code blade!
+    const wPx = 16 * scale;
+    const hPx = 16 * scale;
+    const floatY = Math.sin(time * 6.2) * 3.8 * (scale / 3);
+    const jitterX = Math.sin(time * 32) > 0.78 ? (Math.sin(time * 91) > 0 ? 2.5 : -2.5) : 0;
+    const cxG = x + wPx * 0.5 + jitterX;
+    const topY = y + floatY;
+    const dir = flipX ? -1 : 1;
+    ctx.save();
+
+    // 1) Soft luminous crimson-cyan radial aura behind phantom
+    const aura = ctx.createRadialGradient(cxG, topY + hPx * 0.48, 2, cxG, topY + hPx * 0.48, wPx * 0.72);
+    aura.addColorStop(0, 'rgba(244, 63, 94, 0.36)');
+    aura.addColorStop(0.55, 'rgba(34, 211, 238, 0.18)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(cxG, topY + hPx * 0.48, wPx * 0.72, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 2) Floating fractured neon data-ring halo above hood
+    ctx.strokeStyle = Math.floor(time * 8) % 2 === 0 ? '#22d3ee' : '#f43f5e';
+    ctx.lineWidth = Math.max(1.5, scale * 0.55);
+    ctx.setLineDash([5, 3]);
+    ctx.beginPath();
+    ctx.ellipse(cxG, topY + hPx * 0.04, wPx * 0.34, hPx * 0.1, 0, time * 3, time * 3 + Math.PI * 1.65);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 3) Chromatic RGB split silhouettes (left crimson, right cyan)
+    const drawCloakPath = (ox, oy) => {
+      ctx.beginPath();
+      ctx.moveTo(cxG + ox, topY + oy + hPx * 0.08);
+      ctx.lineTo(cxG + ox + wPx * 0.34, topY + oy + hPx * 0.28);
+      ctx.lineTo(cxG + ox + wPx * 0.42, topY + oy + hPx * 0.88);
+      ctx.lineTo(cxG + ox + wPx * 0.18, topY + oy + hPx * 0.78);
+      ctx.lineTo(cxG + ox, topY + oy + hPx * 0.94);
+      ctx.lineTo(cxG + ox - wPx * 0.18, topY + oy + hPx * 0.78);
+      ctx.lineTo(cxG + ox - wPx * 0.42, topY + oy + hPx * 0.88);
+      ctx.lineTo(cxG + ox - wPx * 0.34, topY + oy + hPx * 0.28);
+      ctx.closePath();
+    };
+    ctx.fillStyle = 'rgba(244, 63, 94, 0.48)';
+    drawCloakPath(-3, 0);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.48)';
+    drawCloakPath(3, 0);
+    ctx.fill();
+
+    // 4) Sculpted deep-indigo shaded cloak with metallic neon trim
+    const cloakGrad = ctx.createLinearGradient(cxG, topY + hPx * 0.08, cxG, topY + hPx * 0.94);
+    cloakGrad.addColorStop(0, '#312e81');
+    cloakGrad.addColorStop(0.45, '#0f172a');
+    cloakGrad.addColorStop(1, '#04060e');
+    ctx.fillStyle = cloakGrad;
+    drawCloakPath(0, 0);
+    ctx.fill();
+    ctx.strokeStyle = '#020617';
+    ctx.lineWidth = Math.max(1.5, scale * 0.6);
+    ctx.stroke();
+
+    // Inner bright cyan-crimson shoulder lapel highlights
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.75)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(cxG - wPx * 0.24, topY + hPx * 0.52);
+    ctx.lineTo(cxG, topY + hPx * 0.64);
+    ctx.lineTo(cxG + wPx * 0.24, topY + hPx * 0.52);
+    ctx.stroke();
+
+    // 5) Dark recessed hood visor face + glowing asymmetric neon eyes with specular gleams!
+    ctx.fillStyle = '#03040a';
+    ctx.beginPath();
+    ctx.ellipse(cxG + dir * 1.5, topY + hPx * 0.34, wPx * 0.24, hPx * 0.16, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const eyeS = Math.max(4, Math.round(scale * 1.65));
+    // Left crimson 'X' core eye
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(Math.round(cxG - wPx * 0.14 + dir * 2), Math.round(topY + hPx * 0.29), eyeS, eyeS);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(cxG - wPx * 0.12 + dir * 2), Math.round(topY + hPx * 0.3), Math.max(2, Math.round(eyeS * 0.42)), Math.max(2, Math.round(eyeS * 0.42)));
+    // Right cyan glowing data eye
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(Math.round(cxG + wPx * 0.05 + dir * 2), Math.round(topY + hPx * 0.29), eyeS, eyeS);
+    ctx.fillStyle = '#fef08a';
+    ctx.fillRect(Math.round(cxG + wPx * 0.07 + dir * 2), Math.round(topY + hPx * 0.3), Math.max(2, Math.round(eyeS * 0.42)), Math.max(2, Math.round(eyeS * 0.42)));
+
+    // 6) Floating corrupted code blade [NULL_PTR] orbiting at side!
+    const bladeX = cxG + dir * (wPx * 0.44);
+    const bladeY = topY + hPx * 0.44 + Math.sin(time * 8.5) * 4;
+    ctx.fillStyle = '#f43f5e';
+    ctx.fillRect(Math.round(bladeX - 2), Math.round(bladeY - hPx * 0.22), 4, Math.round(hPx * 0.42));
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(bladeX - 1), Math.round(bladeY - hPx * 0.2), 2, Math.round(hPx * 0.34));
+    ctx.fillStyle = '#22d3ee';
+    ctx.fillRect(Math.round(bladeX - 5), Math.round(bladeY + hPx * 0.1), 10, 3);
+
+    // 7) Orbiting holographic error sparks
+    for (let k = 0; k < 4; k++) {
+      const ang = time * 4.8 + k * 1.57;
+      ctx.fillStyle = k % 2 === 0 ? '#f43f5e' : '#22d3ee';
+      ctx.fillRect(
+        Math.round(cxG + Math.cos(ang) * (wPx * 0.56)),
+        Math.round(topY + hPx * 0.46 + Math.sin(ang) * (hPx * 0.38)),
+        Math.max(3, Math.round(scale * 1.05)),
+        Math.max(3, Math.round(scale * 1.05))
+      );
+    }
+    ctx.restore();
+    return;
+  }
+
   // Character-Specific Sprite Frame Selection & Signature Walk/Jump Motions!
   const isJumpPose = pose === 'jump' || pose === 'fly';
   let spriteKey = charId === 'mage' ? 'ally_mage' : 'ally_archer';
@@ -2792,33 +3296,50 @@ export function drawPartyMemberSprite(ctx, charId, x, y, scale = 3, flipX = fals
   // Live signature visual detail overlays!
   ctx.save();
   if (charId === 'mage') {
-    // Ryuna (Half-Human Half-Monster Female Mage): pulsing starlight mana sparkles & staff gem glow!
+    // Ryuna (Half-Human Half-Monster Female Mage): starry radial aura, astral crescent halo, staff crystal flare & orbiting starlight!
+    const aura = ctx.createRadialGradient(x + wPx * 0.5, y + walkArc + hPx * 0.48, 2, x + wPx * 0.5, y + walkArc + hPx * 0.48, wPx * 0.68);
+    aura.addColorStop(0, 'rgba(192, 132, 252, 0.24)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x + wPx * 0.5, y + walkArc + hPx * 0.48, wPx * 0.68, 0, Math.PI * 2);
+    ctx.fill();
     const gemX = flipX ? x + wPx * 0.14 : x + wPx * 0.86;
     const gemY = y + walkArc + hPx * 0.14;
-    ctx.fillStyle = `rgba(253, 224, 71, ${0.42 + Math.sin(time * 8) * 0.22})`;
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.52 + Math.sin(time * 8) * 0.24})`;
     ctx.beginPath();
-    ctx.arc(gemX, gemY, 5.5 + Math.sin(time * 8) * 1.2, 0, Math.PI * 2);
+    ctx.arc(gemX, gemY, 6.5 + Math.sin(time * 8) * 1.4, 0, Math.PI * 2);
     ctx.fill();
-    for (let i = 0; i < 3; i++) {
-      const a = time * 2.4 + i * ((Math.PI * 2) / 3);
-      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.52);
-      const sy = y + walkArc + hPx * 0.45 + Math.sin(a * 1.35) * 9;
-      ctx.fillStyle = i === 0 ? '#f0abfc' : i === 1 ? '#38bdf8' : '#fde047';
-      ctx.fillRect(Math.round(sx), Math.round(sy), 3, 3);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(gemX - 1.5), Math.round(gemY - 5), 3, 10);
+    ctx.fillRect(Math.round(gemX - 5), Math.round(gemY - 1.5), 10, 3);
+    for (let i = 0; i < 4; i++) {
+      const a = time * 2.5 + i * ((Math.PI * 2) / 4);
+      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.56);
+      const sy = y + walkArc + hPx * 0.44 + Math.sin(a * 1.35) * 10;
+      ctx.fillStyle = i % 3 === 0 ? '#f0abfc' : i % 3 === 1 ? '#38bdf8' : '#fde047';
+      ctx.fillRect(Math.round(sx), Math.round(sy), 3.5, 3.5);
     }
   } else if (charId === 'archer') {
-    // Kai (Mirror-World-Born Archer): 2 orbiting shimmering glass mirror shards!
-    for (let i = 0; i < 2; i++) {
-      const a = time * 3.1 + i * Math.PI;
-      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.56);
+    // Kai (Mirror-World-Born Archer): emerald prism aura + 3 orbiting shimmering glass mirror shards & tiny holo-key glint!
+    const aura = ctx.createRadialGradient(x + wPx * 0.5, y + walkArc + hPx * 0.48, 2, x + wPx * 0.5, y + walkArc + hPx * 0.48, wPx * 0.64);
+    aura.addColorStop(0, 'rgba(52, 211, 153, 0.22)');
+    aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x + wPx * 0.5, y + walkArc + hPx * 0.48, wPx * 0.64, 0, Math.PI * 2);
+    ctx.fill();
+    for (let i = 0; i < 3; i++) {
+      const a = time * 3.1 + i * ((Math.PI * 2) / 3);
+      const sx = x + wPx * 0.5 + Math.cos(a) * (wPx * 0.58);
       const sy = y + walkArc + hPx * 0.42 + Math.sin(a) * 10;
       ctx.save();
       ctx.translate(sx, sy);
       ctx.rotate(time * 4.2 + i);
-      ctx.fillStyle = i === 0 ? '#bae6fd' : '#6ee7b7';
-      ctx.fillRect(-2.5, -2.5, 5, 5);
+      ctx.fillStyle = i === 0 ? '#bae6fd' : i === 1 ? '#34d399' : '#fde047';
+      ctx.fillRect(-3, -3, 6, 6);
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-1, -1, 2, 2);
+      ctx.fillRect(-1.2, -1.2, 2.4, 2.4);
       ctx.restore();
     }
   }

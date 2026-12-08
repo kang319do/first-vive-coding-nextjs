@@ -1240,6 +1240,57 @@ class UmrpgSoundEngine {
         break;
     }
   }
+
+  /**
+   * 캐릭터별 고유 말소리 블립 (레트로 RPG 보이스 합성 — 캐릭터마다 음색·음높이·억양이 다름!)
+   */
+  playVoiceBlip(portraitId = 'default') {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    const id = String(portraitId || 'default');
+    const r = Math.random();
+    if (id === 'hero') {
+      // 리키: 밝고 활기찬 소년 스퀘어 보이스
+      this.playTone(435 + r * 42, 0.036, 'square', 0.11, this.sfxGain, 470 + r * 30);
+    } else if (id === 'ally_mage' || id === 'mage') {
+      // 류나: 맑고 영롱한 별빛 플루트/사인 고음 보이스
+      this.playTone(690 + r * 70, 0.045, 'triangle', 0.14, this.sfxGain, 760 + r * 45);
+    } else if (id === 'ally_archer' || id === 'archer') {
+      // 카이: 경쾌하고 통통 튀는 거울 신스 보이스
+      this.playTone(540 + r * 65, 0.032, 'sawtooth', 0.09, this.sfxGain, 620 + r * 40);
+    } else if (id === 'ally_glitch' || id === 'glitch') {
+      // ERR-00: 치직거리는 디지털 오류 이중 비프음!
+      const f = 190 + r * 740;
+      this.playTone(f, 0.03, 'square', 0.1, this.sfxGain, f > 500 ? f * 0.55 : f * 1.65);
+    } else if (id === 'tv_host' || id === 'tv_host_boss') {
+      // 📺 비전(VISION-TV): 쇼타임 TV MC 특유의 톡톡 튀는 브라스 치르프 보이스!
+      const f = 370 + Math.floor(r * 4) * 52;
+      this.playTone(f, 0.042, 'sawtooth', 0.12, this.sfxGain, f * 1.22);
+    } else if (id === 'mom') {
+      // 엄마: 따뜻하고 부드러운 중저음 트라이앵글 보이스
+      this.playTone(515 + r * 30, 0.042, 'triangle', 0.15, this.sfxGain, 490 + r * 20);
+    } else if (id === 'mom_boss' || id === 'villain' || id === 'omega_villain') {
+      // 괴한 / 최종 보스: 낮고 위협적인 톱니파 보이스
+      this.playTone(135 + r * 28, 0.052, 'sawtooth', 0.14, this.sfxGain, 110 + r * 20);
+    } else if (id === 'mana_entity') {
+      // 마력: 신비롭게 울리는 종소리 사인파
+      this.playTone(820 + r * 90, 0.055, 'sine', 0.13, this.sfxGain, 880 + r * 60);
+    } else if (id === 'shopkeeper') {
+      // 미스터 별빛: 유쾌한 마림바풍 중저음
+      this.playTone(275 + r * 35, 0.04, 'triangle', 0.14, this.sfxGain, 310 + r * 25);
+    } else if (id === 'shadow_self') {
+      // 거울 속 나: 메아리치는 뒤틀린 저음
+      this.playTone(205 + r * 30, 0.046, 'square', 0.11, this.sfxGain, 175);
+    } else if (id === 'npc_cat') {
+      // 고양이: 냐옹~ 올라가는 고음 사인파
+      this.playTone(620 + r * 40, 0.048, 'sine', 0.12, this.sfxGain, 840);
+    } else if (id === 'npc_robot') {
+      // 로봇: 삐빅 전자음
+      this.playTone(720 + Math.floor(r * 3) * 140, 0.028, 'square', 0.1, this.sfxGain);
+    } else {
+      this.playTone(355 + r * 55, 0.032, 'square', 0.1, this.sfxGain);
+    }
+  }
 }
 
 export const soundEngine = new UmrpgSoundEngine();

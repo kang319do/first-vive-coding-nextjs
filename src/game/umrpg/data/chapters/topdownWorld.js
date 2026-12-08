@@ -2514,9 +2514,98 @@ export const TOPDOWN_ROOMS = {
     ],
     sideView: null,
   },
+  // ===== 📺 Ch.9 생방송 TV 스튜디오: 쇼타임 호스트 [비전(VISION-TV)]의 미니게임 TV 방송국!! =====
+  ch9_tv_studio: {
+    id: 'ch9_tv_studio',
+    chapter: 9,
+    code: '9-1',
+    name: '생방송 TV 스튜디오 · 쇼타임 무대!',
+    bgm: 'ch4_hideout',
+    topTheme: 'hideout',
+    sideTheme: 'hideout',
+    width: 2600,
+    height: 660,
+    defaultSpawn: { x: 150, y: 340 },
+    zones: [
+      { x: 0, y: 0, w: 820, h: 660, label: '🎬 1구역 · 대기실 & 레드카펫', fill: '#1a0a24' },
+      { x: 820, y: 0, w: 920, h: 660, label: '🎥 2구역 · 촬영 카메라 복도', fill: '#220b2e' },
+      { x: 1740, y: 0, w: 860, h: 660, label: '📺 3구역 · 생방송 ON-AIR 메인 무대!', fill: '#2d0b24' },
+    ],
+    walls: [
+      { x: 0, y: 0, w: 2600, h: 52 },
+      { x: 0, y: 608, w: 2600, h: 52 },
+      { x: 0, y: 0, w: 52, h: 660 },
+      { x: 2548, y: 0, w: 52, h: 660 },
+      { x: 640, y: 52, w: 36, h: 170 },
+      { x: 640, y: 440, w: 36, h: 168 },
+      { x: 1560, y: 52, w: 36, h: 170 },
+      { x: 1560, y: 440, w: 36, h: 168 },
+    ],
+    chasms: [],
+    flipPrisms: [],
+    chests: [
+      { id: 'ch9_chest_cookie', x: 380, y: 120, isDroppedChest: true, reward: { type: 'item', itemId: 'star_cookie', count: 2 }, gold: 80, msg: '방송국 대기실 상자에서 [별빛 수제 쿠키 ×2] + 80G 획득!!' },
+      { id: 'ch9_chest_candy', x: 1180, y: 520, isDroppedChest: true, reward: { type: 'item', itemId: 'prism_candy', count: 2 }, gold: 120, msg: '촬영 세트장 상자에서 [무지개 프리즘 사탕 ×2] + 120G 획득!!' },
+    ],
+    savePoints: [
+      { id: 'sv_ch9_1', x: 240, y: 210 },
+      { id: 'sv_ch9_2', x: 1760, y: 210 },
+    ],
+    ambushes: [
+      { id: 'ambush_ch9_cam', enemyId: 'tv_camera', x: 960, y: 260, w: 80, h: 200 },
+      { id: 'ambush_ch9_mic', enemyId: 'tv_mic', x: 1320, y: 240, w: 80, h: 200 },
+      { id: 'ambush_ch9_spot', enemyId: 'tv_spotlight', x: 1660, y: 260, w: 80, h: 200 },
+    ],
+    npcs: [
+      {
+        id: 'npc_ch9_pd',
+        x: 460,
+        y: 340,
+        sprite: 'npc_robot',
+        name: '🎬 방송국 조연출 로봇',
+        portrait: 'npc_robot',
+        expr: 'happy',
+        text: '삐빅! 생방송 3분 전!! 오른쪽 메인 무대에서 [📺 쇼타임 호스트 비전(VISION-TV)]이 여러분을 기다리고 있습니다!!',
+      },
+      {
+        id: 'npc_ch9_fan',
+        x: 1960,
+        y: 165,
+        sprite: 'npc_kid',
+        name: '⭐ 방청객 꼬마',
+        portrait: 'npc_kid',
+        expr: 'happy',
+        text: '와아!! 진짜 생방송 미니게임 TV 쇼다!! 퀴즈랑 요리 캐치랑 리듬 포즈 쇼를 다 찍으면 시청률이 폭발한대!!',
+      },
+      {
+        id: 'npc_tv_show_host',
+        isTvShowHost: true,
+        x: 2220,
+        y: 330,
+        sprite: 'tv_host',
+        name: '📺 [쇼타임 호스트] 비전(VISION-TV)',
+        portrait: 'tv_host',
+        expr: 'happy',
+        text: '레이디스 앤 젠틀멘!! 생방송 미니게임 TV 쇼타임에 오신 걸 환영합니다!! 지금 바로 카메라 돌립니다!!',
+      },
+    ],
+    portals: [
+      {
+        id: 'ch9_back_home',
+        x: 70,
+        y: 280,
+        w: 44,
+        h: 110,
+        label: '◀ Ch.1 집으로 돌아가기 [Enter]',
+        targetRoom: 'ch1_home',
+        targetSpawn: { x: 180, y: 270 },
+      },
+    ],
+    sideView: null,
+  },
 };
 
-export const TOPDOWN_ORDER = ['ch0_epilogue', 'ch1_home', 'ch1_laundry', 'ch2_park', 'ch3_mountain', 'ch4_hideout', 'ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale', 'ch_void'];
+export const TOPDOWN_ORDER = ['ch0_epilogue', 'ch1_home', 'ch1_laundry', 'ch2_park', 'ch3_mountain', 'ch4_hideout', 'ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale', 'ch9_tv_studio', 'ch_void'];
 
 // =====================================================================
 // MASSIVE MAP LENGTH EXPANSION + 22 INTERACTIVE PUZZLE CHAMBERS (Ch.1 ~ Ch.8)
@@ -3504,58 +3593,202 @@ function populateChapterNpcs() {
 }
 
 // =====================================================================
-// 챕터별 히든 보스 8명 배치 (Ch.1 ~ Ch.8 · 각 챕터당 1명 · 선택 도전!)
+// 챕터별 히든 보스 8명 배치 (Ch.1 ~ Ch.8 · 깊은 비밀 조건 달성 시 봉인 해제!)
 // =====================================================================
 export const HIDDEN_BOSS_LIST = [
-  { chapter: 1, roomId: 'ch1_home', id: 'hb_npc_ch1', enemyId: 'hb_ch1_roomba', sprite: 'vacuum', name: '👑 [Ch.1 히든] 황금 로봇청소기 Mk-0', preferRatio: 0.22 },
-  { chapter: 2, roomId: 'ch2_park', id: 'hb_npc_ch2', enemyId: 'hb_ch2_jester', sprite: 'clockknight', name: '🃏 [Ch.2 히든] 회전목마 광대 조커', preferRatio: 0.26 },
-  { chapter: 3, roomId: 'ch3_mountain', id: 'hb_npc_ch3', enemyId: 'hb_ch3_yeti', sprite: 'pylon', name: '❄️ [Ch.3 히든] 만년설 번개 설인', preferRatio: 0.26 },
-  { chapter: 4, roomId: 'ch4_hideout', id: 'hb_npc_ch4', enemyId: 'hb_ch4_puppet', sprite: 'mirror', name: '🎭 [Ch.4 히든] 마법사의 버려진 인형 NEO', preferRatio: 0.28 },
-  { chapter: 5, roomId: 'ch5_training', id: 'hb_npc_ch5', enemyId: 'hb_ch5_grandmaster', sprite: 'punchbag', name: '🥋 [Ch.5 히든] 전설의 그림자 무도사범', preferRatio: 0.3 },
-  { chapter: 6, roomId: 'ch6_lab', id: 'hb_npc_ch6', enemyId: 'hb_ch6_glitch', sprite: 'lab_core', name: '👾 [Ch.6 히든] 실험체 000 · 버그 유령', preferRatio: 0.3 },
-  { chapter: 7, roomId: 'ch7_mirror', id: 'hb_npc_ch7', enemyId: 'hb_ch7_mirror_queen', sprite: 'shadow_self', name: '🪞 [Ch.7 히든] 거울 세계의 프리즘 여왕', preferRatio: 0.32 },
-  { chapter: 8, roomId: 'ch8_finale', id: 'hb_npc_ch8', enemyId: 'hb_ch8_developer', sprite: 'mana_entity', name: '⭐ [Ch.8 히든] 차원 너머의 수수께끼 설계자', preferRatio: 0.3 },
+  {
+    chapter: 1,
+    roomId: 'ch1_home',
+    id: 'hb_npc_ch1',
+    enemyId: 'hb_ch1_roomba',
+    sprite: 'vacuum',
+    name: '👑 [Ch.1 히든] 황금 로봇청소기 Mk-0',
+    preferRatio: 0.82,
+    clueIcon: '✨',
+    clueLabel: '숨겨진 황금 먼지봉인',
+    clueColor: '#fde047',
+    conditionHint: 'Ch.1 집 깊은 구석 3곳의 [✨ 황금 먼지봉인]을 모두 찾아 청소하라!',
+    clueRatios: [0.34, 0.58, 0.78],
+  },
+  {
+    chapter: 2,
+    roomId: 'ch2_park',
+    id: 'hb_npc_ch2',
+    enemyId: 'hb_ch2_jester',
+    sprite: 'clockknight',
+    name: '🃏 [Ch.2 히든] 회전목마 광대 조커',
+    preferRatio: 0.84,
+    clueIcon: '🃏',
+    clueLabel: '숨겨진 조커 카드',
+    clueColor: '#f43f5e',
+    conditionHint: 'Ch.2 공원 깊은 구석 3곳의 [🃏 조커 카드]를 모두 찾아 수집하라!',
+    clueRatios: [0.35, 0.6, 0.8],
+  },
+  {
+    chapter: 3,
+    roomId: 'ch3_mountain',
+    id: 'hb_npc_ch3',
+    enemyId: 'hb_ch3_yeti',
+    sprite: 'pylon',
+    name: '❄️ [Ch.3 히든] 만년설 번개 설인',
+    preferRatio: 0.82,
+    clueIcon: '❄️',
+    clueLabel: '고대 서리 비석',
+    clueColor: '#38bdf8',
+    conditionHint: 'Ch.3 산 깊은 곳 3곳의 [❄️ 고대 서리 비석]을 모두 공명시켜라!',
+    clueRatios: [0.32, 0.57, 0.77],
+  },
+  {
+    chapter: 4,
+    roomId: 'ch4_hideout',
+    id: 'hb_npc_ch4',
+    enemyId: 'hb_ch4_puppet',
+    sprite: 'mirror',
+    name: '🎭 [Ch.4 히든] 마법사의 버려진 인형 NEO',
+    preferRatio: 0.84,
+    clueIcon: '🧵',
+    clueLabel: '끊어진 꼭두각시 실',
+    clueColor: '#c084fc',
+    conditionHint: 'Ch.4 아지트 깊은 구석 3곳의 [🧵 꼭두각시 실 매듭]을 모두 끊어라!',
+    clueRatios: [0.34, 0.59, 0.79],
+  },
+  {
+    chapter: 5,
+    roomId: 'ch5_training',
+    id: 'hb_npc_ch5',
+    enemyId: 'hb_ch5_grandmaster',
+    sprite: 'punchbag',
+    name: '🥋 [Ch.5 히든] 전설의 그림자 무도사범',
+    preferRatio: 0.82,
+    clueIcon: '🥋',
+    clueLabel: '숨겨진 그림자 수련비',
+    clueColor: '#fb923c',
+    conditionHint: 'Ch.5 수련장 깊은 구석 3곳의 [🥋 그림자 수련비]를 모두 각성시켜라!',
+    clueRatios: [0.33, 0.56, 0.76],
+  },
+  {
+    chapter: 6,
+    roomId: 'ch6_lab',
+    id: 'hb_npc_ch6',
+    enemyId: 'hb_ch6_glitch',
+    sprite: 'lab_core',
+    name: '👾 [Ch.6 히든] 실험체 000 · 버그 유령',
+    preferRatio: 0.84,
+    clueIcon: '👾',
+    clueLabel: '숨겨진 오류 단말기',
+    clueColor: '#22d3ee',
+    conditionHint: 'Ch.6 실험실 깊은 구석 3곳의 [👾 오류 단말기]를 모두 해킹하라!',
+    clueRatios: [0.36, 0.61, 0.8],
+  },
+  {
+    chapter: 7,
+    roomId: 'ch7_mirror',
+    id: 'hb_npc_ch7',
+    enemyId: 'hb_ch7_mirror_queen',
+    sprite: 'shadow_self',
+    name: '🪞 [Ch.7 히든] 거울 세계의 프리즘 여왕',
+    preferRatio: 0.84,
+    clueIcon: '🪞',
+    clueLabel: '진실의 거울 프리즘',
+    clueColor: '#e879f9',
+    requireChar: 'archer',
+    conditionHint: 'Ch.7 거울 세계에서 [카이(Q)]로 깊은 구석 3곳의 [🪞 진실의 프리즘]을 모두 공명시켜라!',
+    clueRatios: [0.34, 0.58, 0.79],
+  },
+  {
+    chapter: 8,
+    roomId: 'ch8_finale',
+    id: 'hb_npc_ch8',
+    enemyId: 'hb_ch8_developer',
+    sprite: 'mana_entity',
+    name: '⭐ [Ch.8 히든] 차원 너머의 수수께끼 설계자',
+    preferRatio: 0.78,
+    clueIcon: '⭐',
+    clueLabel: '숨겨진 창조의 파편',
+    clueColor: '#facc15',
+    conditionHint: 'Ch.8 최후의 성소 깊은 곳 3곳의 [⭐ 창조의 파편]을 모두 찾아내라!',
+    clueRatios: [0.3, 0.54, 0.72],
+  },
 ];
 
 export const HIDDEN_BOSS_BY_ROOM = {};
 
 {
   const ov = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
-  for (const hb of HIDDEN_BOSS_LIST) {
-    const room = TOPDOWN_ROOMS[hb.roomId];
-    if (!room) continue;
-    room.npcs = room.npcs || [];
-    const baseX = Math.max(320, Math.min(room.width - 360, Math.round(room.width * hb.preferRatio)));
-    const candidateYs = [132, room.height - 132, 165, room.height - 165, 220, room.height - 220];
-    let spot = null;
-    for (let dx = 0; dx <= 1200 && !spot; dx += 48) {
-      for (const sign of dx === 0 ? [1] : [1, -1]) {
+  const findDeepSpot = (room, targetRatio, preferEdgeYs, existingSpots = []) => {
+    const baseX = Math.max(260, Math.min(room.width - 260, Math.round(room.width * targetRatio)));
+    for (let dx = 0; dx <= 1400; dx += 48) {
+      for (const sign of dx === 0 ? [1] : [-1, 1]) {
         const cx = baseX + dx * sign;
-        if (cx < 220 || cx > room.width - 240) continue;
-        for (const cy of candidateYs) {
-          const box = { x: cx - 34, y: cy - 34, w: 68, h: 68 };
+        if (cx < 200 || cx > room.width - 220) continue;
+        for (const cy of preferEdgeYs) {
+          if (cy < 86 || cy > room.height - 86) continue;
+          const box = { x: cx - 32, y: cy - 32, w: 64, h: 64 };
           const blocked = [...(room.walls || []), ...(room.chasms || []), ...(room.barriers || []), ...(room.conveyors || [])].some((ob) =>
             ov(box.x, box.y, box.w, box.h, ob.x, ob.y, ob.w, ob.h)
           );
           if (blocked) continue;
-          const nearBoss = (room.ambushes || []).some((a) => a.isBoss && Math.hypot(cx - (a.bossX || a.x), cy - (a.bossY || a.y)) < 260);
+          const nearBoss = (room.ambushes || []).some((a) => a.isBoss && Math.hypot(cx - (a.bossX || a.x), cy - (a.bossY || a.y)) < 210);
           if (nearBoss) continue;
-          const nearOther = [...(room.npcs || []), ...(room.chests || []), ...(room.savePoints || []), ...(room.portals || [])].some(
-            (o) => Math.hypot(cx - o.x, cy - o.y) < 88
-          );
+          const nearOther = [
+            ...(room.npcs || []),
+            ...(room.chests || []),
+            ...(room.savePoints || []),
+            ...(room.portals || []),
+            ...existingSpots,
+          ].some((o) => Math.hypot(cx - o.x, cy - o.y) < 84);
           if (nearOther) continue;
-          spot = { x: cx, y: cy };
-          break;
+          return { x: cx, y: cy };
         }
-        if (spot) break;
       }
     }
-    if (!spot) spot = { x: Math.min(room.width - 260, 620), y: 140 };
+    return { x: Math.min(room.width - 240, Math.max(260, baseX)), y: 120 };
+  };
+
+  for (const hb of HIDDEN_BOSS_LIST) {
+    const room = TOPDOWN_ROOMS[hb.roomId];
+    if (!room) continue;
+    room.npcs = room.npcs || [];
+    room.hiddenClues = room.hiddenClues || [];
+
+    // 1) Place 3 deep secret trigger nodes tucked near the top/bottom outer edges!
+    const placedClues = [];
+    const ratios = hb.clueRatios || [0.35, 0.58, 0.78];
+    ratios.forEach((ratio, idx) => {
+      const edgeYs =
+        idx % 2 === 0
+          ? [102, 128, room.height - 102, room.height - 128, 170]
+          : [room.height - 102, room.height - 128, 102, 128, room.height - 170];
+      const pos = findDeepSpot(room, ratio, edgeYs, placedClues);
+      const clueObj = {
+        id: `${hb.enemyId}_clue_${idx + 1}`,
+        hiddenBossId: hb.enemyId,
+        hiddenNpcId: hb.id,
+        chapter: hb.chapter,
+        index: idx + 1,
+        total: ratios.length,
+        x: pos.x,
+        y: pos.y,
+        icon: hb.clueIcon,
+        label: hb.clueLabel,
+        color: hb.clueColor,
+        requireChar: hb.requireChar || null,
+        bossName: hb.name,
+      };
+      room.hiddenClues.push(clueObj);
+      placedClues.push(clueObj);
+    });
+
+    // 2) Place the Hidden Boss deep in the chapter (remains SEALED until all 3 deep triggers are activated!)
+    const bossYs = [126, room.height - 126, 168, room.height - 168, 220];
+    const spot = findDeepSpot(room, hb.preferRatio, bossYs, placedClues);
     const placedNpc = {
       id: hb.id,
       isHiddenBoss: true,
       hiddenBossId: hb.enemyId,
       hiddenChapter: hb.chapter,
+      conditionHint: hb.conditionHint,
+      clueIds: placedClues.map((c) => c.id),
       x: spot.x,
       y: spot.y,
       sprite: hb.sprite,
@@ -3565,7 +3798,55 @@ export const HIDDEN_BOSS_BY_ROOM = {};
       text: `${hb.name}에게 도전하시겠습니까?`,
     };
     room.npcs.push(placedNpc);
-    HIDDEN_BOSS_BY_ROOM[hb.roomId] = { ...hb, x: spot.x, y: spot.y };
+    HIDDEN_BOSS_BY_ROOM[hb.roomId] = { ...hb, x: spot.x, y: spot.y, clues: placedClues };
+  }
+
+  // Secret 4th Glitch Party Member [ERR-00] hidden deep inside Ch.6 Secret Lab!
+  const labRoom = TOPDOWN_ROOMS.ch6_lab;
+  if (labRoom) {
+    labRoom.npcs = labRoom.npcs || [];
+    const gPos = findDeepSpot(labRoom, 0.72, [labRoom.height - 110, 110, 175], []);
+    labRoom.npcs.push({
+      id: 'npc_secret_glitch',
+      recruitMember: 'glitch',
+      isSecretGlitchRecruit: true,
+      x: gPos.x,
+      y: gPos.y,
+      sprite: 'ally_glitch',
+      name: '👾 ??? [ERR-00]',
+      portrait: 'ally_glitch',
+      expr: 'evil',
+      text: '⚠️ [FATAL_WARN] 깨진 코드 틈새에서 정체불명의 오류 개체가 손을 뻗고 있다...',
+    });
+  }
+
+  // Scattered Dropped Treasure Chests across Ch.1 ~ Ch.8 (open to obtain unique illustrated items!)
+  const DROPPED_CHEST_SPECS = [
+    { roomId: 'ch1_home', id: 'drop_ch1_cookie', ratio: 0.16, reward: { type: 'item', itemId: 'star_cookie', count: 2 }, gold: 35, msg: '떨어진 보물상자에서 [별빛 수제 쿠키 ×2] + 35G 획득!!' },
+    { roomId: 'ch1_home', id: 'drop_ch1_vest', ratio: 0.64, reward: { type: 'armor', armorId: 'padded_vest' }, gold: 25, msg: '구석에 떨어진 상자에서 방어구 [방풍 패딩 조끼] + 25G 획득!!' },
+    { roomId: 'ch2_park', id: 'drop_ch2_candy', ratio: 0.24, reward: { type: 'item', itemId: 'prism_candy', count: 2 }, gold: 50, msg: '공원 구석 상자에서 [무지개 프리즘 사탕 ×2] + 50G 획득!!' },
+    { roomId: 'ch3_mountain', id: 'drop_ch3_potion', ratio: 0.44, reward: { type: 'item', itemId: 'mega_potion', count: 1 }, gold: 70, msg: '산길에 떨어진 상자에서 [초마력 별빛 엘릭서] + 70G 획득!!' },
+    { roomId: 'ch4_hideout', id: 'drop_ch4_candy', ratio: 0.38, reward: { type: 'item', itemId: 'prism_candy', count: 2 }, gold: 90, msg: '아지트 복도에 떨어진 상자에서 [무지개 프리즘 사탕 ×2] + 90G 획득!!' },
+    { roomId: 'ch5_training', id: 'drop_ch5_potion', ratio: 0.42, reward: { type: 'item', itemId: 'mega_potion', count: 2 }, gold: 110, msg: '수련장 구석 상자에서 [초마력 별빛 엘릭서 ×2] + 110G 획득!!' },
+    { roomId: 'ch6_lab', id: 'drop_ch6_drink', ratio: 0.48, reward: { type: 'item', itemId: 'energy_drink', count: 2 }, gold: 120, msg: '실험실에 떨어진 상자에서 [파워 에너지드링크 ×2] + 120G 획득!!' },
+    { roomId: 'ch7_mirror', id: 'drop_ch7_candy', ratio: 0.36, reward: { type: 'item', itemId: 'prism_candy', count: 3 }, gold: 140, msg: '거울 세계에 떨어진 상자에서 [무지개 프리즘 사탕 ×3] + 140G 획득!!' },
+    { roomId: 'ch8_finale', id: 'drop_ch8_elixir', ratio: 0.42, reward: { type: 'item', itemId: 'mega_potion', count: 2 }, gold: 180, msg: '성소에 떨어진 상자에서 [초마력 별빛 엘릭서 ×2] + 180G 획득!!' },
+  ];
+  for (const dc of DROPPED_CHEST_SPECS) {
+    const rm = TOPDOWN_ROOMS[dc.roomId];
+    if (!rm) continue;
+    rm.chests = rm.chests || [];
+    if (rm.chests.some((c) => c.id === dc.id)) continue;
+    const pos = findDeepSpot(rm, dc.ratio, [rm.height - 135, 145, 220, rm.height - 200], []);
+    rm.chests.push({
+      id: dc.id,
+      x: pos.x,
+      y: pos.y,
+      isDroppedChest: true,
+      reward: dc.reward,
+      gold: dc.gold,
+      msg: dc.msg,
+    });
   }
 }
 
@@ -3584,6 +3865,7 @@ export const TRANSPORT_STOPS = [
   { roomId: 'ch6_lab', chapter: 6, icon: '🧪', name: 'Ch.6 비밀 마력 실험실 역', subtitle: '지하 마력 실험 구역' },
   { roomId: 'ch7_mirror', chapter: 7, icon: '🪞', name: 'Ch.7 거울 세계 역', subtitle: '진실의 거울 회랑' },
   { roomId: 'ch8_finale', chapter: 8, icon: '👑', name: 'Ch.8 최후의 결전장 역', subtitle: '최후의 심판장' },
+  { roomId: 'ch9_tv_studio', chapter: 9, icon: '📺', name: 'Ch.9 생방송 TV 스튜디오 역', subtitle: '비전(VISION-TV) 미니게임 쇼타임!!', alwaysOpen: true },
   { roomId: 'shop_room', chapter: 'shop', icon: '🏪', name: '신비한 차원 상점 역', subtitle: '무기·방어구·회복 아이템 구매', alwaysOpen: true },
   { roomId: 'ch0_epilogue', chapter: 0, icon: '🌅', name: 'Ch.0 평화로운 아침 역', subtitle: '불살 에필로그 마을' },
 ];

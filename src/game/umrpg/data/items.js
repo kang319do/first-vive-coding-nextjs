@@ -241,6 +241,32 @@ export const CONSUMABLES = {
     desc: 'HP 45 회복 & 유물 게이지(TP) +50 대폭 충전!',
     color: '#4ade80',
   },
+  star_cookie: {
+    id: 'star_cookie',
+    name: '별빛 수제 쿠키',
+    heal: 55,
+    tp: 25,
+    desc: '떨어진 보물상자에서 찾은 달콤한 별빛 쿠키! HP 55 회복 & 마력 +25!',
+    color: '#fde047',
+  },
+  prism_candy: {
+    id: 'prism_candy',
+    name: '무지개 프리즘 사탕',
+    heal: 38,
+    tp: 40,
+    atkBoostTurns: 2,
+    desc: '반짝이는 거울 세계 사탕! HP 38 회복, 마력 +40, 2턴 공격력 상승!',
+    color: '#e879f9',
+  },
+  mega_potion: {
+    id: 'mega_potion',
+    name: '초마력 별빛 엘릭서',
+    heal: 95,
+    tp: 65,
+    defBoostTurns: 2,
+    desc: '귀한 상자 속 비약! HP 95 대량 회복, 마력 +65, 2턴 방어력 강화!',
+    color: '#a855f7',
+  },
 };
 
 export const SHOP_STOCK = [

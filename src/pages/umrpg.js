@@ -20,6 +20,9 @@ import {
   isSkillUnlockedForState,
 } from '@/game/umrpg/data/party';
 import { RELICS, RELIC_BY_ID } from '@/game/umrpg/data/relics';
+import { drawItemIllustration, getItemArtDataUrl } from '@/game/umrpg/sprites/itemArt';
+import { JUMP3D_COURSES, createJump3DState, renderJump3DCanvas, updateJump3D } from '@/game/umrpg/engine/jumpMap3d';
+import TvShowModal from '@/game/umrpg/ui/TvShowModal';
 import {
   createBattleState,
   evaluateSpareStatus,
@@ -141,6 +144,78 @@ function formatPlayTime(sec) {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+function getNameEasterEgg(rawName = '') {
+  const n = String(rawName || '').trim();
+  const u = n.toUpperCase();
+  if (!n) return null;
+  if (n === '리키' || u === 'RICKY') {
+    return { id: 'ricky', color: '#fde047', msg: '✨ "리키" — 진짜 원래 주인공 이름! 가장 완벽하고 든든한 이름이야!' };
+  }
+  if (n === '강윤' || u === 'GANGYOON') {
+    return { id: 'creator', color: '#facc15', msg: '👑 "강윤" — 이 세계를 만든 창조주의 이름?! 시작 골드 +500G 보너스!' };
+  }
+  if (n === '류나' || u === 'RYUNA') {
+    return { id: 'ryuna', color: '#e879f9', msg: '🌙 류나: "어?! 나랑 이름이 똑같잖아! 시작 마력 100% 채워줄게!!"' };
+  }
+  if (n === '카이' || u === 'KAI') {
+    return { id: 'kai', color: '#34d399', msg: '🪞 카이: "내 이름을 쓰다니 센스 있는데?! 시작 방어구 [방풍 패딩 조끼] 선물!"' };
+  }
+  if (n === '오류' || u === 'ERROR' || u === 'GLITCH' || u === 'ERR-00') {
+    return { id: 'glitch', color: '#f43f5e', msg: '⚠️ [NAME_ERR_0xFF] — 시작부터 비밀 오류 동료 [ERR-00] 강제 합류!! (난이도 극한 + 초화력!)' };
+  }
+  if (u === 'TV' || n === '비전' || n === '쇼타임' || u === 'VISION') {
+    return { id: 'tv', color: '#38bdf8', msg: '📺 비전(VISION-TV): "오호!! 생방송 스타의 이름!! 시작부터 +150G & 별빛 쿠키 ×2 증정!!"' };
+  }
+  if (n === '엄마' || u === 'MOM') {
+    return { id: 'mom', color: '#f472b6', msg: '💝 엄마: "어머, 엄마 이름으로 모험을 떠나다니! 튼튼하라고 최대 HP +30!"' };
+  }
+  if (n === '호버보드' || u === 'ITEM') {
+    return { id: 'board', color: '#22d3ee', msg: '🛹 이스터에그 이름 발동!! 시작부터 [마력 호버보드]를 가지고 출발한다!!' };
+  }
+  if (n === '마력' || u === 'MANA') {
+    return { id: 'mana', color: '#c084fc', msg: '✨ ???: "...내 이름을 부르다니. 시작 마력 100% & 별빛 쿠키 ×2를 남겨둘게."' };
+  }
+  return null;
+}
+
+function ItemPic({ id, size = 40, borderColor = '#38bdf8' }) {
+  const [src, setSrc] = useState('');
+  useEffect(() => {
+    setSrc(getItemArtDataUrl(id, 48));
+  }, [id]);
+  if (!src) {
+    return (
+      <span
+        style={{
+          display: 'inline-block',
+          width: size,
+          height: size,
+          background: '#070b18',
+          border: `2px solid ${borderColor}`,
+          flexShrink: 0,
+        }}
+      />
+    );
+  }
+  return (
+    <img
+      src={src}
+      alt={id || 'item'}
+      width={size}
+      height={size}
+      style={{
+        width: size,
+        height: size,
+        imageRendering: 'pixelated',
+        border: `2px solid ${borderColor}`,
+        background: '#070b18',
+        flexShrink: 0,
+        display: 'block',
+      }}
+    />
+  );
+}
+
 export default function UmrpgPage({ playerName = '' }) {
   const stageRef = useRef(null);
   const canvasRef = useRef(null);
@@ -183,6 +258,12 @@ export default function UmrpgPage({ playerName = '' }) {
   const [ridingBoard, setRidingBoard] = useState(false);
   const [jukeboxOpen, setJukeboxOpen] = useState(false);
   const [jukeboxCat, setJukeboxCat] = useState('all');
+  const [jump3dCourseIdx, setJump3dCourseIdx] = useState(0);
+  const [jump3dCleared, setJump3dCleared] = useState(false);
+  const jump3dRef = useRef(null);
+  const [tvShowOpen, setTvShowOpen] = useState(false);
+  const tvShowOpenRef = useRef(false);
+  const [chosenHeroName, setChosenHeroName] = useState('리키');
   const [jukeboxTrack, setJukeboxTrack] = useState('title');
   const [bgmVol, setBgmVol] = useState(0.28);
 
@@ -193,6 +274,7 @@ export default function UmrpgPage({ playerName = '' }) {
   const jukeboxOpenRef = useRef(false);
   const shopBoardTogglesRef = useRef(0);
   const itemSecretBufRef = useRef('');
+  const glitchSecretBufRef = useRef('');
   const viewModeRef = useRef('topdown');
   const menuOpenRef = useRef(false);
   const shopOpenRef = useRef(false);
@@ -296,6 +378,8 @@ export default function UmrpgPage({ playerName = '' }) {
       party: [...p.party],
       activatedTargets: [...p.activatedTargets],
       discoveredLore: [...p.discoveredLore],
+      foundHiddenClues: [...(p.foundHiddenClues || [])],
+      unlockedHiddenBosses: [...(p.unlockedHiddenBosses || [])],
       visitedRooms: [...p.visitedRooms],
       defeatedAmbushes: [...p.defeatedAmbushes],
     });
@@ -423,12 +507,27 @@ export default function UmrpgPage({ playerName = '' }) {
   );
 
   const toggleHoverboard = useCallback(() => {
-    if (!playerStateRef.current?.hasHoverboard) return;
+    const pState = playerStateRef.current;
+    if (!pState?.hasHoverboard) return;
     soundEngine.ensureContext();
     setRidingBoard((prev) => {
       const next = !prev;
+      const inShop = pState.roomId === 'shop_room';
+      const minMana = inShop ? 1 : 5;
+      if (next && (pState.tp || 0) < minMana) {
+        soundEngine.sfx('menuMove');
+        showToast(
+          `⚡ 마력(TP)이 부족해 호버보드를 켤 수 없다! (필요 마력 ${minMana}% · 현재 ${Math.floor(pState.tp || 0)}% · 잠시 걸으면 회복)`,
+          2400
+        );
+        return false;
+      }
+      if (next) {
+        pState.tp = Math.max(0, (pState.tp || 0) - (inShop ? 1 : 3));
+        syncHud();
+      }
       soundEngine.sfx(next ? 'dash' : 'menuMove');
-      if (playerStateRef.current?.roomId === 'shop_room') {
+      if (inShop) {
         shopBoardTogglesRef.current += 1;
         const cnt = shopBoardTogglesRef.current;
         if (cnt >= 20) {
@@ -450,17 +549,22 @@ export default function UmrpgPage({ playerName = '' }) {
         } else {
           showToast(
             next
-              ? `🛹 [상점 실내 호버보드] 탑승! (${cnt}/20)`
+              ? `🛹 [상점 실내 호버보드] 탑승! 마력 소모 (${cnt}/20)`
               : `🛹 [상점 실내 호버보드] 하차! (${cnt}/20)`,
             1600
           );
         }
       } else {
-        showToast(next ? '🛹 [마력 호버보드] 탑승!! 이동 속도 1.58×!! (V키 하차)' : '🛹 마력 호버보드에서 내렸다.', 2000);
+        showToast(
+          next
+            ? '🛹 [마력 호버보드] 탑승!! 속도 1.58× (이동 중 마력(TP) 소모 · V키 하차)'
+            : '🛹 마력 호버보드에서 내렸다. (마력 서서히 회복)',
+          2200
+        );
       }
       return next;
     });
-  }, [showToast, triggerWeirdSecretEnding]);
+  }, [showToast, syncHud, triggerWeirdSecretEnding]);
 
   // ===== 리키 제외(시스템 적) 전투 전용: "ERROR"를 404번 입력하면 비밀 엔딩 발동!! =====
   const triggerError404Write = useCallback(
@@ -653,15 +757,21 @@ export default function UmrpgPage({ playerName = '' }) {
       if ((pState.party || []).includes('mage')) {
         unlockCharacterLore('ryuna_hybrid', '류나의 비밀 [인간 × 괴물 혼혈족]이 동료 프로필에 표시되었다!');
       }
-    } else if (room.id === 'ch7_mirror') {
-      unlockCharacterLore('hero_monster', '리키의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
-      if ((pState.party || []).includes('archer') && !(pState.discoveredLore || []).includes('kai_mirror')) {
+    } else if (room.id === 'ch7_mirror' || room.id === 'kai_mirror_grove') {
+      if (room.id === 'ch7_mirror') {
+        unlockCharacterLore('hero_monster', '리키의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
+      }
+      showToast(
+        '🪞 거울 세계: 카이 빼고 모든 이동·조작이 반대가 된다!! (카이는 거울 세계 사람이라 여기서만 정상 이동 · [Q] 교체)',
+        4400
+      );
+      if (room.id === 'ch7_mirror' && (pState.party || []).includes('archer') && !(pState.discoveredLore || []).includes('kai_mirror')) {
         unlockCharacterLore('kai_mirror', '카이의 비밀 [거울 세계의 아이]가 동료 프로필에 해금되었다!');
         setModalDialog({
           speaker: '✨ 카이의 고백 — 숨겨진 진실 해금!',
           portrait: 'ally_archer',
           expr: 'happy',
-          text: '...여긴 내가 태어난 곳이야. 이제 숨기지 않고 진실을 말할게!\n사실 난 이 [거울 세계]에서 빛과 기억이 모여 태어난 아이야. 그래서 너랑 머리 모양도 닮았고, 움직임도 거울처럼 좌우·상하가 반대였던 거지!\n거울 속 괴물과 맞서는 이 싸움, 내가 반드시 함께 이겨낼게!!',
+          text: '...여긴 내가 태어난 [거울 세계]야. 이제 숨기지 않고 진실을 말할게!\n여기에선 나 빼고 모든 게 좌우·상하 반대로 움직이지... 내가 원래 거울 세계 사람이라 바깥세상에선 반대로 움직였지만, 여기선 나만 똑바로 움직일 수 있어!\n[Q]로 나로 바꾸면 정상 조작으로 이동하고 싸울 수 있으니, 거울 속 괴물도 같이 이겨내자!!',
         });
       }
     }
@@ -709,18 +819,10 @@ export default function UmrpgPage({ playerName = '' }) {
     if (!cur) return;
     setTypedLen(0);
     let idx = 0;
-    const voiceBlip =
-      cur.portrait === 'mom'
-        ? 'blip_mom'
-        : cur.portrait === 'villain'
-        ? 'blip_villain'
-        : cur.portrait === 'hero'
-        ? 'blip_hero'
-        : 'blip';
     const timer = setInterval(() => {
       idx += 1;
       setTypedLen(idx);
-      if (idx % 2 === 0 && cur.text[idx - 1] !== ' ') soundEngine.sfx(voiceBlip);
+      if (idx % 2 === 0 && cur.text[idx - 1] !== ' ') soundEngine.playVoiceBlip(cur.portrait || 'default');
       if (idx >= cur.text.length) clearInterval(timer);
     }, 26);
     return () => clearInterval(timer);
@@ -757,11 +859,10 @@ export default function UmrpgPage({ playerName = '' }) {
     const cur = bossIntroRef.current.lines[bossIntroRef.current.idx];
     if (!cur) return;
     let count = 0;
-    const voiceBlip = cur.portrait === 'hero' ? 'blip_hero' : 'blip_villain';
     const timer = setInterval(() => {
       count += 1;
       setBossIntro((prev) => (prev ? { ...prev, typedLen: count } : null));
-      if (count % 2 === 0 && cur.text[count - 1] !== ' ') soundEngine.sfx(voiceBlip);
+      if (count % 2 === 0 && cur.text[count - 1] !== ' ') soundEngine.playVoiceBlip(cur.portrait || 'villain');
       if (count >= cur.text.length) clearInterval(timer);
     }, 24);
     return () => clearInterval(timer);
@@ -830,16 +931,43 @@ export default function UmrpgPage({ playerName = '' }) {
       showToast('💀 Ch.1 ~ Ch.4는 이미 사라졌다... 남은 것은 침묵의 공허뿐.', 4200);
       return;
     }
-    playerStateRef.current = createInitialPlayerState(playerName || '리키');
+    const finalName = (chosenHeroName || '').trim() || '리키';
+    const fresh = createInitialPlayerState(finalName);
+    const egg = getNameEasterEgg(finalName);
+    if (egg?.id === 'creator') {
+      fresh.gold += 500;
+    } else if (egg?.id === 'ryuna') {
+      fresh.tp = 100;
+    } else if (egg?.id === 'kai') {
+      if (!fresh.armors.includes('padded_vest')) fresh.armors.push('padded_vest');
+      fresh.armorId = 'padded_vest';
+    } else if (egg?.id === 'glitch') {
+      if (!fresh.party.includes('glitch')) fresh.party.push('glitch');
+    } else if (egg?.id === 'tv') {
+      fresh.gold += 150;
+      fresh.inventory.star_cookie = (fresh.inventory.star_cookie || 0) + 2;
+    } else if (egg?.id === 'mom') {
+      fresh.maxHp += 30;
+      fresh.hp += 30;
+    } else if (egg?.id === 'board') {
+      fresh.hasHoverboard = true;
+    } else if (egg?.id === 'mana') {
+      fresh.tp = 100;
+      fresh.inventory.star_cookie = (fresh.inventory.star_cookie || 0) + 2;
+    }
+    playerStateRef.current = fresh;
     syncHud();
     startCutscene('opening', () => {
       setScreen('explore');
       loadRoom('ch1_home');
       saveGame(playerStateRef.current);
       setHasSave(true);
-      showToast('🔨 [망치형 돌돌이] 획득! WASD/화살표로 이동, [Enter]로 상호작용!');
+      showToast(
+        egg ? egg.msg : `🔨 [${finalName}]의 모험 시작!! WASD 이동, [Enter] 상호작용!`,
+        4200
+      );
     });
-  }, [handleEnterBonusChapter, loadRoom, playerName, showToast, startCutscene, syncHud]);
+  }, [chosenHeroName, handleEnterBonusChapter, loadRoom, showToast, startCutscene, syncHud]);
 
   const handleContinueGame = useCallback(() => {
     soundEngine.ensureContext();
@@ -923,7 +1051,18 @@ export default function UmrpgPage({ playerName = '' }) {
     soundEngine.ensureContext();
     soundEngine.sfx('menuSelect');
     if (cmd === 'fight') {
-      queuePartyAction(b, playerStateRef.current, { type: 'fight', label: '⚔ 공격', tpCost: 0 });
+      const activeActor = (b.partyOrder && b.partyOrder[b.selectingIdx]) || b.currentActorId || 'hero';
+      const availTp = Math.max(0, (playerStateRef.current?.tp || 0) - (b.reservedTp || 0));
+      if (activeActor === 'archer') {
+        if (availTp < 10) {
+          soundEngine.sfx('menuMove');
+          showToast(`🏹 카이의 마력 화살은 마력(TP) 10%가 필요합니다! (ACT 행동으로 마력을 모으세요 · 잔여 ${Math.floor(availTp)}%)`, 2400);
+          return;
+        }
+        queuePartyAction(b, playerStateRef.current, { type: 'fight', label: '🏹 활 공격 (마력 10)', tpCost: 10 });
+      } else {
+        queuePartyAction(b, playerStateRef.current, { type: 'fight', label: '⚔ 공격', tpCost: 0 });
+      }
       setBattleMenuIdx(0);
       syncBattleUi();
       syncHud();
@@ -1073,8 +1212,28 @@ export default function UmrpgPage({ playerName = '' }) {
             ? 'ending_genocide'
             : 'ending_neutral_ch8';
         startCutscene(endCutscene, () => {
+          // Ending finale completed (Separated -> Reunited -> WORLD RESET!)
+          const summarySnapshot = {
+            playTimeSec: pState.playTimeSec || 0,
+            level: pState.level || 1,
+            kills: pState.kills || 0,
+            spares: pState.spares || 0,
+            relics: [...(pState.relics || [])],
+            endingReached: endType,
+            worldWasReset: true,
+          };
+          clearRunSave();
+          setHasSave(false);
+          const fresh = createInitialPlayerState(pState.name || '리키');
+          fresh.endingReached = endType;
+          fresh.worldWasReset = true;
+          fresh._endingSnapshot = summarySnapshot;
+          playerStateRef.current = fresh;
+          setRidingBoard(false);
+          ridingBoardRef.current = false;
           setScreen('ch4clear');
           soundEngine.playBgm(endType === 'genocide' ? 'cutscene' : 'victory');
+          showToast('↺ 서로 떨어졌다가 마지막에 다 같이 다시 만나고, 세계가 처음으로 리셋되었습니다!!', 5000);
           syncHud();
         });
         return;
@@ -1120,7 +1279,7 @@ export default function UmrpgPage({ playerName = '' }) {
           4600
         );
       } else if (!isSpare && pState.kills === 2 && pState.spares === 0) {
-        showToast('💀 [몰살 루트 진입!] 이제 2명의 수호 보스를 제외한 모든 적이 한 방(999999)에 쓰러진다...', 4200);
+        showToast('💀 어딘가 섬뜩한 기운이 감돈다... 공격력이 비정상적으로 치솟기 시작했다...', 4200);
       } else if (b.ambushId === 'ambush_washer') {
         setModalDialog({
           speaker: isSpare ? '💛 Ch.1 보스 정화 완료!' : '💀 Ch.1 보스 파괴 완료',
@@ -1182,7 +1341,7 @@ export default function UmrpgPage({ playerName = '' }) {
       } else {
         showToast(
           isSpare
-            ? `💛 자비 정화 승리! GOLD +${b.enemy.gold} (불살 유지: 처치 0)`
+            ? `💛 자비 정화 승리! GOLD +${b.enemy.gold}`
             : `⚔ 처치 완료! EXP +${b.enemy.exp}, GOLD +${b.enemy.gold}`
         );
       }
@@ -1208,9 +1367,21 @@ export default function UmrpgPage({ playerName = '' }) {
     }
   }, [loadRoom, showToast, startCutscene, syncBattleUi, syncHud]);
 
+  useEffect(() => {
+    tvShowOpenRef.current = tvShowOpen;
+  }, [tvShowOpen]);
+
+  useEffect(() => {
+    if (modalDialog) {
+      soundEngine.playVoiceBlip(modalDialog.portrait || 'default');
+    }
+  }, [modalDialog]);
+
   // Unified WASD/Arrow + Enter Controls
   useEffect(() => {
     const onKeyDown = (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (tvShowOpenRef.current) return;
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
         e.preventDefault();
       }
@@ -1255,6 +1426,31 @@ export default function UmrpgPage({ playerName = '' }) {
             itemSecretBufRef.current = 'I';
           } else {
             itemSecretBufRef.current = '';
+          }
+
+          // ===== 비밀 오류 동료 [ERR-00] 해금: 탐색 중 "glitch" 또는 "error" 입력!! =====
+          const gBuf = `${glitchSecretBufRef.current}${ch}`.slice(-8);
+          glitchSecretBufRef.current = gBuf;
+          if (gBuf.endsWith('GLITCH') || gBuf.endsWith('ERROR')) {
+            glitchSecretBufRef.current = '';
+            const pState = playerStateRef.current;
+            pState.party = Array.isArray(pState.party) ? pState.party : ['hero'];
+            if (!pState.party.includes('glitch')) {
+              e.preventDefault();
+              pState.party.push('glitch');
+              soundEngine.sfx('gravityFlip');
+              roomSimRef.current.screenShake = 14;
+              saveGame(pState);
+              syncHud();
+              setModalDialog({
+                speaker: '⚠️ [CRITICAL_ERROR: 0x00FF] 비밀 동료 강제 합류!!',
+                portrait: 'ally_glitch',
+                expr: 'evil',
+                text: '⚠️ WARNING: PARTY_LIMIT_EXCEEDED (4/3)!!\n정체불명의 오류 개체 [👾 ERR-00]이(가) 주인공 일행에 강제로 끼어들었다!!\n\n💥 효과:\n• 곳곳에 시스템 에러 & 글리치 현상 발생!\n• 난이도 극한 폭주 (적 HP·공격력·탄막 속도 대폭 상승!)\n• 하지만 아군 전체 공격력 +40% & ERR-00 본인은 2.15배 초화력 + [F] 글리치 위상 도약!!',
+              });
+              showToast('⚠️ [ERR-00 합류!!] 에러 발생 + 난이도 극한 상승 + 초화력 각성!! ([4] 키 교체)', 4800);
+              return;
+            }
           }
         }
       }
@@ -1419,6 +1615,7 @@ export default function UmrpgPage({ playerName = '' }) {
         if (e.code === 'Digit1') { switchActiveCharacter('hero'); return; }
         if (e.code === 'Digit2') { switchActiveCharacter('mage'); return; }
         if (e.code === 'Digit3') { switchActiveCharacter('archer'); return; }
+        if (e.code === 'Digit4') { switchActiveCharacter('glitch'); return; }
       }
 
       const k = keysRef.current;
@@ -1631,16 +1828,42 @@ export default function UmrpgPage({ playerName = '' }) {
       sim.blinkFx = (sim.blinkFx || [])
         .map((fx) => ({ ...fx, life: fx.life - dt }))
         .filter((fx) => fx.life > 0);
+      sim.chestPopFx = (sim.chestPopFx || [])
+        .map((pop) => ({ ...pop, life: pop.life - dt }))
+        .filter((pop) => pop.life > 0);
 
       const activeChar = pState.activeChar || 'hero';
-      // Kai (Mirror-World Born): Reversed Movement Controls (Left<->Right, Up<->Down), rewarded with 1.55x ATK!
-      const ctrlSign = activeChar === 'archer' ? -1 : 1;
+      // Mirror World Rule: inside Mirror World (ch7_mirror / kai_mirror_grove), EVERYTHING EXCEPT Kai is reversed — ONLY Kai moves normally because Kai was born in the Mirror World!
+      const inMirrorWorld = room.id === 'ch7_mirror' || room.id === 'kai_mirror_grove';
+      const ctrlSign = inMirrorWorld ? (activeChar === 'archer' ? 1 : -1) : activeChar === 'archer' ? -1 : 1;
       const mx = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * ctrlSign;
       const my = ((k.down ? 1 : 0) - (k.up ? 1 : 0)) * ctrlSign;
       const hasSprint = pState.relics.includes('sprint');
+
+      // Hoverboard Mana (TP) Drain while riding, and gentle passive Mana regen on foot!
+      const prevTpInt = Math.floor(pState.tp || 0);
+      if (pState.hasHoverboard && ridingBoardRef.current) {
+        const drainRate = mx !== 0 || my !== 0 ? 6.5 : 1.5;
+        pState.tp = Math.max(0, (pState.tp || 0) - drainRate * dt);
+        if (pState.tp <= 0) {
+          pState.tp = 0;
+          ridingBoardRef.current = false;
+          setRidingBoard(false);
+          soundEngine.sfx('menuMove');
+          showToast('⚡ 마력(TP)이 모두 소진되어 [마력 호버보드]가 꺼졌다!! (잠시 걸으면 마력 회복)', 2600);
+          syncHud();
+        }
+      } else if ((pState.tp || 0) < 100) {
+        pState.tp = Math.min(100, (pState.tp || 0) + 4.8 * dt);
+      }
+      if (Math.floor(pState.tp || 0) !== prevTpInt) {
+        syncHud();
+      }
+
       const boardMult = pState.hasHoverboard && ridingBoardRef.current ? 1.58 : 1;
-      // Always allow Sprint via CapsLock / R key! Hoverboard (V) multiplies speed by 1.58x once unlocked via 'item'!
-      const speed = (k.sprint ? (hasSprint ? 365 : 325) : hasSprint ? 255 : 220) * boardMult;
+      const glitchSpeedMult = activeChar === 'glitch' ? 1.35 : 1;
+      // Always allow Sprint via CapsLock / R key! Hoverboard (V) multiplies speed by 1.58x while consuming Mana!
+      const speed = (k.sprint ? (hasSprint ? 365 : 325) : hasSprint ? 255 : 220) * boardMult * glitchSpeedMult;
       if (pState.hasHoverboard && ridingBoardRef.current && (mx !== 0 || my !== 0) && Math.random() < 0.45) {
         sim.dustParticles.push({
           x: sim.px + sim.pw / 2 + (Math.random() - 0.5) * 14,
@@ -1653,6 +1876,7 @@ export default function UmrpgPage({ playerName = '' }) {
         });
       }
 
+      let spunThisFrame = false;
       if (mx !== 0 || my !== 0) {
         if (mx !== 0) {
           sim.facing = mx;
@@ -1660,44 +1884,50 @@ export default function UmrpgPage({ playerName = '' }) {
         } else {
           sim.facingY = my;
         }
-        // ===== 이상한 짓 비밀 엔딩 ①: 제자리 빙글빙글 30바퀴 회전 감지!! =====
+        // ===== 이상한 짓 비밀 엔딩 ①: 제자리 빙글빙글 30바퀴 회전 감지 (5초간 안 돌면 초기화!!) =====
         const dirBit = my < 0 ? 1 : mx > 0 ? 2 : my > 0 ? 4 : mx < 0 ? 8 : 0;
-        if (dirBit) {
-          sim.spinDecayTimer = 2.8;
-          if (dirBit !== sim.lastDirBit) {
-            sim.lastDirBit = dirBit;
-            sim.spinDirMask = (sim.spinDirMask || 0) | dirBit;
-            if (sim.spinDirMask === 15) {
-              sim.spinDirMask = 0;
-              sim.spinTurns = (sim.spinTurns || 0) + 1;
-              const sp = sim.spinTurns;
-              soundEngine.sfx(sp % 5 === 0 ? 'modeShift' : 'graze');
-              if (sp >= 30) {
-                triggerWeirdSecretEnding(
-                  'dizzy',
-                  'ending_dizzy',
-                  '🌀 30바퀴 연속 회전 달성!! [인간 팽이 토네이도] 이상한 비밀 엔딩 발동!!'
-                );
-                return;
-              } else if (sp === 5) {
-                showToast('💫 리키: "어... 왜 제자리에서 계속 빙글빙글 돌고 있지?! (5/30바퀴)"', 2600);
-              } else if (sp === 10) {
-                showToast('💫 류나: "잠깐, 어지러워!! 왜 갑자기 팽이처럼 도는 거야?! (10/30바퀴)"', 2600);
-              } else if (sp === 15) {
-                showToast('💫 카이: "야!! 나 거울 반전 조작이라 더 어지럽다고!! 멈춰!! (15/30바퀴)"', 2800);
-              } else if (sp === 20) {
-                showToast('🌪️ 발밑에 거대한 돌돌이 회오리바람이 생기기 시작했다!! (20/30바퀴)', 2800);
-              } else if (sp === 25) {
-                showToast('🌪️ 괴한 (멀리서): "저 녀석 왜 싸우러 안 오고 혼자 토네이도를 만들고 있냐?!" (25/30바퀴)', 3000);
-              }
+        if (dirBit && dirBit !== sim.lastDirBit) {
+          spunThisFrame = true;
+          sim.spinDecayTimer = 5.0;
+          sim.lastDirBit = dirBit;
+          sim.spinDirMask = (sim.spinDirMask || 0) | dirBit;
+          if (sim.spinDirMask === 15) {
+            sim.spinDirMask = 0;
+            sim.spinTurns = (sim.spinTurns || 0) + 1;
+            const sp = sim.spinTurns;
+            soundEngine.sfx(sp % 5 === 0 ? 'modeShift' : 'graze');
+            if (sp >= 30) {
+              triggerWeirdSecretEnding(
+                'dizzy',
+                'ending_dizzy',
+                '🌀 30바퀴 연속 회전 달성!! [인간 팽이 토네이도] 이상한 비밀 엔딩 발동!!'
+              );
+              return;
+            } else if (sp === 5) {
+              showToast('💫 리키: "어... 왜 제자리에서 계속 빙글빙글 돌고 있지?! (5/30바퀴)"', 2600);
+            } else if (sp === 10) {
+              showToast('💫 류나: "잠깐, 어지러워!! 왜 갑자기 팽이처럼 도는 거야?! (10/30바퀴)"', 2600);
+            } else if (sp === 15) {
+              showToast('💫 카이: "야!! 나 더 어지럽다고!! 멈춰!! (15/30바퀴)"', 2800);
+            } else if (sp === 20) {
+              showToast('🌪️ 발밑에 거대한 돌돌이 회오리바람이 생기기 시작했다!! (20/30바퀴)', 2800);
+            } else if (sp === 25) {
+              showToast('🌪️ 괴한 (멀리서): "저 녀석 왜 싸우러 안 오고 혼자 토네이도를 만들고 있냐?!" (25/30바퀴)', 3000);
             }
           }
         }
-      } else if (sim.spinDecayTimer > 0) {
-        sim.spinDecayTimer = Math.max(0, sim.spinDecayTimer - dt);
+      }
+      // 5 seconds without turning/spinning resets Tornado spin count back to 0!
+      if (!spunThisFrame && ((sim.spinTurns || 0) > 0 || (sim.spinDirMask || 0) > 0)) {
+        sim.spinDecayTimer = Math.max(0, (sim.spinDecayTimer || 0) - dt);
         if (sim.spinDecayTimer <= 0) {
+          const prevSpins = sim.spinTurns || 0;
           sim.spinTurns = 0;
           sim.spinDirMask = 0;
+          sim.lastDirBit = 0;
+          if (prevSpins >= 2) {
+            showToast('🌀 5초 동안 돌지 않아 회전 수가 초기화되었다! (0/30바퀴)', 2200);
+          }
         }
       }
 
@@ -1761,12 +1991,17 @@ export default function UmrpgPage({ playerName = '' }) {
             soundEngine.sfx('modeShift');
           }
         } else if (activeChar === 'archer') {
-          // 🏹 Kai: Shoot Magic Arrow — ONLY usable inside Bow Target shooting zones!
+          // 🏹 Kai: Shoot Magic Arrow — consumes 8 Mana (TP) per shot!
           const nearTarget = (room.bowTargets || []).some((tgt) => Math.hypot(pcx - tgt.x, pcy - tgt.y) < 460);
           if (!nearTarget) {
             soundEngine.sfx('menuMove');
             showToast('🎯 카이의 활 사격(F)은 [🎯 활 과녁] 근처 사격 구간에서만 사용할 수 있습니다!', 2200);
+          } else if ((pState.tp || 0) < 8) {
+            soundEngine.sfx('menuMove');
+            showToast(`⚡ 마력(TP)이 부족해 카이의 화살을 쏠 수 없다! (필요 마력 8% · 현재 ${Math.floor(pState.tp || 0)}%)`, 2200);
           } else if (sim.arrowCd <= 0) {
+            pState.tp = Math.max(0, (pState.tp || 0) - 8);
+            syncHud();
             sim.arrows.push({
               x: pcx + ndx * 16,
               y: pcy + ndy * 16,
@@ -1774,8 +2009,22 @@ export default function UmrpgPage({ playerName = '' }) {
               vy: ndy * 650,
               life: 1.45,
             });
+            sim.blinkFx.push({ x: pcx + ndx * 12, y: pcy + ndy * 12, life: 0.25, color: '#34d399' });
             sim.arrowCd = 0.28;
             soundEngine.sfx('dash');
+          }
+        } else if (activeChar === 'glitch') {
+          // 👾 Secret Companion ERR-00: Glitch Phase Warp — bypasses walls, chasms & lasers anywhere!
+          if (sim.blinkCd <= 0) {
+            const tx = Math.max(52, Math.min(room.width - 52 - sim.pw, sim.px + ndx * 185));
+            const ty = Math.max(52, Math.min(room.height - 52 - sim.ph, sim.py + ndy * 185));
+            sim.blinkFx.push({ x: pcx, y: pcy, life: 0.36, color: '#f43f5e' });
+            sim.px = tx;
+            sim.py = ty;
+            sim.blinkFx.push({ x: tx + sim.pw / 2, y: ty + sim.ph / 2, life: 0.36, color: '#22d3ee' });
+            sim.blinkCd = 0.52;
+            sim.screenShake = 5;
+            soundEngine.sfx('gravityFlip');
           }
         } else {
           // 🔨 Hero: ONLY usable in Strike Object or Grappling Hook zones!
@@ -2066,25 +2315,57 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
-      // 2. Treasure Chests ([Enter])
+      // 2. Treasure Chests ([Enter] — pops out the actual HD item picture & opens illustrated reward card!)
       for (const ch of room.chests || []) {
         if (pState.openedChests.includes(ch.id)) continue;
-        if (Math.hypot(pcx - (ch.x + 18), pcy - (ch.y + 14)) < 58) {
-          sim.nearbyPrompt = { x: ch.x + 18, y: ch.y - 14, label: '[Enter] 보물상자 열기' };
+        if (Math.hypot(pcx - (ch.x + 18), pcy - (ch.y + 14)) < 60) {
+          sim.nearbyPrompt = {
+            x: ch.x + 18,
+            y: ch.y - 14,
+            label: ch.isDroppedChest ? '[Enter] 🎁 떨어진 보물상자 열기' : '[Enter] 보물상자 열기',
+          };
           if (jp.interact) {
             pState.openedChests.push(ch.id);
+            let artId = 'gold';
+            let itemTitle = '보물';
+            let itemDesc = ch.msg || '';
             if (ch.reward?.type === 'item') {
-              pState.inventory[ch.reward.itemId] = (pState.inventory[ch.reward.itemId] || 0) + (ch.reward.count || 1);
+              artId = ch.reward.itemId;
+              const it = CONSUMABLES[artId];
+              itemTitle = `${it?.name || artId} ×${ch.reward.count || 1}`;
+              itemDesc = it?.desc || ch.msg;
+              pState.inventory[artId] = (pState.inventory[artId] || 0) + (ch.reward.count || 1);
             } else if (ch.reward?.type === 'weapon') {
-              if (!pState.weapons.includes(ch.reward.weaponId)) pState.weapons.push(ch.reward.weaponId);
-              pState.weaponId = ch.reward.weaponId;
+              artId = ch.reward.weaponId;
+              const wp = WEAPONS[artId];
+              itemTitle = `${wp?.name || artId} (ATK ${wp?.atk || '?'})`;
+              itemDesc = wp?.desc || ch.msg;
+              if (!pState.weapons.includes(artId)) pState.weapons.push(artId);
+              pState.weaponId = artId;
+            } else if (ch.reward?.type === 'armor') {
+              artId = ch.reward.armorId;
+              const ar = ARMORS[artId];
+              itemTitle = `${ar?.name || artId} (DEF ${ar?.def || '?'})`;
+              itemDesc = ar?.desc || ch.msg;
+              pState.armors = Array.isArray(pState.armors) ? pState.armors : ['hoodie'];
+              if (!pState.armors.includes(artId)) pState.armors.push(artId);
+              pState.armorId = artId;
             }
             if (ch.gold) pState.gold = (pState.gold || 0) + ch.gold;
             if (ch.id === 'td_ch1_bandage' && pState.tutorialStep < 2) pState.tutorialStep = 2;
+            sim.chestPopFx = sim.chestPopFx || [];
+            sim.chestPopFx.push({ x: ch.x + 18, y: ch.y, itemId: artId, life: 2.2, maxLife: 2.2 });
             sim.cheerTimer = 0.85;
             soundEngine.sfx('chest');
             saveGame(pState);
             setHasSave(true);
+            setModalDialog({
+              speaker: `🎁 상자에서 아이템 획득!! — ${itemTitle}`,
+              itemArtId: artId,
+              itemArtColor: '#fde047',
+              expr: 'happy',
+              text: `${ch.msg}\n\n${itemDesc}`,
+            });
             showToast(`🎁 ${ch.msg}`);
             syncHud();
             return;
@@ -2108,6 +2389,8 @@ export default function UmrpgPage({ playerName = '' }) {
             setModalDialog({
               speaker: `✨ 유물 획득! — ${relic.owner}의 [${relic.itemName}]`,
               portrait: 'relic',
+              itemArtId: relic.id,
+              itemArtColor: relic.color || '#fde047',
               expr: 'happy',
               text: `새로운 능력 [${relic.abilityName}] 해금!!\n\n${relic.shortDesc}\n\n"${relic.story}"`,
             });
@@ -2317,6 +2600,48 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
+      // 4.4 Deep Hidden Boss Secret Condition Nodes ([Enter] — find all 3 deep spots per chapter to unseal the Hidden Boss!)
+      for (const clue of room.hiddenClues || []) {
+        const foundList = pState.foundHiddenClues || [];
+        if (foundList.includes(clue.id)) continue;
+        if (Math.hypot(pcx - clue.x, pcy - clue.y) < 74) {
+          sim.nearbyPrompt = {
+            x: clue.x,
+            y: clue.y - 34,
+            label: `[Enter] ${clue.icon} 깊은 비밀 흔적 조사: ${clue.label}`,
+          };
+          if (jp.interact) {
+            if (clue.requireChar && activeChar !== clue.requireChar) {
+              soundEngine.sfx('menuMove');
+              showToast('🪞 거울이 반응하지 않는다... 거울 세계 사람인 [카이(Q)]만 공명시킬 수 있다!!', 3000);
+              return;
+            }
+            pState.foundHiddenClues = [...foundList, clue.id];
+            const roomClues = room.hiddenClues || [];
+            const foundCount = roomClues.filter((c) => pState.foundHiddenClues.includes(c.id)).length;
+            sim.blinkFx.push({ x: clue.x, y: clue.y, life: 0.42, color: clue.color || '#fde047' });
+            if (foundCount >= roomClues.length) {
+              pState.unlockedHiddenBosses = Array.from(new Set([...(pState.unlockedHiddenBosses || []), clue.hiddenBossId]));
+              soundEngine.sfx('modeShift');
+              sim.screenShake = 12;
+              showToast(
+                `👑 [히든 보스 봉인 해제!!] 챕터 깊은 곳에서 [${clue.bossName}]이(가) 깨어났다!!`,
+                4600
+              );
+            } else {
+              soundEngine.sfx('relic');
+              showToast(
+                `${clue.icon} 깊은 비밀 발견! [${clue.label}] (${foundCount}/${roomClues.length}) — 남은 흔적을 더 깊숙이 찾아라!`,
+                3200
+              );
+            }
+            saveGame(pState);
+            syncHud();
+            return;
+          }
+        }
+      }
+
       // 4.5 Companion Recruitment NPCs, Hidden Bosses, Shopkeeper & Peaceful / Void NPCs ([Enter])
       for (const npc of room.npcs || []) {
         if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
@@ -2324,13 +2649,21 @@ export default function UmrpgPage({ playerName = '' }) {
         const reach = npc.isShopkeeper ? 92 : npc.isHiddenBoss ? 86 : 76;
         if (Math.hypot(pcx - npc.x, pcy - targetY) < reach) {
           const hbDefeated = npc.isHiddenBoss && (pState.defeatedAmbushes || []).includes(npc.id);
+          const hbUnlocked =
+            !npc.isHiddenBoss ||
+            hbDefeated ||
+            (pState.unlockedHiddenBosses || []).includes(npc.hiddenBossId);
           sim.nearbyPrompt = {
             x: npc.x,
             y: npc.y - 42,
             label: npc.isTransportStation
               ? '[Enter] 🚂 별빛 차원 열차 탑승 (챕터 고속 이동!)'
+              : npc.isTvShowHost
+              ? '[Enter] 📺 생방송 미니게임 TV 쇼 촬영 시작!!'
               : npc.isHiddenBoss
-              ? hbDefeated
+              ? !hbUnlocked
+                ? `[Enter] 🔒 봉인된 깊은 제단 조사 (???)`
+                : hbDefeated
                 ? `[Enter] 🏆 히든 보스 재도전: ${npc.name}`
                 : `[Enter] 👑 히든 보스 도전!! ${npc.name}`
               : npc.isShopkeeper
@@ -2347,7 +2680,26 @@ export default function UmrpgPage({ playerName = '' }) {
               setTransportOpen(true);
               return;
             }
+            if (npc.isTvShowHost) {
+              soundEngine.ensureContext();
+              soundEngine.playVoiceBlip('tv_host');
+              soundEngine.sfx('modeShift');
+              setTvShowOpen(true);
+              return;
+            }
             if (npc.isHiddenBoss && npc.hiddenBossId) {
+              if (!hbUnlocked) {
+                const roomClues = room.hiddenClues || [];
+                const foundCount = roomClues.filter((c) => (pState.foundHiddenClues || []).includes(c.id)).length;
+                soundEngine.sfx('menuMove');
+                setModalDialog({
+                  speaker: '🔒 깊은 곳의 고대 봉인',
+                  portrait: 'relic',
+                  expr: 'neutral',
+                  text: `알 수 없는 강력한 기운이 단단히 봉인되어 있다...\n\n💡 단서: ${npc.conditionHint || '이 챕터 깊은 곳에 숨겨진 조건 3곳을 모두 찾아라!'}\n\n(현재 발견: ${foundCount} / ${roomClues.length || 3})`,
+                });
+                return;
+              }
               soundEngine.ensureContext();
               soundEngine.sfx('modeShift');
               const b = createBattleState(npc.hiddenBossId, pState, npc.id);
@@ -2389,6 +2741,18 @@ export default function UmrpgPage({ playerName = '' }) {
                   showToast('🎉 [류나] 합류 & 상세 튜토리얼 완료! [Q] 교체 · [F] ✨ 짧은 순간이동!', 4500);
                   syncHud();
                 });
+                return;
+              }
+              if (npc.recruitMember === 'glitch') {
+                soundEngine.sfx('gravityFlip');
+                sim.screenShake = 14;
+                setModalDialog({
+                  speaker: '⚠️ [CRITICAL_ERROR: 0x00FF] 비밀 동료 강제 합류!!',
+                  portrait: 'ally_glitch',
+                  expr: 'evil',
+                  text: '⚠️ WARNING: PARTY_LIMIT_EXCEEDED (4/3)!!\n깨진 코드 틈새의 비밀 오류 동료 [👾 ERR-00]이(가) 파티에 강제 합류했다!!\n\n💥 효과:\n• 곳곳에 시스템 에러 & 글리치 현상 발생!\n• 난이도 극한 폭주 (적 HP·공격력·탄막 속도 대폭 상승!)\n• 하지만 아군 전체 공격력 +40% & ERR-00 본인은 2.15배 초화력 + [F] 글리치 위상 도약!!',
+                });
+                showToast('⚠️ [ERR-00 합류!!] 에러 발생 + 난이도 극한 상승 + 초화력 각성!! ([4] 키 교체)', 4800);
                 return;
               }
               setModalDialog({
@@ -2612,8 +2976,10 @@ export default function UmrpgPage({ playerName = '' }) {
       }
 
       const activeChar = pState.activeChar || 'hero';
-      // Kai (Mirror-World Born): Reversed Horizontal Movement in Side-View too!
-      const moveX = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * (activeChar === 'archer' ? -1 : 1);
+      // Mirror World Rule in Side-View too: everyone EXCEPT Kai is reversed; ONLY Kai moves normally!
+      const inMirrorWorldSide = room.id === 'ch7_mirror' || room.id === 'kai_mirror_grove';
+      const sideCtrlSign = inMirrorWorldSide ? (activeChar === 'archer' ? 1 : -1) : activeChar === 'archer' ? -1 : 1;
+      const moveX = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * sideCtrlSign;
       if (moveX !== 0) sim.facing = moveX;
       if (sim.blinkCd > 0) sim.blinkCd = Math.max(0, sim.blinkCd - dt);
       if (sim.swingFx) {
@@ -2623,6 +2989,9 @@ export default function UmrpgPage({ playerName = '' }) {
       sim.blinkFx = (sim.blinkFx || [])
         .map((fx) => ({ ...fx, life: fx.life - dt }))
         .filter((fx) => fx.life > 0);
+      sim.chestPopFx = (sim.chestPopFx || [])
+        .map((pop) => ({ ...pop, life: pop.life - dt }))
+        .filter((pop) => pop.life > 0);
 
       // Side-View Zone-Restricted Field Special Ability (F / E)!
       if (jp.fieldSkill) {
@@ -3057,7 +3426,30 @@ export default function UmrpgPage({ playerName = '' }) {
       }
 
       for (const pr of room.flipPrisms || []) drawFlipPrism(ctx, pr.x, pr.y, 'topdown', sim.time);
-      for (const ch of room.chests || []) drawPixelSprite(ctx, pState.openedChests.includes(ch.id) ? 'chest_open' : 'chest_closed', 'object', ch.x, ch.y, 2.6, false);
+      for (const ch of room.chests || []) {
+        const isOpen = pState.openedChests.includes(ch.id);
+        if (ch.isDroppedChest && !isOpen) {
+          ctx.save();
+          ctx.fillStyle = `rgba(250, 204, 21, ${0.22 + Math.sin(sim.time * 5 + ch.x) * 0.1})`;
+          ctx.beginPath();
+          ctx.arc(ch.x + 18, ch.y + 14, 24 + Math.sin(sim.time * 4) * 3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+        drawPixelSprite(ctx, isOpen ? 'chest_open' : 'chest_closed', 'object', ch.x, ch.y, 2.6, false);
+      }
+      for (const pop of sim.chestPopFx || []) {
+        const prog = 1 - pop.life / Math.max(0.01, pop.maxLife || 2.2);
+        const rise = Math.sin(Math.min(1, prog * 2.2) * (Math.PI / 2)) * 42;
+        const alpha = pop.life < 0.4 ? Math.max(0, pop.life / 0.4) : 1;
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 2.5;
+        ctx.strokeRect(Math.round(pop.x - 23), Math.round(pop.y - 48 - rise - 1), 46, 46);
+        drawItemIllustration(ctx, pop.itemId, Math.round(pop.x - 22), Math.round(pop.y - 48 - rise), 44, true);
+        ctx.restore();
+      }
       for (const sv of room.savePoints || []) drawPixelSprite(ctx, 'save_star', 'object', sv.x - 15, sv.y - 16 + Math.sin(sim.time * 4) * 4, 3, false);
 
       // Render Interactive Top-Down Puzzles (Multi-Box Sokoban, 2D Lights-Out, Timed Rush, 5-Switch Riddles!)
@@ -3342,14 +3734,82 @@ export default function UmrpgPage({ playerName = '' }) {
         ctx.restore();
       }
 
+      // Deep Hidden Boss Secret Condition Nodes (subtle glinting mystery sparkles until player gets close!)
+      for (const clue of room.hiddenClues || []) {
+        const found = (pState.foundHiddenClues || []).includes(clue.id);
+        const distToPlayer = Math.hypot(sim.px + sim.pw / 2 - clue.x, sim.py + sim.ph / 2 - clue.y);
+        ctx.save();
+        if (found) {
+          ctx.fillStyle = 'rgba(74, 222, 128, 0.28)';
+          ctx.beginPath();
+          ctx.arc(clue.x, clue.y, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.font = `10px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#86efac';
+          ctx.fillText('✓', clue.x, clue.y + 4);
+        } else {
+          const proximity = Math.max(0.22, Math.min(1, 1 - (distToPlayer - 85) / 210));
+          const pulse = 9 + Math.sin(sim.time * 5 + clue.index * 2) * 3;
+          ctx.globalAlpha = proximity;
+          ctx.fillStyle = clue.color || '#fde047';
+          ctx.beginPath();
+          ctx.arc(clue.x, clue.y, pulse * 0.48, 0, Math.PI * 2);
+          ctx.fill();
+          if (distToPlayer < 220) {
+            ctx.strokeStyle = clue.color || '#fde047';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([4, 4]);
+            ctx.beginPath();
+            ctx.arc(clue.x, clue.y, pulse + 10, sim.time * 2, sim.time * 2 + Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = `14px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(clue.icon, clue.x, clue.y + 5);
+            if (distToPlayer < 145) {
+              ctx.font = `10px ${FONT_8BIT}`;
+              ctx.fillStyle = '#fef08a';
+              ctx.fillText('???', clue.x, clue.y - 18);
+            }
+          }
+        }
+        ctx.restore();
+      }
+
       // Peaceful Epilogue / Void / Companion Recruitment / Hidden Boss NPCs & World Restore Altar
       for (const npc of room.npcs || []) {
         if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
-        const isBig = ['washer', 'clockknight', 'pylon', 'ally_mage', 'ally_archer', 'lab_core', 'shadow_self', 'mana_entity', 'mom_boss', 'ryuna_monster'].includes(npc.sprite);
+        const hbCleared = npc.isHiddenBoss && (pState.defeatedAmbushes || []).includes(npc.id);
+        const hbUnlocked =
+          !npc.isHiddenBoss ||
+          hbCleared ||
+          (pState.unlockedHiddenBosses || []).includes(npc.hiddenBossId);
+        if (npc.isHiddenBoss && !hbUnlocked) {
+          // Sealed Hidden Boss: invisible from afar; only a faint mysterious floor rune appears when close!
+          const distToSeal = Math.hypot(sim.px + sim.pw / 2 - npc.x, sim.py + sim.ph / 2 - npc.y);
+          if (distToSeal < 220) {
+            ctx.save();
+            ctx.globalAlpha = Math.max(0.25, Math.min(0.95, 1 - (distToSeal - 70) / 170));
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(npc.x, npc.y, 26 + Math.sin(sim.time * 3) * 3, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.font = `12px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillText('🔒 ???', npc.x, npc.y + 4);
+            ctx.restore();
+          }
+          continue;
+        }
+        const isBig = ['washer', 'clockknight', 'pylon', 'ally_mage', 'ally_archer', 'lab_core', 'shadow_self', 'mana_entity', 'mom_boss', 'ryuna_monster', 'tv_host'].includes(npc.sprite);
         const sc = npc.sprite === 'relic_orb' ? 4 : isBig ? 2.2 : 3.2;
         const pxSize = (npc.sprite === 'relic_orb' ? 10 : isBig ? 24 : 16) * sc;
         const bob = Math.sin(sim.time * 3.5 + npc.x) * 3;
-        const hbCleared = npc.isHiddenBoss && (pState.defeatedAmbushes || []).includes(npc.id);
         if (npc.isHiddenBoss) {
           ctx.save();
           const pulse = 36 + Math.sin(sim.time * 6) * 5;
@@ -3464,7 +3924,7 @@ export default function UmrpgPage({ playerName = '' }) {
         ctx.globalAlpha = Math.min(1, fx.life * 3);
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(fx.x, fx.y, 12 + (0.4 - fx.life) * 55, 0, Math.PI * 2);
+        ctx.arc(fx.x, fx.y, Math.max(2, 12 + (0.45 - fx.life) * 55), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3614,7 +4074,7 @@ export default function UmrpgPage({ playerName = '' }) {
           ctx.font = `11px ${FONT_8BIT}`;
           ctx.textAlign = 'center';
           ctx.fillStyle = sp >= 20 ? '#fda4af' : '#fef08a';
-          ctx.fillText(`🌀 ${sp}/30바퀴!`, cxP, Math.round(sim.py - 28));
+          ctx.fillText(`🌀 ${sp}/30바퀴 (${Math.max(0, sim.spinDecayTimer || 0).toFixed(1)}s)`, cxP, Math.round(sim.py - 28));
           ctx.restore();
         }
         if (leaderSolo && leaderSb.text) {
@@ -3664,6 +4124,17 @@ export default function UmrpgPage({ playerName = '' }) {
       }
 
       ctx.restore();
+
+      // Harmless stylized Error/Glitch scanlines in explore mode when secret ally [ERR-00] is in party!
+      if ((pState.party || []).includes('glitch') && Math.sin(sim.time * 7.5) > 0.35) {
+        ctx.save();
+        for (let g = 0; g < 4; g++) {
+          const gy = (Math.floor(sim.time * 65) * 37 + g * 113) % Math.max(200, vh - 40);
+          ctx.fillStyle = g % 2 === 0 ? 'rgba(244, 63, 94, 0.12)' : 'rgba(34, 211, 238, 0.12)';
+          ctx.fillRect(0, gy, vw, 3 + (g % 2) * 2);
+        }
+        ctx.restore();
+      }
     };
 
     const renderSideViewLayer = (ctx, room, sim, pState, vw, vh) => {
@@ -3891,7 +4362,7 @@ export default function UmrpgPage({ playerName = '' }) {
         ctx.globalAlpha = Math.min(1, fx.life * 3);
         ctx.lineWidth = 4;
         ctx.beginPath();
-        ctx.arc(fx.x, fx.y, 12 + (0.4 - fx.life) * 55, 0, Math.PI * 2);
+        ctx.arc(fx.x, fx.y, Math.max(2, 12 + (0.45 - fx.life) * 55), 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
       }
@@ -3934,6 +4405,17 @@ export default function UmrpgPage({ playerName = '' }) {
       }
 
       ctx.restore();
+
+      // Harmless stylized Error/Glitch scanlines in explore mode when secret ally [ERR-00] is in party!
+      if ((pState.party || []).includes('glitch') && Math.sin(sim.time * 7.5) > 0.35) {
+        ctx.save();
+        for (let g = 0; g < 4; g++) {
+          const gy = (Math.floor(sim.time * 65) * 37 + g * 113) % Math.max(200, vh - 40);
+          ctx.fillStyle = g % 2 === 0 ? 'rgba(244, 63, 94, 0.12)' : 'rgba(34, 211, 238, 0.12)';
+          ctx.fillRect(0, gy, vw, 3 + (g % 2) * 2);
+        }
+        ctx.restore();
+      }
     };
 
     const renderExplore = (ctx, vw, vh) => {
@@ -4202,6 +4684,187 @@ export default function UmrpgPage({ playerName = '' }) {
           if (isNotFound) {
             drawPixelSprite(ctx, 'mom', 'mom', cx + 195, floorY - 94, 5.0, true);
           }
+        }
+        ctx.restore();
+      } else if (scene.reunionScene) {
+        // ===== 엔딩 피날레: 서로 떨어짐(split) -> 홀로 남음(alone) -> 서로 부름(calling) -> 마지막 재회(reunite) -> 세계 리셋(reset)! =====
+        const beat = scene.reunionScene;
+        const hasGlitch = (playerStateRef.current?.party || []).includes('glitch');
+        ctx.save();
+        if (beat === 'split') {
+          // Deep starry void with a glowing dimensional crack tearing characters apart!
+          const g = ctx.createLinearGradient(0, 0, 0, vh);
+          g.addColorStop(0, '#070418');
+          g.addColorStop(1, '#1e1038');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, vw, vh);
+          const drift = Math.min(1, (time % 6) / 2.2);
+          const spread = 95 + drift * 150;
+          // Glowing dimensional rift bolts down the center
+          ctx.strokeStyle = '#e879f9';
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          ctx.moveTo(cx, 20);
+          ctx.lineTo(cx - 24, vh * 0.25);
+          ctx.lineTo(cx + 22, vh * 0.45);
+          ctx.lineTo(cx - 18, vh * 0.68);
+          ctx.lineTo(cx + 10, vh - 120);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+          // Drifting shards carrying Ryuna (left), Hero (center-down), Kai (right)
+          const drawShardChar = (sx, sy, col, drawFn, label) => {
+            ctx.save();
+            ctx.fillStyle = 'rgba(15, 23, 42, 0.72)';
+            ctx.strokeStyle = col;
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.arc(sx, sy, 52, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            drawFn(sx - 28, sy - 34);
+            ctx.fillStyle = col;
+            ctx.font = `11px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(label, sx, sy + 68);
+            ctx.restore();
+          };
+          drawShardChar(cx - spread, floorY - 128 + Math.sin(time * 4) * 8, '#c084fc', (x0, y0) => {
+            drawPartyMemberSprite(ctx, 'mage', x0, y0, 3.6, false, { pose: 'jump', time, expr: 'shock' });
+          }, '류나');
+          drawShardChar(cx, floorY - 76 + Math.cos(time * 4.5) * 6, '#38bdf8', (x0, y0) => {
+            drawHeroWithExpression(ctx, x0, y0, 3.6, false, { pose: 'shock', expr: 'shock', time, monsterStage: 0 });
+          }, '리키');
+          drawShardChar(cx + spread, floorY - 128 - Math.sin(time * 4) * 8, '#34d399', (x0, y0) => {
+            drawPartyMemberSprite(ctx, 'archer', x0, y0, 3.6, true, { pose: 'jump', time, expr: 'shock' });
+          }, '카이');
+          if (hasGlitch) {
+            drawShardChar(cx + spread * 0.55, floorY - 220, '#f43f5e', (x0, y0) => {
+              drawPartyMemberSprite(ctx, 'glitch', x0, y0, 3.2, false, { pose: 'idle', time });
+            }, 'ERR-00');
+          }
+        } else if (beat === 'alone' || beat === 'calling') {
+          // 3 Separate Framed Worlds (Triptych) — alone in different worlds, then golden ribbons connect & shatter the walls!
+          ctx.fillStyle = '#05060f';
+          ctx.fillRect(0, 0, vw, vh);
+          const panelW = Math.min(250, Math.floor((vw - 120) / 3));
+          const panelH = Math.min(230, Math.floor(vh * 0.44));
+          const gap = 22;
+          const startX = Math.round(cx - (panelW * 3 + gap * 2) / 2);
+          const py0 = Math.round(Math.max(66, floorY - panelH - 22));
+          const panels = [
+            { title: '🏠 리키 · 조용한 방', bg: '#111827', border: '#38bdf8', char: 'hero' },
+            { title: '🌙 류나 · 별빛 다락방', bg: '#1e1038', border: '#c084fc', char: 'mage' },
+            { title: '🪞 카이 · 거울 호수', bg: '#062c2b', border: '#34d399', char: 'archer' },
+          ];
+          panels.forEach((p, idx) => {
+            const px0 = startX + idx * (panelW + gap);
+            ctx.fillStyle = p.bg;
+            ctx.fillRect(px0, py0, panelW, panelH);
+            ctx.strokeStyle = beat === 'calling' ? '#fde047' : p.border;
+            ctx.lineWidth = beat === 'calling' ? 3.5 : 2.5;
+            ctx.strokeRect(px0, py0, panelW, panelH);
+            ctx.fillStyle = '#e2e8f0';
+            ctx.font = `11px ${FONT_8BIT}`;
+            ctx.textAlign = 'center';
+            ctx.fillText(p.title, px0 + panelW / 2, py0 + 20);
+            const charX = px0 + panelW / 2 - 28;
+            const charY = py0 + panelH - 96;
+            if (p.char === 'hero') {
+              drawHeroWithExpression(ctx, charX, charY, 3.8, false, {
+                pose: beat === 'calling' ? 'jump' : 'idle',
+                expr: beat === 'calling' ? 'determined' : 'hurt',
+                time,
+                monsterStage: 0,
+              });
+            } else {
+              drawPartyMemberSprite(ctx, p.char, charX, charY, 3.8, idx === 2, {
+                pose: beat === 'calling' ? 'cheer' : 'idle',
+                expr: beat === 'calling' ? 'happy' : 'hurt',
+                time,
+              });
+            }
+          });
+          if (beat === 'calling') {
+            // Luminous golden starlight ribbons bridging all 3 separated panels into one center glow!
+            const midY = py0 + panelH * 0.55;
+            ctx.strokeStyle = '#fde047';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(startX + panelW / 2, midY);
+            ctx.quadraticCurveTo(cx, midY - 45 + Math.sin(time * 9) * 14, startX + panelW * 2.5 + gap * 2, midY);
+            ctx.stroke();
+            ctx.fillStyle = `rgba(253, 224, 71, ${0.35 + Math.sin(time * 10) * 0.15})`;
+            ctx.beginPath();
+            ctx.arc(cx, midY - 12, 42 + Math.sin(time * 12) * 8, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        } else if (beat === 'reunite') {
+          // Warm Golden Sunrise Reunion — Everyone back together side-by-side cheering!
+          const g = ctx.createLinearGradient(0, 0, 0, vh);
+          g.addColorStop(0, '#312e81');
+          g.addColorStop(0.55, '#c084fc');
+          g.addColorStop(1, '#fde68a');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, vw, vh);
+          // Radiant golden sunrise halo behind the reunited group
+          ctx.fillStyle = `rgba(254, 240, 138, ${0.36 + Math.sin(time * 5) * 0.1})`;
+          ctx.beginPath();
+          ctx.arc(cx, floorY - 95, 165 + Math.sin(time * 4) * 10, 0, Math.PI * 2);
+          ctx.fill();
+          for (let i = 0; i < 24; i++) {
+            const sx = ((i * 89 + time * 42) % vw);
+            const sy = ((i * 53 - time * 35 + vh) % (vh - 120));
+            ctx.fillStyle = i % 2 === 0 ? '#fef08a' : '#ffffff';
+            ctx.fillRect(Math.round(sx), Math.round(sy), 4, 4);
+          }
+          const hop = Math.abs(Math.sin(time * 6.5)) * 18;
+          drawPartyMemberSprite(ctx, 'mage', cx - 155, floorY - 92 - hop * 0.7, 4.6, false, { pose: 'cheer', expr: 'happy', time });
+          drawHeroWithExpression(ctx, cx - 55, floorY - 96 - hop, 5.0, false, { pose: 'cheer', expr: 'happy', time, monsterStage: 0 });
+          drawPartyMemberSprite(ctx, 'archer', cx + 48, floorY - 92 - hop * 0.8, 4.6, true, { pose: 'cheer', expr: 'happy', time });
+          drawPixelSprite(ctx, 'mom', 'mom', cx + 145, floorY - 92 - hop * 0.4, 4.8, true);
+          if (hasGlitch) {
+            drawPartyMemberSprite(ctx, 'glitch', cx - 235, floorY - 88 - hop * 0.5, 4.0, false, { pose: 'cheer', time });
+          }
+          ctx.fillStyle = '#fef08a';
+          ctx.font = `bold 18px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('✨ 마침내 모두가 다시 함께 만났다!! ✨', cx, Math.max(76, floorY - 210));
+        } else if (beat === 'reset') {
+          // Brilliant Pure-White & Golden Timeline Rewind — Reunited Friends Together Right Before World Reset!
+          const g = ctx.createRadialGradient(cx, vh * 0.42, 20, cx, vh * 0.42, Math.max(vw, vh) * 0.72);
+          g.addColorStop(0, '#ffffff');
+          g.addColorStop(0.55, '#fef9c3');
+          g.addColorStop(1, '#bae6fd');
+          ctx.fillStyle = g;
+          ctx.fillRect(0, 0, vw, vh);
+          for (let r = 0; r < 4; r++) {
+            const rad = ((time * 130 + r * 95) % 380) + 24;
+            ctx.strokeStyle = `rgba(14, 165, 233, ${Math.max(0.08, 0.7 - rad / 420)})`;
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(cx, vh * 0.42, rad, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+          // Everyone reunited side by side in the warm light right before the world resets!
+          ctx.save();
+          ctx.globalAlpha = 0.88;
+          drawPartyMemberSprite(ctx, 'mage', cx - 135, floorY - 82, 4.0, false, { pose: 'cheer', expr: 'happy', time });
+          drawHeroWithExpression(ctx, cx - 45, floorY - 86, 4.3, false, { pose: 'cheer', expr: 'happy', time, monsterStage: 0 });
+          drawPartyMemberSprite(ctx, 'archer', cx + 42, floorY - 82, 4.0, true, { pose: 'cheer', expr: 'happy', time });
+          drawPixelSprite(ctx, 'mom', 'mom', cx + 125, floorY - 82, 4.2, true);
+          if (hasGlitch) {
+            drawPartyMemberSprite(ctx, 'glitch', cx - 210, floorY - 78, 3.6, false, { pose: 'cheer', time });
+          }
+          ctx.restore();
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `bold 30px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillText('↺ WORLD RESET', cx, Math.max(82, vh * 0.24));
+          ctx.font = `13px ${FONT_8BIT}`;
+          ctx.fillStyle = '#0369a1';
+          ctx.fillText('다시 만난 모두의 기억을 안고 이야기가 처음으로 되돌아갑니다...', cx, Math.max(112, vh * 0.24 + 30));
         }
         ctx.restore();
       } else if (scene.absorbScene) {
@@ -4575,8 +5238,32 @@ export default function UmrpgPage({ playerName = '' }) {
       const vw = viewRef.current.w;
       const vh = viewRef.current.h;
 
-      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current && !jukeboxOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
+      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current && !jukeboxOpenRef.current && !tvShowOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
         stepExplore(dt);
+      } else if (mode === 'jump3d' && jump3dRef.current) {
+        updateJump3D(jump3dRef.current, keysRef.current, justPressedRef.current, dt, playerStateRef.current, {
+          onToast: (m) => showToast(m, 2600),
+          onStar: () => {
+            const p = playerStateRef.current;
+            p.gold = (p.gold || 0) + 25;
+            p.tp = Math.min(100, (p.tp || 0) + 15);
+            syncHud();
+            showToast('⭐ 3D 별빛 크리스탈 획득!! (+25G · 마력 +15%)', 2000);
+          },
+          onGoal: (course) => {
+            const p = playerStateRef.current;
+            p.gold = (p.gold || 0) + (course.rewardGold || 180);
+            if (course.rewardItem) {
+              p.inventory[course.rewardItem] = (p.inventory[course.rewardItem] || 0) + 1;
+            }
+            saveGame(p);
+            setHasSave(true);
+            setJump3dCleared(true);
+            syncHud();
+            const rwName = CONSUMABLES[course.rewardItem]?.name || '보상 아이템';
+            showToast(`🏆 3D 점프맵 클리어!! +${course.rewardGold}G & [${rwName}] 획득!!`, 4500);
+          },
+        });
       } else if (mode === 'battle' && battleRef.current) {
         const prevPhase = battleRef.current.phase;
         const prevWave = battleRef.current.omega?.wave ?? -1;
@@ -4589,7 +5276,9 @@ export default function UmrpgPage({ playerName = '' }) {
 
       if (ctx) {
         if (mode === 'explore') renderExplore(ctx, vw, vh);
-        else if (mode === 'battle' && battleRef.current) {
+        else if (mode === 'jump3d' && jump3dRef.current) {
+          renderJump3DCanvas(ctx, jump3dRef.current, playerStateRef.current, vw, vh);
+        } else if (mode === 'battle' && battleRef.current) {
           renderBattleCanvas(ctx, vw, vh, battleRef.current, playerStateRef.current, now / 1000);
         } else if (mode === 'cutscene') renderCutscene(ctx, vw, vh, now / 1000);
         else drawRoomBackdrop(ctx, vw, vh, 'hideout_hall', now * 0.04, now / 1000);
@@ -4641,6 +5330,32 @@ export default function UmrpgPage({ playerName = '' }) {
     syncHud();
   };
 
+  // Playable 3D Perspective Jump Map (🧊 리얼 3D 원근 점프맵!)
+  const handleEnterJump3D = (courseIdx = 0) => {
+    soundEngine.ensureContext();
+    soundEngine.sfx('modeShift');
+    setMenuOpen(false);
+    setShopOpen(false);
+    setTransportOpen(false);
+    setAdminWarpOpen(false);
+    setModalDialog(null);
+    const idx = courseIdx % JUMP3D_COURSES.length;
+    jump3dRef.current = createJump3DState(idx);
+    setJump3dCourseIdx(idx);
+    setJump3dCleared(false);
+    setScreen('jump3d');
+    soundEngine.playBgm(idx === 1 ? 'ch7_mirror' : idx === 2 ? 'ch4_hideout' : 'ch3_mountain');
+    showToast(`🧊 [${JUMP3D_COURSES[idx].name}] 입장!! WASD 이동 · Space 2단 점프 · X 대시!`, 3400);
+  };
+
+  const handleExitJump3D = () => {
+    soundEngine.sfx('menuMove');
+    setJump3dCleared(false);
+    setScreen('explore');
+    const rm = TOPDOWN_ROOMS[playerStateRef.current?.roomId] || TOPDOWN_ROOMS.ch1_home;
+    soundEngine.playBgm(rm.bgm || 'ch1_home');
+  };
+
   // Player Transportation: 🚂 Starlight Express Fast-Travel!
   const handleBoardTrain = (stop) => {
     if (!stop || !TOPDOWN_ROOMS[stop.roomId]) return;
@@ -4675,6 +5390,17 @@ export default function UmrpgPage({ playerName = '' }) {
       const targetAmb = (rm.ambushes || []).find((a) => a.id === spawnOverride.bossId);
       if (targetAmb && targetAmb.bossX) {
         resolvedSpawn = { x: Math.max(120, targetAmb.bossX - 360), y: targetAmb.bossY || 380 };
+      } else {
+        resolvedSpawn = null;
+      }
+    } else if (spawnOverride && spawnOverride.hiddenClue) {
+      const hb = HIDDEN_BOSS_BY_ROOM[roomId];
+      const clues = hb?.clues || [];
+      const found = playerStateRef.current?.foundHiddenClues || [];
+      const nextClue = clues.find((c) => !found.includes(c.id)) || clues[0];
+      if (nextClue) {
+        const offsetY = nextClue.y < (rm.height || 760) / 2 ? 42 : -42;
+        resolvedSpawn = { x: Math.max(80, nextClue.x - 14), y: Math.max(80, nextClue.y + offsetY) };
       } else {
         resolvedSpawn = null;
       }
@@ -5012,13 +5738,13 @@ export default function UmrpgPage({ playerName = '' }) {
             {screen === 'explore' && (
               <span
                 style={{
-                  fontSize: 11,
+                  fontSize: 10,
                   color: '#fde047',
                   background: 'rgba(15, 23, 42, 0.85)',
                   border: '1px solid #facc15',
-                  padding: '2px 8px',
-                  marginLeft: 4,
-                  maxWidth: 420,
+                  padding: '1px 5px',
+                  marginLeft: 2,
+                  maxWidth: 185,
                   overflow: 'hidden',
                   textOverflow: 'ellipsis',
                   whiteSpace: 'nowrap',
@@ -5026,19 +5752,6 @@ export default function UmrpgPage({ playerName = '' }) {
                 title={currentStoryObjective}
               >
                 {currentStoryObjective}
-              </span>
-            )}
-            {screen === 'explore' && (hud.activeChar || 'hero') === 'archer' && (
-              <span
-                style={{
-                  fontSize: 11,
-                  color: '#6ee7b7',
-                  background: 'rgba(6, 78, 59, 0.9)',
-                  border: '1px solid #34d399',
-                  padding: '2px 7px',
-                }}
-              >
-                🪞 카이: 반전 조작 · ATK 1.55×
               </span>
             )}
           </div>
@@ -5053,18 +5766,30 @@ export default function UmrpgPage({ playerName = '' }) {
               <span>{hud.hp}/{hud.maxHp}</span>
             </div>
             <div className={styles.barGroup}>
-              <span style={{ color: '#facc15' }}>TP</span>
+              <span style={{ color: '#facc15' }}>마력</span>
               <div className={styles.barTrack}>
-                <div className={styles.tpFill} style={{ width: `${Math.min(100, hud.tp)}%` }} />
+                <div className={styles.tpFill} style={{ width: `${Math.min(100, Math.floor(hud.tp || 0))}%` }} />
               </div>
-              <span>{hud.tp}%</span>
+              <span>{Math.floor(hud.tp || 0)}%</span>
             </div>
-            <span style={{ color: '#38bdf8' }}>🔨 {currentWeapon.name}</span>
-            <span style={{ color: '#4ade80' }}>🛡️ {currentArmor.name}</span>
-            <span style={{ color: '#facc15' }}>💰 {hud.gold}G</span>
-            <span style={{ color: '#e879f9' }}>✨ 유물 {hud.relics.length}/8</span>
-            {screen === 'explore' && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            <span style={{ color: '#facc15' }}>💰{hud.gold}G</span>
+            <span style={{ color: '#e879f9' }}>✨{hud.relics.length}/8</span>
+            {(hud.party || []).includes('glitch') && (
+              <span
+                style={{
+                  color: '#fda4af',
+                  background: 'rgba(136, 19, 55, 0.85)',
+                  border: '1px solid #f43f5e',
+                  padding: '0 4px',
+                  fontSize: 10,
+                }}
+                title="비밀 오류 동료 ERR-00 합류 중 — 난이도 극한 상승 + 아군 화력 폭주!"
+              >
+                ⚠️ERR_MODE
+              </span>
+            )}
+            {(screen === 'explore' || screen === 'jump3d') && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
                 {(hud.party || ['hero']).map((mId, idx) => {
                   const m = PARTY_MEMBERS[mId];
                   if (!m) return null;
@@ -5076,36 +5801,20 @@ export default function UmrpgPage({ playerName = '' }) {
                       onClick={() => switchActiveCharacter(mId)}
                       className={styles.pixelBtn}
                       style={{
-                        padding: '2px 7px',
-                        fontSize: 11,
+                        padding: '1px 5px',
+                        fontSize: 10,
                         borderColor: active ? m.color : '#334155',
                         color: active ? '#ffffff' : '#94a3b8',
                         background: active ? m.color : '#0f172a',
                       }}
                       title={`${m.name} (${m.fieldSkillName})`}
                     >
-                      {idx + 1}.{m.name}
+                      {idx + 1}.{mId === 'hero' ? (hud.name || '리키') : m.name}
                     </button>
                   );
                 })}
               </div>
             )}
-            <span
-              style={{
-                color:
-                  getPlayerRoute(hud) === 'genocide'
-                    ? '#ff3333'
-                    : getPlayerRoute(hud) === 'pacifist'
-                    ? '#ffff00'
-                    : '#94a3b8',
-              }}
-            >
-              {getPlayerRoute(hud) === 'genocide'
-                ? '💀 몰살'
-                : getPlayerRoute(hud) === 'pacifist'
-                ? '💛 불살'
-                : '⚖️ 노말'}
-            </span>
           </div>
 
           <div className={styles.topActions}>
@@ -5131,6 +5840,26 @@ export default function UmrpgPage({ playerName = '' }) {
                 >
                   🚂 열차(T)
                 </button>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#e879f9', color: '#f5d0fe', background: '#3b0764' }}
+                  onClick={() => handleEnterJump3D(jump3dCourseIdx)}
+                  title="리얼 3D 원근 점프맵 도전! (코스 3종 · 보상 획득)"
+                >
+                  🧊 3D 점프
+                </button>
+                {hud.roomId === 'ch9_tv_studio' && (
+                  <button
+                    type="button"
+                    className={styles.pixelBtn}
+                    style={{ borderColor: '#f43f5e', color: '#fef08a', background: '#881337' }}
+                    onClick={() => { soundEngine.playVoiceBlip('tv_host'); setTvShowOpen(true); }}
+                    title="비전(VISION-TV) 생방송 미니게임 쇼 즉시 촬영!"
+                  >
+                    📺 TV쇼 촬영
+                  </button>
+                )}
                 {hud.hasHoverboard && (
                   <button
                     type="button"
@@ -5164,6 +5893,33 @@ export default function UmrpgPage({ playerName = '' }) {
                 </button>
               </>
             )}
+            {screen === 'jump3d' && (
+              <>
+                {JUMP3D_COURSES.map((cs, idx) => (
+                  <button
+                    key={cs.id}
+                    type="button"
+                    className={styles.pixelBtn}
+                    style={{
+                      borderColor: jump3dCourseIdx === idx ? '#fde047' : '#475569',
+                      color: jump3dCourseIdx === idx ? '#fef08a' : '#cbd5e1',
+                      background: jump3dCourseIdx === idx ? '#581c87' : '#0f172a',
+                    }}
+                    onClick={() => handleEnterJump3D(idx)}
+                  >
+                    코스{idx + 1}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#f43f5e', color: '#fda4af', background: '#2b0918' }}
+                  onClick={handleExitJump3D}
+                >
+                  🚪 탐색 복귀
+                </button>
+              </>
+            )}
             <button
               type="button"
               className={styles.pixelBtn}
@@ -5186,6 +5942,108 @@ export default function UmrpgPage({ playerName = '' }) {
             </button>
           </div>
         </div>
+
+        {/* 3D Perspective Jump Map Controls Pill & Goal Clear Modal */}
+        {screen === 'jump3d' && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 74,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 17,
+              padding: '4px 12px',
+              background: 'rgba(10, 14, 34, 0.88)',
+              border: '1.5px solid #38bdf8',
+              color: '#bae6fd',
+              fontSize: 11,
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+            }}
+          >
+            🧊 3D 점프맵 · [WASD/방향키] 3D 이동 · [Space] 2단 점프 · [X/C] 공중 대시 · [CapsLock] 달리기
+          </div>
+        )}
+        {screen === 'jump3d' && jump3dCleared && (() => {
+          const curCourse = JUMP3D_COURSES[jump3dCourseIdx] || JUMP3D_COURSES[0];
+          const nextIdx = (jump3dCourseIdx + 1) % JUMP3D_COURSES.length;
+          const rwItem = CONSUMABLES[curCourse.rewardItem];
+          return (
+            <div className={styles.menuOverlay}>
+              <div className={styles.menuCard} style={{ maxWidth: 460, textAlign: 'center', borderColor: '#fde047' }}>
+                <strong style={{ fontSize: 20, color: '#fde047', display: 'block', marginBottom: 10 }}>
+                  🏆 3D 점프맵 클리어!!
+                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 12, marginBottom: 14 }}>
+                  <ItemPic id={curCourse.rewardItem || 'star_cookie'} size={64} borderColor="#fde047" />
+                  <div style={{ textAlign: 'left' }}>
+                    <div style={{ color: '#f8fafc', fontSize: 14, fontWeight: 700 }}>{curCourse.name}</div>
+                    <div style={{ color: '#86efac', fontSize: 13 }}>
+                      보상: +{curCourse.rewardGold}G & [{rwItem?.name || '보상'}] 획득!
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
+                  <button
+                    type="button"
+                    className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`}
+                    onClick={() => handleEnterJump3D(nextIdx)}
+                  >
+                    🧊 다음 3D 코스 도전 (코스 {nextIdx + 1}) ▶
+                  </button>
+                  <button type="button" className={styles.pixelBtn} onClick={handleExitJump3D}>
+                    🚪 탐색 복귀
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Secret Glitch Ally [ERR-00] Harmless In-Game Error Warning Strip */}
+        {screen === 'explore' && (hud.party || []).includes('glitch') && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 10,
+              left: 12,
+              zIndex: 17,
+              padding: '4px 10px',
+              background: 'rgba(24, 4, 16, 0.9)',
+              border: '1.5px solid #f43f5e',
+              color: '#fda4af',
+              fontSize: 10,
+              boxShadow: '2px 0 0 #22d3ee, -2px 0 0 #f43f5e',
+              pointerEvents: 'none',
+            }}
+          >
+            ⚠️ [SYS_ERR: 0x00FF · PARTY_OVERFLOW 4/3] ERR-00 오류 활성 — 난이도 극한 폭주 · 화력 대폭 상승!
+          </div>
+        )}
+
+        {/* Mirror World Reversal Status Banner (Only Kai moves normally because Kai is from the Mirror World!) */}
+        {screen === 'explore' && (hud.roomId === 'ch7_mirror' || hud.roomId === 'kai_mirror_grove') && (
+          <div
+            style={{
+              position: 'absolute',
+              top: 44,
+              left: '50%',
+              transform: 'translateX(-50%)',
+              zIndex: 18,
+              padding: '5px 14px',
+              background: (hud.activeChar || 'hero') === 'archer' ? 'rgba(6, 78, 59, 0.92)' : 'rgba(88, 28, 135, 0.92)',
+              border: `2px solid ${(hud.activeChar || 'hero') === 'archer' ? '#34d399' : '#e879f9'}`,
+              color: (hud.activeChar || 'hero') === 'archer' ? '#a7f3d0' : '#f5d0fe',
+              fontSize: 12,
+              whiteSpace: 'nowrap',
+              pointerEvents: 'none',
+            }}
+          >
+            {(hud.activeChar || 'hero') === 'archer'
+              ? '🪞 거울 세계 — 🏹 카이: 정상 조작! (거울 세계 사람이라 똑바로 움직인다!)'
+              : '🪞 거울 세계 — ⚠️ 카이 빼고 모든 방향이 반대! (카이는 거울 세계 사람이라 정상 이동 · [Q] 교체)'}
+          </div>
+        )}
 
         {/* Tutorial Banner */}
         {screen === 'explore' && viewMode === 'topdown' && currentRoom.isTutorialRoom && hud.tutorialStep < 3 && !toast && (
@@ -5309,6 +6167,64 @@ export default function UmrpgPage({ playerName = '' }) {
                 })}
               </div>
 
+              {/* 주인공 이름 정하기 + 비밀 이름 이스터에그! */}
+              {(() => {
+                const nameEgg = getNameEasterEgg(chosenHeroName);
+                return (
+                  <div
+                    style={{
+                      marginBottom: 14,
+                      padding: '8px 14px',
+                      background: 'rgba(10, 14, 30, 0.92)',
+                      border: `2px solid ${nameEgg ? nameEgg.color : '#38bdf8'}`,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 6,
+                      maxWidth: 460,
+                      width: '92%',
+                    }}
+                  >
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', justifyContent: 'center' }}>
+                      <label htmlFor="umrpg-hero-name" style={{ fontSize: 12, color: '#bae6fd', whiteSpace: 'nowrap' }}>
+                        ✏️ 주인공 이름:
+                      </label>
+                      <input
+                        id="umrpg-hero-name"
+                        type="text"
+                        maxLength={12}
+                        value={chosenHeroName}
+                        onChange={(e) => {
+                          setChosenHeroName(e.target.value);
+                          soundEngine.playVoiceBlip('hero');
+                        }}
+                        placeholder="이름 입력 (예: 리키)"
+                        style={{
+                          width: 170,
+                          padding: '4px 8px',
+                          background: '#050816',
+                          border: '2px solid #fde047',
+                          color: '#fef08a',
+                          fontFamily: FONT_8BIT,
+                          fontSize: 13,
+                          textAlign: 'center',
+                          outline: 'none',
+                        }}
+                      />
+                    </div>
+                    {nameEgg ? (
+                      <div style={{ fontSize: 11, color: nameEgg.color, textAlign: 'center', lineHeight: 1.4 }}>
+                        {nameEgg.msg}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                        💡 특별한 이름을 입력하면 숨겨진 이름 이스터에그가 발동합니다!
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
+
               <div className={styles.titleBtnRow}>
                 {/* First-ever play (no save yet) */}
                 {!hasSave && !hasCleared && (
@@ -5403,10 +6319,16 @@ export default function UmrpgPage({ playerName = '' }) {
           );
         })()}
 
-        {/* Modal Dialog with Authentic Undertale Typography & Live Portrait */}
+        {/* Modal Dialog with Authentic Typography & Live Portrait / HD Item Picture! */}
         {screen === 'explore' && modalDialog && (
           <div className={styles.cutsceneBox} onClick={() => setModalDialog(null)} role="button" tabIndex={0}>
-            <PortraitBox who={modalDialog.portrait || 'hero'} expr={modalDialog.expr || 'happy'} isTalking={false} monsterStage={getMonsterStage(hud)} />
+            {modalDialog.itemArtId ? (
+              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 4, flexShrink: 0 }}>
+                <ItemPic id={modalDialog.itemArtId} size={80} borderColor={modalDialog.itemArtColor || '#fde047'} />
+              </div>
+            ) : (
+              <PortraitBox who={modalDialog.portrait || 'hero'} expr={modalDialog.expr || 'happy'} isTalking={false} monsterStage={getMonsterStage(hud)} />
+            )}
             <div className={styles.dialogueBody}>
               <div className={styles.speakerRow}>
                 <span className={styles.speakerName}>* {modalDialog.speaker}</span>
@@ -5695,11 +6617,15 @@ export default function UmrpgPage({ playerName = '' }) {
                         key={itemId}
                         type="button"
                         className={`${styles.subOptionBtn} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
                         onMouseEnter={() => setBattleSubIdx(idx)}
                         onClick={() => executeSelectedSubOption(idx)}
                       >
-                        <span className={styles.subOptionTitle}>{battleSubIdx === idx ? '▶ ' : ''}🎒 {item.name} ×{count}</span>
-                        <span className={styles.subOptionDesc}>{item.desc}</span>
+                        <ItemPic id={itemId} size={34} borderColor={item.color || '#4ade80'} />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                          <span className={styles.subOptionTitle}>{battleSubIdx === idx ? '▶ ' : ''}{item.name} ×{count}</span>
+                          <span className={styles.subOptionDesc}>{item.desc}</span>
+                        </div>
                       </button>
                     );
                   })
@@ -5722,13 +6648,17 @@ export default function UmrpgPage({ playerName = '' }) {
                         type="button"
                         disabled={!canPay}
                         className={`${styles.subOptionBtn} ${battleSubIdx === idx ? styles.subOptionSelected : ''}`}
+                        style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
                         onMouseEnter={() => setBattleSubIdx(idx)}
                         onClick={() => executeSelectedSubOption(idx)}
                       >
-                        <span className={styles.subOptionTitle} style={{ color: r.color }}>
-                          {battleSubIdx === idx ? '▶ ' : ''}✨ {r.battleSkill.name} (TP {r.battleSkill.tpCost})
-                        </span>
-                        <span className={styles.subOptionDesc}>{r.owner}의 {r.itemName}</span>
+                        <ItemPic id={relicId} size={34} borderColor={r.color || '#fde047'} />
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                          <span className={styles.subOptionTitle} style={{ color: r.color }}>
+                            {battleSubIdx === idx ? '▶ ' : ''}{r.battleSkill.name} (TP {r.battleSkill.tpCost})
+                          </span>
+                          <span className={styles.subOptionDesc}>{r.owner}의 {r.itemName}</span>
+                        </div>
                       </button>
                     );
                   })
@@ -5847,8 +6777,9 @@ export default function UmrpgPage({ playerName = '' }) {
             })()}
 
             {battleUi.phase === 'menu' && (() => {
+              const isKaiTurn = battleUi.currentActorId === 'archer';
               const cmdLabels = {
-                fight: 'FIGHT 공격',
+                fight: isKaiTurn ? '🏹 FIGHT (마력 10)' : 'FIGHT 공격',
                 skill: '⚡ SKILL',
                 act: 'ACT 행동',
                 item: '🤖 ITEM',
@@ -6014,6 +6945,29 @@ export default function UmrpgPage({ playerName = '' }) {
                 <button
                   type="button"
                   className={styles.pixelBtn}
+                  style={{ borderColor: '#f43f5e', color: '#fda4af', background: '#2b0918' }}
+                  onClick={() => {
+                    const pState = playerStateRef.current;
+                    pState.party = Array.isArray(pState.party) ? [...pState.party] : ['hero'];
+                    if (pState.party.includes('glitch')) {
+                      pState.party = pState.party.filter((id) => id !== 'glitch');
+                      if (pState.activeChar === 'glitch') pState.activeChar = 'hero';
+                      soundEngine.sfx('menuMove');
+                      showToast('👾 [ADMIN] 비밀 동료 ERR-00 해제 (일반 난이도 복귀)');
+                    } else {
+                      pState.party.push('glitch');
+                      soundEngine.sfx('gravityFlip');
+                      showToast('⚠️ [ADMIN] 비밀 동료 ERR-00 강제 합류!! (에러 발생 · 난이도 극한 · 초화력!)');
+                    }
+                    saveGame(pState);
+                    syncHud();
+                  }}
+                >
+                  {(hud.party || []).includes('glitch') ? '👾 ERR-00 해제' : '👾 비밀 동료 ERR-00 영입'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
                   style={{ borderColor: '#f472b6', color: '#fbcfe8' }}
                   onClick={() => {
                     const pState = playerStateRef.current;
@@ -6027,6 +6981,43 @@ export default function UmrpgPage({ playerName = '' }) {
                   }}
                 >
                   🎉 3인 파워업 기쁨 애니 보기
+                </button>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#38bdf8', color: '#bae6fd', background: '#0c2135' }}
+                  onClick={() => {
+                    const pState = playerStateRef.current;
+                    pState.party = Array.from(new Set([...(pState.party || ['hero']), 'mage', 'archer']));
+                    setAdminWarpOpen(false);
+                    setMeta(recordEndingInMeta('pacifist'));
+                    startCutscene('ending_pacifist', () => {
+                      const snap = {
+                        playTimeSec: pState.playTimeSec || 0,
+                        level: pState.level || 1,
+                        kills: pState.kills || 0,
+                        spares: pState.spares || 0,
+                        relics: [...(pState.relics || [])],
+                        endingReached: 'pacifist',
+                        worldWasReset: true,
+                      };
+                      clearRunSave();
+                      setHasSave(false);
+                      const fresh = createInitialPlayerState(pState.name || '리키');
+                      fresh.endingReached = 'pacifist';
+                      fresh.worldWasReset = true;
+                      fresh._endingSnapshot = snap;
+                      playerStateRef.current = fresh;
+                      setRidingBoard(false);
+                      ridingBoardRef.current = false;
+                      setScreen('ch4clear');
+                      soundEngine.playBgm('victory');
+                      showToast('↺ 서로 떨어졌다가 마지막에 다 같이 다시 만나고, 세계가 처음으로 리셋되었습니다!!', 5000);
+                      syncHud();
+                    });
+                  }}
+                >
+                  🎬 엔딩(이별→재회→리셋) 미리보기
                 </button>
                 <button type="button" className={styles.pixelBtn} style={{ borderColor: '#64748b' }} onClick={handleAdminFullReset}>
                   🔄 세이브 완전초기화
@@ -6055,6 +7046,7 @@ export default function UmrpgPage({ playerName = '' }) {
                   { label: 'Ch.7 거울 속 [괴물화된 나] 앞', roomId: 'ch7_mirror', spawn: { bossId: 'ambush_mirror_monster_self' } },
                   { label: '😈 Ch.8 폭주한 반괴 류나 앞', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ryuna_monster' } },
                   { label: 'Ch.8 최후의 결전장 (최종 보스 앞!)', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ch8_final' } },
+                  { label: '📺 Ch.9 생방송 TV 스튜디오 (비전 TV쇼!)', roomId: 'ch9_tv_studio' },
                   { label: 'Ch.??? 침묵의 공허 (몰살 세계)', roomId: 'ch_void' },
                 ].map((dest) => (
                   <button
@@ -6070,20 +7062,41 @@ export default function UmrpgPage({ playerName = '' }) {
 
               <div style={{ marginTop: 14, paddingTop: 12, borderTop: '2px solid rgba(250, 204, 21, 0.35)' }}>
                 <strong style={{ display: 'block', marginBottom: 8, fontSize: 14, color: '#fde047' }}>
-                  👑 챕터별 히든 보스 바로가기 (Ch.1 ~ Ch.8 · 총 8명)
+                  👑 챕터별 히든 보스 (Ch.1 ~ Ch.8 · 깊은 비밀 조건 3곳 달성 시 봉인 해제!)
                 </strong>
                 <div className={styles.gridTwo}>
-                  {HIDDEN_BOSS_LIST.map((hb) => (
-                    <button
-                      key={hb.id}
-                      type="button"
-                      className={styles.subOptionBtn}
-                      style={{ borderColor: '#f59e0b' }}
-                      onClick={() => handleAdminWarp(hb.roomId, { hiddenBoss: true })}
-                    >
-                      <span className={styles.subOptionTitle}>{hb.name}</span>
-                    </button>
-                  ))}
+                  {HIDDEN_BOSS_LIST.map((hb) => {
+                    const hbInfo = HIDDEN_BOSS_BY_ROOM[hb.roomId];
+                    const clues = hbInfo?.clues || [];
+                    const foundCnt = clues.filter((c) => (hud.foundHiddenClues || []).includes(c.id)).length;
+                    const unlocked = (hud.unlockedHiddenBosses || []).includes(hb.enemyId) || (hud.defeatedAmbushes || []).includes(hb.id);
+                    const cleared = (hud.defeatedAmbushes || []).includes(hb.id);
+                    return (
+                      <div key={hb.id} style={{ display: 'flex', gap: 4 }}>
+                        <button
+                          type="button"
+                          className={styles.subOptionBtn}
+                          style={{ flex: 1, borderColor: cleared ? '#4ade80' : unlocked ? '#f59e0b' : '#64748b' }}
+                          onClick={() => handleAdminWarp(hb.roomId, { hiddenBoss: true })}
+                        >
+                          <span className={styles.subOptionTitle}>
+                            {cleared ? '🏆' : unlocked ? '🔓' : `🔒 ${foundCnt}/3`} {hb.name}
+                          </span>
+                        </button>
+                        {!unlocked && (
+                          <button
+                            type="button"
+                            className={styles.pixelBtn}
+                            style={{ borderColor: '#38bdf8', color: '#bae6fd', fontSize: 11, whiteSpace: 'nowrap' }}
+                            onClick={() => handleAdminWarp(hb.roomId, { hiddenClue: true })}
+                            title="다음 숨겨진 깊은 비밀 조건 위치로 워프"
+                          >
+                            🔍 단서
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             </div>
@@ -6317,7 +7330,10 @@ export default function UmrpgPage({ playerName = '' }) {
                         return (
                           <div key={entry.id} className={`${styles.infoCard} ${owned ? styles.infoCardUnlocked : ''}`}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <ItemPic id={entry.weaponId} size={38} borderColor="#38bdf8" />
+                                <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              </div>
                               <button
                                 type="button"
                                 className={styles.pixelBtn}
@@ -6343,7 +7359,10 @@ export default function UmrpgPage({ playerName = '' }) {
                         return (
                           <div key={entry.id} className={`${styles.infoCard} ${owned ? styles.infoCardUnlocked : ''}`}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <ItemPic id={entry.armorId} size={38} borderColor="#4ade80" />
+                                <strong style={{ fontSize: 13, color: owned ? '#86efac' : '#f8fafc' }}>{entry.name}</strong>
+                              </div>
                               <button
                                 type="button"
                                 className={styles.pixelBtn}
@@ -6370,7 +7389,10 @@ export default function UmrpgPage({ playerName = '' }) {
                     return (
                       <div key={entry.id} className={styles.infoCard}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                          <strong style={{ fontSize: 14, color: '#f8fafc' }}>{entry.name}</strong>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                            <ItemPic id={entry.itemId} size={38} borderColor="#fde047" />
+                            <strong style={{ fontSize: 14, color: '#f8fafc' }}>{entry.name}</strong>
+                          </div>
                           <button
                             type="button"
                             className={styles.pixelBtn}
@@ -6401,7 +7423,10 @@ export default function UmrpgPage({ playerName = '' }) {
                         return (
                           <div key={`sw_${wId}`} className={styles.infoCard}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <strong style={{ fontSize: 13 }}>🔨 {wp.name} (ATK {wp.atk})</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <ItemPic id={wId} size={34} borderColor={wp.color || '#38bdf8'} />
+                                <strong style={{ fontSize: 13 }}>{wp.name} (ATK {wp.atk})</strong>
+                              </div>
                               <button
                                 type="button"
                                 className={styles.pixelBtn}
@@ -6422,7 +7447,10 @@ export default function UmrpgPage({ playerName = '' }) {
                         return (
                           <div key={`sa_${aId}`} className={styles.infoCard}>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                              <strong style={{ fontSize: 13 }}>🛡️ {ar.name} (DEF {ar.def})</strong>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                <ItemPic id={aId} size={34} borderColor={ar.color || '#a855f7'} />
+                                <strong style={{ fontSize: 13 }}>{ar.name} (DEF {ar.def})</strong>
+                              </div>
                               <button
                                 type="button"
                                 className={styles.pixelBtn}
@@ -6451,7 +7479,10 @@ export default function UmrpgPage({ playerName = '' }) {
                           return (
                             <div key={`si_${itemId}`} className={styles.infoCard}>
                               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-                                <strong style={{ fontSize: 13 }}>{it.name} ×{count}</strong>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                                  <ItemPic id={itemId} size={34} borderColor={it.color || '#4ade80'} />
+                                  <strong style={{ fontSize: 13 }}>{it.name} ×{count}</strong>
+                                </div>
                                 <button
                                   type="button"
                                   className={styles.pixelBtn}
@@ -6667,8 +7698,11 @@ export default function UmrpgPage({ playerName = '' }) {
                         const eq = hud.weaponId === wId;
                         return (
                           <div key={wId} className={`${styles.infoCard} ${eq ? styles.infoCardUnlocked : ''}`}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <strong>{wp.name} (ATK {wp.atk})</strong>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <ItemPic id={wId} size={42} borderColor={wp.color || '#38bdf8'} />
+                                <strong>{wp.name} (ATK {wp.atk})</strong>
+                              </div>
                               <button type="button" className={styles.pixelBtn} disabled={eq} onClick={() => handleEquipWeapon(wId)}>
                                 {eq ? '장착 중' : '장착'}
                               </button>
@@ -6686,8 +7720,11 @@ export default function UmrpgPage({ playerName = '' }) {
                         const eq = (hud.armorId || 'hoodie') === aId;
                         return (
                           <div key={aId} className={`${styles.infoCard} ${eq ? styles.infoCardUnlocked : ''}`}>
-                            <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <strong>{ar.name} (DEF {ar.def})</strong>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                <ItemPic id={aId} size={42} borderColor={ar.color || '#a855f7'} />
+                                <strong>{ar.name} (DEF {ar.def})</strong>
+                              </div>
                               <button type="button" className={styles.pixelBtn} disabled={eq} onClick={() => handleEquipArmor(aId)}>
                                 {eq ? '장착 중' : '장착'}
                               </button>
@@ -6701,8 +7738,11 @@ export default function UmrpgPage({ playerName = '' }) {
                       <>
                         <h4 style={{ margin: '12px 0 8px', color: '#fde047' }}>✨ 이스터에그 특수 아이템</h4>
                         <div className={`${styles.infoCard} ${styles.infoCardUnlocked}`} style={{ borderColor: '#38bdf8' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <strong style={{ color: '#fde047' }}>🛹 마력 호버보드 (V키)</strong>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                              <ItemPic id="hoverboard" size={42} borderColor="#38bdf8" />
+                              <strong style={{ color: '#fde047' }}>마력 호버보드 (V키)</strong>
+                            </div>
                             <button
                               type="button"
                               className={styles.pixelBtn}
@@ -6729,8 +7769,11 @@ export default function UmrpgPage({ playerName = '' }) {
                           if (!it) return null;
                           return (
                             <div key={itemId} className={styles.infoCard}>
-                              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                                <strong>{it.name} ×{count}</strong>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                                  <ItemPic id={itemId} size={42} borderColor={it.color || '#4ade80'} />
+                                  <strong>{it.name} ×{count}</strong>
+                                </div>
                                 <button type="button" className={styles.pixelBtn} onClick={() => handleUseInventoryInMenu(itemId)}>사용</button>
                               </div>
                               <span style={{ fontSize: 12, color: '#94a3b8' }}>{it.desc}</span>
@@ -6748,10 +7791,19 @@ export default function UmrpgPage({ playerName = '' }) {
                     const unlocked = hud.relics.includes(r.id);
                     return (
                       <div key={r.id} className={`${styles.infoCard} ${unlocked ? styles.infoCardUnlocked : ''}`}>
-                        <strong style={{ color: unlocked ? r.color : '#64748b' }}>
-                          {r.order}. {unlocked ? `${r.owner}의 ${r.itemName}` : `??? (${r.owner})`}
-                        </strong>
-                        <span style={{ fontSize: 13, color: '#f8fafc' }}>능력: {unlocked ? r.abilityName : r.howToGet}</span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                          {unlocked ? (
+                            <ItemPic id={r.id} size={44} borderColor={r.color || '#fde047'} />
+                          ) : (
+                            <span style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: 44, height: 44, background: '#0f172a', border: '2px dashed #475569', color: '#64748b', fontSize: 16, flexShrink: 0 }}>?</span>
+                          )}
+                          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                            <strong style={{ color: unlocked ? r.color : '#64748b' }}>
+                              {r.order}. {unlocked ? `${r.owner}의 ${r.itemName}` : `??? (${r.owner})`}
+                            </strong>
+                            <span style={{ fontSize: 13, color: '#f8fafc' }}>능력: {unlocked ? r.abilityName : r.howToGet}</span>
+                          </div>
+                        </div>
                         <span style={{ fontSize: 12, color: '#94a3b8' }}>
                           {unlocked ? `${r.shortDesc} — "${r.story}"` : '옆면 시점 높은 선반이나 스토리 진행으로 발견!'}
                         </span>
@@ -6853,6 +7905,39 @@ export default function UmrpgPage({ playerName = '' }) {
               })()}
             </div>
           </div>
+        )}
+
+        {tvShowOpen && (
+          <TvShowModal
+            heroName={hud.name || '리키'}
+            onClose={() => {
+              setTvShowOpen(false);
+              soundEngine.sfx('menuMove');
+            }}
+            onReward={(finalRatings) => {
+              const p = playerStateRef.current;
+              p.gold = (p.gold || 0) + 250;
+              p.inventory.star_cookie = (p.inventory.star_cookie || 0) + 2;
+              saveGame(p);
+              setHasSave(true);
+              syncHud();
+              showToast(`📺 TV 쇼 촬영 완료!! 시청률 ${finalRatings.toLocaleString()} · +250G & [별빛 수제 쿠키 ×2] 획득!!`, 4500);
+            }}
+            onBossChallenge={() => {
+              setTvShowOpen(false);
+              const p = playerStateRef.current;
+              soundEngine.ensureContext();
+              soundEngine.sfx('modeShift');
+              const b = createBattleState('tv_host_boss', p, 'boss_tv_host');
+              battleRef.current = b;
+              setBattleMenuIdx(0);
+              setBattleSubIdx(0);
+              setScreen('battle');
+              soundEngine.playBgm(b.enemy.bgm || 'battle_hidden_boss');
+              syncBattleUi();
+              syncHud();
+            }}
+          />
         )}
 
         {/* All Route & Secret Endings Screen (Pacifist / Neutral / Genocide / ERROR 404 / Dizzy 30-Spin / Hoverboard Delivery)! */}
@@ -6961,13 +8046,27 @@ export default function UmrpgPage({ playerName = '' }) {
                   </>
                 )}
               </p>
-              <div className={styles.featureChips} style={{ marginBottom: 22 }}>
-                <span className={styles.chip}>⏱ {formatPlayTime(hud.playTimeSec)}</span>
-                <span className={styles.chip}>⭐ LV.{hud.level}</span>
-                <span className={styles.chip}>⚔ 처치 {hud.kills || 0}</span>
-                <span className={styles.chip}>💛 정화 {hud.spares || 0}</span>
-                <span className={styles.chip}>✨ 유물 {hud.relics.length}/8</span>
+              <div className={styles.featureChips} style={{ marginBottom: 14 }}>
+                <span className={styles.chip}>⏱ {formatPlayTime(hud._endingSnapshot?.playTimeSec ?? hud.playTimeSec)}</span>
+                <span className={styles.chip}>⭐ LV.{hud._endingSnapshot?.level ?? hud.level}</span>
+                <span className={styles.chip}>⚔ 처치 {hud._endingSnapshot?.kills ?? hud.kills ?? 0}</span>
+                <span className={styles.chip}>💛 정화 {hud._endingSnapshot?.spares ?? hud.spares ?? 0}</span>
+                <span className={styles.chip}>✨ 유물 {(hud._endingSnapshot?.relics ?? hud.relics).length}/8</span>
               </div>
+              {hud.worldWasReset && (
+                <div
+                  style={{
+                    marginBottom: 18,
+                    padding: '6px 14px',
+                    background: 'rgba(14, 165, 233, 0.16)',
+                    border: '2px solid #38bdf8',
+                    color: '#bae6fd',
+                    fontSize: 13,
+                  }}
+                >
+                  ↺ 서로 떨어졌다가 마지막에 다 같이 다시 만난 뒤, 세계가 처음으로 리셋되었습니다!
+                </div>
+              )}
               <div className={styles.titleBtnRow}>
                 {isPacifist && (
                   <button type="button" className={styles.bigBtn} onClick={() => handleEnterBonusChapter('ch0_epilogue')}>

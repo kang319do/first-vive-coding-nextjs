@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '@/styles/Umrpg.module.css';
-import { soundEngine } from '@/game/umrpg/audio/soundEngine';
+import { BGM_CATALOG, soundEngine } from '@/game/umrpg/audio/soundEngine';
 import {
   CHAPTER_INFO,
   CUTSCENES,
+  HIDDEN_BOSS_BY_ROOM,
+  HIDDEN_BOSS_LIST,
   TOPDOWN_ORDER,
   TOPDOWN_ROOMS,
+  TRANSPORT_STOPS,
 } from '@/game/umrpg/data/chapters/topdownWorld';
 import { ARMORS, CONSUMABLES, SHOP_STOCK, SHOP_TOPICS, WEAPONS } from '@/game/umrpg/data/items';
 import {
@@ -26,6 +29,7 @@ import {
   executeMercySpare,
   executePartySkill,
   executeRelicSkill,
+  getRyunaMercyHint,
   queuePartyAction,
   renderBattleCanvas,
   startAttackMinigame,
@@ -53,6 +57,7 @@ import {
 } from '@/game/umrpg/engine/saveManager';
 import {
   drawCharacterPortrait,
+  drawEnemyBattleFx,
   drawFlipPrism,
   drawHeroWithExpression,
   drawPartyMemberSprite,
@@ -169,12 +174,25 @@ export default function UmrpgPage({ playerName = '' }) {
   const [toast, setToast] = useState('');
   const [modalDialog, setModalDialog] = useState(null);
   const [bossIntro, setBossIntro] = useState(null); // { ambush, lines, idx, typedLen }
-  const [hud, setHud] = useState(() => createInitialPlayerState(playerName || '아들'));
+  const [hud, setHud] = useState(() => createInitialPlayerState(playerName || '리키'));
   const [battleUi, setBattleUi] = useState(null);
   const [battleMenuIdx, setBattleMenuIdx] = useState(0);
   const [battleSubIdx, setBattleSubIdx] = useState(0);
+  const [errorTypingPreview, setErrorTypingPreview] = useState('');
+  const [transportOpen, setTransportOpen] = useState(false);
+  const [ridingBoard, setRidingBoard] = useState(false);
+  const [jukeboxOpen, setJukeboxOpen] = useState(false);
+  const [jukeboxCat, setJukeboxCat] = useState('all');
+  const [jukeboxTrack, setJukeboxTrack] = useState('title');
+  const [bgmVol, setBgmVol] = useState(0.28);
 
   const screenRef = useRef('title');
+  const errorTypingBufRef = useRef('');
+  const transportOpenRef = useRef(false);
+  const ridingBoardRef = useRef(false);
+  const jukeboxOpenRef = useRef(false);
+  const shopBoardTogglesRef = useRef(0);
+  const itemSecretBufRef = useRef('');
   const viewModeRef = useRef('topdown');
   const menuOpenRef = useRef(false);
   const shopOpenRef = useRef(false);
@@ -186,7 +204,7 @@ export default function UmrpgPage({ playerName = '' }) {
   const battleMenuIdxRef = useRef(0);
   const battleSubIdxRef = useRef(0);
   const cutsceneMetaRef = useRef({ key: 'opening', onDone: null });
-  const playerStateRef = useRef(createInitialPlayerState(playerName || '아들'));
+  const playerStateRef = useRef(createInitialPlayerState(playerName || '리키'));
   const battleRef = useRef(null);
   const toastTimerRef = useRef(null);
 
@@ -321,7 +339,11 @@ export default function UmrpgPage({ playerName = '' }) {
     saveGame(pState);
     syncHud();
     if (mem) {
-      showToast(`🔄 [${mem.name}] 교체! (F키: ${mem.fieldSkillName})`, 2400);
+      if (nextId === 'archer') {
+        showToast(`🪞 [${mem.name}] 교체! (거울 반전 조작 · 전투 공격력 1.55×!! · F키: 🎯 과녁 사격 구간)`, 3000);
+      } else {
+        showToast(`🔄 [${mem.name}] 교체! (F키: ${mem.fieldSkillName} · 전용 구간에서 사용)`, 2400);
+      }
     }
   }, [showToast, syncHud]);
 
@@ -350,6 +372,17 @@ export default function UmrpgPage({ playerName = '' }) {
       queuedActions: [...(b.queuedActions || [])],
       reservedTp: b.reservedTp || 0,
       availableTp: Math.max(0, (pState.tp || 0) - (b.reservedTp || 0)),
+      metaEnabled: Boolean(b.metaSystem?.enabled),
+      heroExcludedBySystem: Boolean(b.heroExcludedBySystem),
+      metaCmdOrder: b.metaSystem?.cmdOrder ? [...b.metaSystem.cmdOrder] : ['fight', 'skill', 'act', 'item', 'relic', 'mercy'],
+      metaLockedCmd: b.metaSystem?.lockedCmd || null,
+      metaHack: b.metaSystem?.activeHack ? { ...b.metaSystem.activeHack } : null,
+      metaBarGlitch: Boolean(b.metaSystem?.barGlitchActive),
+      isOmegaFlowey: Boolean(b.omega?.active),
+      omegaWave: b.omega?.wave ?? 0,
+      omegaSoulsFreed: b.omega?.soulsFreed ?? 0,
+      omegaDef: b.omega?.def ?? 999,
+      isAsrielStyle: Boolean(b.enemy?.isAsrielStyle),
     });
   }, []);
 
@@ -361,6 +394,133 @@ export default function UmrpgPage({ playerName = '' }) {
     setScreen('cutscene');
     soundEngine.playBgm('cutscene');
   }, []);
+
+  // ===== 이상한 짓 비밀 엔딩 공통 발동 헬퍼 (30바퀴 팽이 · 상점 호버보드 20회 등!) =====
+  const triggerWeirdSecretEnding = useCallback(
+    (endingType, cutsceneKey, toastMsg) => {
+      const pState = playerStateRef.current;
+      pState.endingReached = endingType;
+      roomSimRef.current.spinTurns = 0;
+      roomSimRef.current.spinDirMask = 0;
+      shopBoardTogglesRef.current = 0;
+      setTransportOpen(false);
+      setMenuOpen(false);
+      setShopOpen(false);
+      setJukeboxOpen(false);
+      setModalDialog(null);
+      saveGame(pState);
+      setHasSave(true);
+      setMeta(recordEndingInMeta(endingType));
+      soundEngine.sfx('relic');
+      showToast(toastMsg, 4600);
+      startCutscene(cutsceneKey, () => {
+        setScreen('ch4clear');
+        soundEngine.playBgm('victory');
+        syncHud();
+      });
+    },
+    [showToast, startCutscene, syncHud]
+  );
+
+  const toggleHoverboard = useCallback(() => {
+    if (!playerStateRef.current?.hasHoverboard) return;
+    soundEngine.ensureContext();
+    setRidingBoard((prev) => {
+      const next = !prev;
+      soundEngine.sfx(next ? 'dash' : 'menuMove');
+      if (playerStateRef.current?.roomId === 'shop_room') {
+        shopBoardTogglesRef.current += 1;
+        const cnt = shopBoardTogglesRef.current;
+        if (cnt >= 20) {
+          setTimeout(() => {
+            triggerWeirdSecretEnding(
+              'hoverboard',
+              'ending_hoverboard',
+              '🛹 상점 실내 호버보드 20회 달성!! [전 우주 호버보드 배달왕] 비밀 엔딩 발동!!'
+            );
+          }, 80);
+        } else if (cnt === 4) {
+          showToast('🎩 미스터 별빛: "어허, 손님... 가게 안에서 보드를 껐다 켰다 하면 어떡하나! (4/20)"', 2800);
+        } else if (cnt === 8) {
+          showToast('🎩 미스터 별빛: "물건은 안 사고 호버보드 스위치만 딸깍거리는 건가?! (8/20)"', 2800);
+        } else if (cnt === 12) {
+          showToast('🎩 미스터 별빛: "으음... 그 현란한 보드 컨트롤 솜씨, 보통이 아니군... (12/20)"', 2800);
+        } else if (cnt === 16) {
+          showToast('🎩 미스터 별빛: "혹시 우리 차원 상점 [특급 로켓 배달부] 해볼 생각 없나?! (16/20)"', 3000);
+        } else {
+          showToast(
+            next
+              ? `🛹 [상점 실내 호버보드] 탑승! (${cnt}/20)`
+              : `🛹 [상점 실내 호버보드] 하차! (${cnt}/20)`,
+            1600
+          );
+        }
+      } else {
+        showToast(next ? '🛹 [마력 호버보드] 탑승!! 이동 속도 1.58×!! (V키 하차)' : '🛹 마력 호버보드에서 내렸다.', 2000);
+      }
+      return next;
+    });
+  }, [showToast, triggerWeirdSecretEnding]);
+
+  // ===== 리키 제외(시스템 적) 전투 전용: "ERROR"를 404번 입력하면 비밀 엔딩 발동!! =====
+  const triggerError404Write = useCallback(
+    (delta = 1) => {
+      const b = battleRef.current;
+      const pState = playerStateRef.current;
+      if (screenRef.current !== 'battle' || !b || !b.heroExcludedBySystem) return;
+      if (['victory', 'defeat', 'flee'].includes(b.phase)) return;
+
+      const prev = pState.error404Count || 0;
+      const next = Math.min(404, prev + Math.max(1, delta));
+      pState.error404Count = next;
+      soundEngine.ensureContext();
+      soundEngine.sfx(next >= 404 ? 'modeShift' : next % 50 === 0 ? 'gravityFlip' : 'menuMove');
+
+      if (b.metaSystem) b.metaSystem.glitchFlash = Math.min(1, 0.45 + (next / 404) * 0.55);
+      b.screenShake = Math.min(14, 3 + Math.floor(next / 55));
+      if (Array.isArray(b.floatingTexts)) {
+        b.floatingTexts.push({
+          text: `⚠️ ERROR (${next}/404)`,
+          x: 220 + Math.random() * 440,
+          y: 120 + Math.random() * 110,
+          vy: -48,
+          life: 0.95,
+          color: next >= 350 ? '#ff3355' : '#4ade80',
+        });
+      }
+
+      if (next >= 404) {
+        pState.endingReached = 'error404';
+        pState.error404Count = 0;
+        battleRef.current = null;
+        errorTypingBufRef.current = '';
+        setErrorTypingPreview('');
+        syncBattleUi();
+        saveGame(pState);
+        setHasSave(true);
+        setMeta(recordEndingInMeta('error404'));
+        showToast('🚨 [HTTP 404: WORLD NOT FOUND] ERROR 404번 달성!! 비밀 엔딩 발동!!', 4600);
+        startCutscene('ending_error404', () => {
+          setScreen('ch4clear');
+          soundEngine.playBgm('ending_error404');
+          syncHud();
+        });
+        return;
+      }
+
+      const crossed = (m) => prev < m && next >= m;
+      if (crossed(1)) showToast('⚠️ SYSTEM: 누군가 리키 제외 전투 콘솔에 [ERROR]를 적었다... (1/404)', 2600);
+      else if (crossed(40)) showToast('⚠️ 카이: 잠깐! 콘솔에 ERROR를 계속 쌓으면 세계가 튕겨버릴지도 몰라!! (40/404)', 3000);
+      else if (crossed(100)) showToast('⚠️ 보스: 크윽... 누가 내 시스템에 ERROR를 100번이나 도배하는 거냐?! (100/404)', 3000);
+      else if (crossed(200)) showToast('⚠️ 화면 곳곳에 빨간 404 노이즈가 번지기 시작했다... (200/404)', 3000);
+      else if (crossed(300)) showToast('⚠️ 리키의 격리 돔에 금이 간다!! 리키: "어?! 앞에 ERROR 글자가 떠다녀!!" (300/404)', 3200);
+      else if (crossed(400)) showToast('🚨 [CRITICAL] 404 임박!! 4번만 더 ERROR를 쓰면 세계가 붕괴한다!! (400/404)', 3400);
+
+      saveGame(pState);
+      syncHud();
+    },
+    [showToast, startCutscene, syncBattleUi, syncHud]
+  );
 
   const loadRoom = useCallback((roomId, spawnOverride = null) => {
     const room = TOPDOWN_ROOMS[roomId] || TOPDOWN_ROOMS.ch1_home;
@@ -408,7 +568,12 @@ export default function UmrpgPage({ playerName = '' }) {
     sim.arrows = [];
     sim.blinkFx = [];
     sim.swingFx = null;
-    sim.trail = Array.from({ length: 32 }, () => ({ x: sp.x, y: sp.y, facing: 1 }));
+    sim.trail = Array.from({ length: 36 }, (_, i) => ({
+      x: Math.max(58, sp.x - i * 4.5),
+      y: sp.y,
+      facing: 1,
+    }));
+    sim.soloBehaviors = {};
     sim.afterimages = [];
     sim.dustParticles = [];
     const solvedList = pState.solvedPuzzles || [];
@@ -472,16 +637,32 @@ export default function UmrpgPage({ playerName = '' }) {
 
     syncHud();
 
-    // Story-driven automatic lore discovery (settings stay hidden until learned!)
-    if (room.id === 'ch6_lab') {
-      unlockCharacterLore('hero_monster', '아들의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
+    // Story-driven gradual Truth Reveals for ALL 3 characters (hidden until reached!)
+    if (room.id === 'ch4_hideout') {
+      if ((pState.party || []).includes('mage') && !(pState.discoveredLore || []).includes('ryuna_hybrid')) {
+        unlockCharacterLore('ryuna_hybrid', '류나의 비밀 [인간 × 괴물 혼혈족]이 동료 프로필에 해금되었다!');
+        setModalDialog({
+          speaker: '✨ 류나의 고백 — 숨겨진 진실 해금!',
+          portrait: 'ally_mage',
+          expr: 'happy',
+          text: '여기까지 함께 왔으니... 이제 내 뿔과 오드아이의 진실을 말해줄게.\n사실 난 [인간]과 [괴물], 두 종족의 피를 함께 이어받은 혼혈족이야. 그래서 괴한의 마력도, 네가 변해가는 고통도 누구보다 잘 알 수 있었어.\n앞으로도 숨기지 않고 끝까지 네 편이 되어줄게!',
+        });
+      }
+    } else if (room.id === 'ch6_lab') {
+      unlockCharacterLore('hero_monster', '리키의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
       if ((pState.party || []).includes('mage')) {
         unlockCharacterLore('ryuna_hybrid', '류나의 비밀 [인간 × 괴물 혼혈족]이 동료 프로필에 표시되었다!');
       }
     } else if (room.id === 'ch7_mirror') {
-      unlockCharacterLore('hero_monster', '아들의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
-      if ((pState.party || []).includes('archer')) {
-        unlockCharacterLore('kai_mirror', '카이의 비밀 [거울 세계의 아이]가 동료 프로필에 표시되었다!');
+      unlockCharacterLore('hero_monster', '리키의 숨겨진 진실 [괴물화 각성]이 동료 프로필에 표시되었다!');
+      if ((pState.party || []).includes('archer') && !(pState.discoveredLore || []).includes('kai_mirror')) {
+        unlockCharacterLore('kai_mirror', '카이의 비밀 [거울 세계의 아이]가 동료 프로필에 해금되었다!');
+        setModalDialog({
+          speaker: '✨ 카이의 고백 — 숨겨진 진실 해금!',
+          portrait: 'ally_archer',
+          expr: 'happy',
+          text: '...여긴 내가 태어난 곳이야. 이제 숨기지 않고 진실을 말할게!\n사실 난 이 [거울 세계]에서 빛과 기억이 모여 태어난 아이야. 그래서 너랑 머리 모양도 닮았고, 움직임도 거울처럼 좌우·상하가 반대였던 거지!\n거울 속 괴물과 맞서는 이 싸움, 내가 반드시 함께 이겨낼게!!',
+        });
       }
     }
 
@@ -561,6 +742,9 @@ export default function UmrpgPage({ playerName = '' }) {
   useEffect(() => { menuOpenRef.current = menuOpen; }, [menuOpen]);
   useEffect(() => { shopOpenRef.current = shopOpen; }, [shopOpen]);
   useEffect(() => { adminWarpOpenRef.current = adminWarpOpen; }, [adminWarpOpen]);
+  useEffect(() => { transportOpenRef.current = transportOpen; }, [transportOpen]);
+  useEffect(() => { ridingBoardRef.current = ridingBoard; }, [ridingBoard]);
+  useEffect(() => { jukeboxOpenRef.current = jukeboxOpen; }, [jukeboxOpen]);
   useEffect(() => { modalDialogRef.current = modalDialog; }, [modalDialog]);
   useEffect(() => { bossIntroRef.current = bossIntro; }, [bossIntro]);
   useEffect(() => { metaRef.current = meta; }, [meta]);
@@ -609,8 +793,8 @@ export default function UmrpgPage({ playerName = '' }) {
     soundEngine.sfx('menuSelect');
     const saved = loadGame();
     const base = saved
-      ? { ...createInitialPlayerState(playerName || '아들'), ...saved, name: playerName || saved.name || '아들' }
-      : createInitialPlayerState(playerName || '아들');
+      ? { ...createInitialPlayerState(playerName || '리키'), ...saved, name: playerName || saved.name || '리키' }
+      : createInitialPlayerState(playerName || '리키');
     if (['ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale'].includes(roomId)) {
       base.chapter = roomId === 'ch5_training' ? 5 : roomId === 'ch6_lab' ? 6 : roomId === 'ch7_mirror' ? 7 : 8;
       base.chapterBonusAtk = Math.max(base.chapterBonusAtk || 0, roomId === 'ch8_finale' ? 14 : 36);
@@ -646,7 +830,7 @@ export default function UmrpgPage({ playerName = '' }) {
       showToast('💀 Ch.1 ~ Ch.4는 이미 사라졌다... 남은 것은 침묵의 공허뿐.', 4200);
       return;
     }
-    playerStateRef.current = createInitialPlayerState(playerName || '아들');
+    playerStateRef.current = createInitialPlayerState(playerName || '리키');
     syncHud();
     startCutscene('opening', () => {
       setScreen('explore');
@@ -663,9 +847,9 @@ export default function UmrpgPage({ playerName = '' }) {
     const saved = loadGame();
     if (!saved) { handleNewGame(); return; }
     playerStateRef.current = {
-      ...createInitialPlayerState(playerName || '아들'),
+      ...createInitialPlayerState(playerName || '리키'),
       ...saved,
-      name: playerName || saved.name || '아들',
+      name: playerName || saved.name || '리키',
     };
     setScreen('explore');
     loadRoom(playerStateRef.current.roomId, {
@@ -714,8 +898,15 @@ export default function UmrpgPage({ playerName = '' }) {
   }, []);
 
   const getUnlockedBattleSkills = useCallback((pState, actorId = null) => {
+    const activeBattleOrder = battleRef.current?.partyOrder || [];
+    const mergedParty = Array.from(new Set([...(pState?.party || ['hero']), ...activeBattleOrder]));
+    const effState = { ...pState, party: mergedParty };
     return BATTLE_SKILLS.filter((sk) => {
-      if (!isSkillUnlockedForState(sk, pState)) return false;
+      if (!isSkillUnlockedForState(sk, effState)) return false;
+      // When Hero is excluded by a system enemy, hide hero-requiring synergies!
+      if (battleRef.current?.heroExcludedBySystem && sk.requiredMembers.includes('hero')) return false;
+      // When fighting Monster Ryuna, hide Ryuna-requiring synergies!
+      if (battleRef.current?.enemyId === 'ryuna_monster_boss' && sk.requiredMembers.includes('mage')) return false;
       if (!actorId) return true;
       return sk.owner === actorId || sk.owner === 'synergy';
     });
@@ -724,6 +915,11 @@ export default function UmrpgPage({ playerName = '' }) {
   const handleBattleCommand = useCallback((cmd) => {
     const b = battleRef.current;
     if (!b || b.phase !== 'menu') return;
+    if (b.metaSystem?.lockedCmd && b.metaSystem.lockedCmd === cmd) {
+      soundEngine.sfx('playerHurt');
+      showToast(`💻 최종보스가 [${cmd.toUpperCase()}] 버튼을 해킹해 이번 턴 잠가버렸다!!`, 2200);
+      return;
+    }
     soundEngine.ensureContext();
     soundEngine.sfx('menuSelect');
     if (cmd === 'fight') {
@@ -916,7 +1112,14 @@ export default function UmrpgPage({ playerName = '' }) {
       setHasSave(true);
       syncHud();
 
-      if (!isSpare && pState.kills === 2 && pState.spares === 0) {
+      if (b.enemy.isHiddenBoss) {
+        roomSimRef.current.cheerTimer = 1.8;
+        const clearedCount = HIDDEN_BOSS_LIST.filter((hb) => (pState.defeatedAmbushes || []).includes(hb.id)).length;
+        showToast(
+          `👑 [히든 보스 ${isSpare ? '자비 클리어' : '격파'}!!] ${b.enemy.name} 승리! (+${b.enemy.gold}G · 히든 도감 ${clearedCount}/${HIDDEN_BOSS_LIST.length})`,
+          4600
+        );
+      } else if (!isSpare && pState.kills === 2 && pState.spares === 0) {
         showToast('💀 [몰살 루트 진입!] 이제 2명의 수호 보스를 제외한 모든 적이 한 방(999999)에 쓰러진다...', 4200);
       } else if (b.ambushId === 'ambush_washer') {
         setModalDialog({
@@ -1014,11 +1217,65 @@ export default function UmrpgPage({ playerName = '' }) {
       soundEngine.ensureContext();
       const mode = screenRef.current;
 
-      const isShift = e.code === 'ShiftLeft' || e.code === 'ShiftRight';
+      const isShift = e.code === 'CapsLock';
+
+      // ===== 이스터에그 아이템 해금: 탐색 중 키보드로 "item" 입력 -> [🛹 마력 호버보드] 획득!! =====
+      if (mode === 'explore' && !bossIntroRef.current && !modalDialogRef.current) {
+        const ch = (e.key || '').toUpperCase();
+        if (ch.length === 1 && ch >= 'A' && ch <= 'Z') {
+          const nextBuf = `${itemSecretBufRef.current}${ch}`;
+          if ('ITEM'.startsWith(nextBuf)) {
+            itemSecretBufRef.current = nextBuf;
+            if (nextBuf === 'ITEM') {
+              itemSecretBufRef.current = '';
+              e.preventDefault();
+              setMenuOpen(false);
+              setTransportOpen(false);
+              const pState = playerStateRef.current;
+              if (!pState.hasHoverboard) {
+                pState.hasHoverboard = true;
+                setRidingBoard(true);
+                soundEngine.sfx('relic');
+                saveGame(pState);
+                syncHud();
+                setModalDialog({
+                  speaker: '🛹 [이스터에그 아이템 발견!!] 마력 호버보드',
+                  portrait: 'hero',
+                  expr: 'happy',
+                  text: '비밀 코드 [item]을 입력해 숨겨진 이스터에그 아이템 [🛹 마력 호버보드]를 손에 넣었다!!\n이제 언제든 [V] 키, 상단 [🛹 보드(V)] 버튼, 또는 [🎒 메뉴 → 아이템]에서 타고 내리며 1.58배 속도로 날아다닐 수 있어!!',
+                });
+                showToast('🛹 [이스터에그 해금!!] 마력 호버보드 획득 & 탑승!! (V키로 타고 내리기)', 4200);
+              } else {
+                soundEngine.sfx('menuSelect');
+                showToast('🛹 [이스터에그] 마력 호버보드는 이미 보유 중! [V] 키로 타고 내려보자!', 2400);
+              }
+              return;
+            }
+          } else if (ch === 'I') {
+            itemSecretBufRef.current = 'I';
+          } else {
+            itemSecretBufRef.current = '';
+          }
+        }
+      }
 
       if (adminWarpOpenRef.current && (isShift || e.code === 'Escape')) {
         e.preventDefault();
         setAdminWarpOpen(false);
+        soundEngine.sfx('menuMove');
+        return;
+      }
+
+      if (transportOpenRef.current && (isShift || e.code === 'Escape' || e.code === 'KeyT')) {
+        e.preventDefault();
+        setTransportOpen(false);
+        soundEngine.sfx('menuMove');
+        return;
+      }
+
+      if (jukeboxOpenRef.current && (isShift || e.code === 'Escape')) {
+        e.preventDefault();
+        setJukeboxOpen(false);
         soundEngine.sfx('menuMove');
         return;
       }
@@ -1079,6 +1336,29 @@ export default function UmrpgPage({ playerName = '' }) {
 
       if (mode === 'battle' && battleRef.current) {
         const b = battleRef.current;
+        // Hero-Excluded Battle Secret: Typing "ERROR" on the keyboard 404 times triggers the ERROR 404 Secret Ending!
+        if (b.heroExcludedBySystem && !['victory', 'defeat', 'flee'].includes(b.phase)) {
+          const ch = (e.key || '').toUpperCase();
+          if (ch.length === 1 && ch >= 'A' && ch <= 'Z') {
+            const nextBuf = `${errorTypingBufRef.current}${ch}`;
+            if ('ERROR'.startsWith(nextBuf)) {
+              errorTypingBufRef.current = nextBuf;
+              if (nextBuf === 'ERROR') {
+                errorTypingBufRef.current = '';
+                setErrorTypingPreview('ERROR ✓');
+                triggerError404Write(1);
+              } else {
+                setErrorTypingPreview(nextBuf);
+              }
+            } else if (ch === 'E') {
+              errorTypingBufRef.current = 'E';
+              setErrorTypingPreview('E');
+            } else {
+              errorTypingBufRef.current = '';
+              setErrorTypingPreview('');
+            }
+          }
+        }
         if (['victory', 'defeat', 'flee', 'scriptedDefeat', 'pacifistMiracle'].includes(b.phase)) {
           if (['Enter', 'Space', 'KeyZ'].includes(e.code)) {
             e.preventDefault();
@@ -1101,9 +1381,10 @@ export default function UmrpgPage({ playerName = '' }) {
               syncBattleUi();
               return;
             }
-            if (isLeft) { setBattleMenuIdx((prev) => (prev + BATTLE_COMMANDS.length - 1) % BATTLE_COMMANDS.length); soundEngine.sfx('menuMove'); return; }
-            if (isRight) { setBattleMenuIdx((prev) => (prev + 1) % BATTLE_COMMANDS.length); soundEngine.sfx('menuMove'); return; }
-            if (isConfirm) { handleBattleCommand(BATTLE_COMMANDS[battleMenuIdxRef.current]); return; }
+            const activeCmdOrder = b.metaSystem?.cmdOrder || BATTLE_COMMANDS;
+            if (isLeft) { setBattleMenuIdx((prev) => (prev + activeCmdOrder.length - 1) % activeCmdOrder.length); soundEngine.sfx('menuMove'); return; }
+            if (isRight) { setBattleMenuIdx((prev) => (prev + 1) % activeCmdOrder.length); soundEngine.sfx('menuMove'); return; }
+            if (isConfirm) { handleBattleCommand(activeCmdOrder[battleMenuIdxRef.current]); return; }
           } else {
             const pState = playerStateRef.current;
             const curActor = (b.partyOrder && b.partyOrder[b.selectingIdx]) || b.currentActorId || 'hero';
@@ -1122,7 +1403,18 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
-      if (mode === 'explore' && !menuOpenRef.current && !adminWarpOpenRef.current) {
+      if (mode === 'explore' && !menuOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current) {
+        if (e.code === 'KeyT' && viewModeRef.current === 'topdown') {
+          e.preventDefault();
+          setTransportOpen(true);
+          soundEngine.sfx('menuSelect');
+          return;
+        }
+        if (e.code === 'KeyV' && viewModeRef.current === 'topdown' && playerStateRef.current?.hasHoverboard) {
+          e.preventDefault();
+          toggleHoverboard();
+          return;
+        }
         if (e.code === 'KeyQ') { e.preventDefault(); switchActiveCharacter(); return; }
         if (e.code === 'Digit1') { switchActiveCharacter('hero'); return; }
         if (e.code === 'Digit2') { switchActiveCharacter('mage'); return; }
@@ -1153,7 +1445,7 @@ export default function UmrpgPage({ playerName = '' }) {
         k.confirm = true;
         if (e.code === 'KeyZ') { if (!k.interact) jp.interact = true; k.interact = true; }
       }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyR') k.sprint = true;
+      if (e.code === 'CapsLock' || e.code === 'KeyR') k.sprint = true;
       if (e.code === 'KeyX' || e.code === 'KeyC') { if (!k.dash) jp.dash = true; k.dash = true; }
     };
 
@@ -1169,7 +1461,7 @@ export default function UmrpgPage({ playerName = '' }) {
         k.confirm = false;
         if (e.code === 'KeyZ') k.interact = false;
       }
-      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyR') k.sprint = false;
+      if (e.code === 'CapsLock' || e.code === 'KeyR') k.sprint = false;
       if (e.code === 'KeyX' || e.code === 'KeyC') k.dash = false;
     };
 
@@ -1179,7 +1471,7 @@ export default function UmrpgPage({ playerName = '' }) {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
     };
-  }, [advanceBossIntro, advanceCutscene, executeSelectedSubOption, getUnlockedBattleSkills, handleBattleCommand, handleFinishBattle, switchActiveCharacter, syncBattleUi]);
+  }, [advanceBossIntro, advanceCutscene, executeSelectedSubOption, getUnlockedBattleSkills, handleBattleCommand, handleFinishBattle, switchActiveCharacter, syncBattleUi, toggleHoverboard, triggerError404Write]);
 
   // Main 60fps Loop
   useEffect(() => {
@@ -1259,6 +1551,24 @@ export default function UmrpgPage({ playerName = '' }) {
         sim.fadeAlpha = Math.max(0, sim.fadeAlpha - dt * 3.5);
       }
 
+      // 0. Starlight Express Fast-Travel Train Ride Transition!
+      if (sim.trainRideSeq) {
+        const tr = sim.trainRideSeq;
+        tr.timer += dt;
+        if (!tr.loaded && tr.timer >= tr.duration * 0.52) {
+          tr.loaded = true;
+          loadRoom(tr.targetRoom);
+          saveGame(playerStateRef.current);
+          syncHud();
+        }
+        if (tr.timer >= tr.duration) {
+          const destName = tr.targetName;
+          sim.trainRideSeq = null;
+          showToast(`🚂 [${destName}]에 도착했습니다! 즐거운 모험 되세요!`, 3000);
+        }
+        return;
+      }
+
       // 3. Sudden Unannounced Ambush Sequence
       if (sim.ambushSeq) {
         sim.ambushSeq.timer += dt;
@@ -1275,14 +1585,22 @@ export default function UmrpgPage({ playerName = '' }) {
                 ? 'mom_boss_genocide'
                 : 'villain_ch8_normal';
           }
-          const b = createBattleState(targetEnemyId, pState, amb.id);
-          battleRef.current = b;
-          setBattleMenuIdx(0);
-          setBattleSubIdx(0);
-          setScreen('battle');
-          soundEngine.playBgm(b.enemy.bgm || 'battle_normal');
-          syncBattleUi();
-          syncHud();
+          const launchFinalBattle = () => {
+            const b = createBattleState(targetEnemyId, pState, amb.id);
+            battleRef.current = b;
+            setBattleMenuIdx(0);
+            setBattleSubIdx(0);
+            setScreen('battle');
+            soundEngine.playBgm(b.enemy.bgm || 'battle_normal');
+            syncBattleUi();
+            syncHud();
+          };
+          // Normal Route Ch.8 Final Boss: Play dramatic Villain-Absorbs-All-Mana cutscene first!
+          if (targetEnemyId === 'villain_ch8_normal') {
+            startCutscene('ch8_normal_absorb', launchFinalBattle);
+          } else {
+            launchFinalBattle();
+          }
         }
         return;
       }
@@ -1314,11 +1632,26 @@ export default function UmrpgPage({ playerName = '' }) {
         .map((fx) => ({ ...fx, life: fx.life - dt }))
         .filter((fx) => fx.life > 0);
 
-      const mx = (k.right ? 1 : 0) - (k.left ? 1 : 0);
-      const my = (k.down ? 1 : 0) - (k.up ? 1 : 0);
+      const activeChar = pState.activeChar || 'hero';
+      // Kai (Mirror-World Born): Reversed Movement Controls (Left<->Right, Up<->Down), rewarded with 1.55x ATK!
+      const ctrlSign = activeChar === 'archer' ? -1 : 1;
+      const mx = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * ctrlSign;
+      const my = ((k.down ? 1 : 0) - (k.up ? 1 : 0)) * ctrlSign;
       const hasSprint = pState.relics.includes('sprint');
-      // Always allow Sprint via Shift / R key! Sprint relic boosts top speed even further!
-      const speed = k.sprint ? (hasSprint ? 365 : 325) : hasSprint ? 255 : 220;
+      const boardMult = pState.hasHoverboard && ridingBoardRef.current ? 1.58 : 1;
+      // Always allow Sprint via CapsLock / R key! Hoverboard (V) multiplies speed by 1.58x once unlocked via 'item'!
+      const speed = (k.sprint ? (hasSprint ? 365 : 325) : hasSprint ? 255 : 220) * boardMult;
+      if (pState.hasHoverboard && ridingBoardRef.current && (mx !== 0 || my !== 0) && Math.random() < 0.45) {
+        sim.dustParticles.push({
+          x: sim.px + sim.pw / 2 + (Math.random() - 0.5) * 14,
+          y: sim.py + sim.ph + 2,
+          vx: -mx * 45 + (Math.random() - 0.5) * 20,
+          vy: -my * 45 + (Math.random() - 0.5) * 20,
+          size: 5,
+          life: 0.34,
+          color: Math.random() > 0.5 ? '#38bdf8' : '#fde047',
+        });
+      }
 
       if (mx !== 0 || my !== 0) {
         if (mx !== 0) {
@@ -1327,9 +1660,47 @@ export default function UmrpgPage({ playerName = '' }) {
         } else {
           sim.facingY = my;
         }
+        // ===== 이상한 짓 비밀 엔딩 ①: 제자리 빙글빙글 30바퀴 회전 감지!! =====
+        const dirBit = my < 0 ? 1 : mx > 0 ? 2 : my > 0 ? 4 : mx < 0 ? 8 : 0;
+        if (dirBit) {
+          sim.spinDecayTimer = 2.8;
+          if (dirBit !== sim.lastDirBit) {
+            sim.lastDirBit = dirBit;
+            sim.spinDirMask = (sim.spinDirMask || 0) | dirBit;
+            if (sim.spinDirMask === 15) {
+              sim.spinDirMask = 0;
+              sim.spinTurns = (sim.spinTurns || 0) + 1;
+              const sp = sim.spinTurns;
+              soundEngine.sfx(sp % 5 === 0 ? 'modeShift' : 'graze');
+              if (sp >= 30) {
+                triggerWeirdSecretEnding(
+                  'dizzy',
+                  'ending_dizzy',
+                  '🌀 30바퀴 연속 회전 달성!! [인간 팽이 토네이도] 이상한 비밀 엔딩 발동!!'
+                );
+                return;
+              } else if (sp === 5) {
+                showToast('💫 리키: "어... 왜 제자리에서 계속 빙글빙글 돌고 있지?! (5/30바퀴)"', 2600);
+              } else if (sp === 10) {
+                showToast('💫 류나: "잠깐, 어지러워!! 왜 갑자기 팽이처럼 도는 거야?! (10/30바퀴)"', 2600);
+              } else if (sp === 15) {
+                showToast('💫 카이: "야!! 나 거울 반전 조작이라 더 어지럽다고!! 멈춰!! (15/30바퀴)"', 2800);
+              } else if (sp === 20) {
+                showToast('🌪️ 발밑에 거대한 돌돌이 회오리바람이 생기기 시작했다!! (20/30바퀴)', 2800);
+              } else if (sp === 25) {
+                showToast('🌪️ 괴한 (멀리서): "저 녀석 왜 싸우러 안 오고 혼자 토네이도를 만들고 있냐?!" (25/30바퀴)', 3000);
+              }
+            }
+          }
+        }
+      } else if (sim.spinDecayTimer > 0) {
+        sim.spinDecayTimer = Math.max(0, sim.spinDecayTimer - dt);
+        if (sim.spinDecayTimer <= 0) {
+          sim.spinTurns = 0;
+          sim.spinDirMask = 0;
+        }
       }
 
-      const activeChar = pState.activeChar || 'hero';
       const activeBarriers = (room.barriers || []).filter((b) => !isBarrierOpen(b, pState));
       const activeBridges = (room.bridges || []).filter(
         (br) => !br.requiredTarget || (pState.activatedTargets || []).includes(br.requiredTarget)
@@ -1337,7 +1708,7 @@ export default function UmrpgPage({ playerName = '' }) {
       const isOnLightBridge = (x, y) =>
         activeBridges.some((br) => rectsOverlap(x + 4, y + 4, sim.pw - 8, sim.ph - 8, br.x, br.y, br.w, br.h));
 
-      // ===== FIELD SPECIAL ACTION KEY (F / E): BLINK / GRAPPLE / OBJECT STRIKE / BOW ARROW! =====
+      // ===== ZONE-RESTRICTED FIELD SPECIAL ACTION KEY (F / E)! =====
       if (jp.fieldSkill) {
         const pcx = sim.px + sim.pw / 2;
         const pcy = sim.py + sim.ph / 2;
@@ -1348,9 +1719,21 @@ export default function UmrpgPage({ playerName = '' }) {
         const ndy = dirY / dLen;
 
         if (activeChar === 'mage') {
-          // ✨ Luna: Short Blink Teleport (passes over lasers, thin walls & gaps!)
-          if (sim.blinkCd <= 0) {
-            const maxDist = 152;
+          // ✨ Ryuna: Short Blink Teleport — ONLY usable in Blink/Laser/Chasm/Conveyor zones!
+          const inBlinkZone =
+            (room.blinkZones || []).some((z) => rectsOverlap(sim.px - 24, sim.py - 24, sim.pw + 48, sim.ph + 48, z.x, z.y, z.w, z.h)) ||
+            (room.lasers || []).some((lz) => {
+              const lx = lz.moveAxis === 'x' ? lz.x + Math.sin(sim.time * (lz.moveSpeed || 1.6)) * (lz.moveRange || 140) : lz.x;
+              return Math.abs(pcx - (lx + lz.w / 2)) < 175 && Math.abs(pcy - (lz.y + lz.h / 2)) < lz.h / 2 + 70;
+            }) ||
+            (room.chasms || []).some((c) => pcx >= c.x - 155 && pcx <= c.x + c.w + 155 && pcy >= c.y - 60 && pcy <= c.y + c.h + 60) ||
+            (room.conveyors || []).some((cv) => rectsOverlap(sim.px - 50, sim.py - 40, sim.pw + 100, sim.ph + 80, cv.x, cv.y, cv.w, cv.h));
+
+          if (!inBlinkZone) {
+            soundEngine.sfx('menuMove');
+            showToast('✨ 류나의 순간이동(F)은 레이저·틈새·움직이는 바닥·별빛 도약 구간에서만 쓸 수 있습니다!', 2200);
+          } else if (sim.blinkCd <= 0) {
+            const maxDist = 160;
             let bestX = sim.px;
             let bestY = sim.py;
             for (let dist = maxDist; dist >= 36; dist -= 12) {
@@ -1378,8 +1761,12 @@ export default function UmrpgPage({ playerName = '' }) {
             soundEngine.sfx('modeShift');
           }
         } else if (activeChar === 'archer') {
-          // 🏹 Kai: Shoot Magic Arrow to hit Bow Targets (🎯) and create Light Bridges / Secret Paths!
-          if (sim.arrowCd <= 0) {
+          // 🏹 Kai: Shoot Magic Arrow — ONLY usable inside Bow Target shooting zones!
+          const nearTarget = (room.bowTargets || []).some((tgt) => Math.hypot(pcx - tgt.x, pcy - tgt.y) < 460);
+          if (!nearTarget) {
+            soundEngine.sfx('menuMove');
+            showToast('🎯 카이의 활 사격(F)은 [🎯 활 과녁] 근처 사격 구간에서만 사용할 수 있습니다!', 2200);
+          } else if (sim.arrowCd <= 0) {
             sim.arrows.push({
               x: pcx + ndx * 16,
               y: pcy + ndy * 16,
@@ -1391,8 +1778,8 @@ export default function UmrpgPage({ playerName = '' }) {
             soundEngine.sfx('dash');
           }
         } else {
-          // 🔨 Hero: 1) Strike Object Launch! 2) Grappling Hook Swing! 3) Melee Swing!
-          const nearObj = (room.strikeObjects || []).find((o) => Math.hypot(pcx - o.x, pcy - o.y) < 82);
+          // 🔨 Hero: ONLY usable in Strike Object or Grappling Hook zones!
+          const nearObj = (room.strikeObjects || []).find((o) => Math.hypot(pcx - o.x, pcy - o.y) < 88);
           if (nearObj) {
             const lx = nearObj.launchDx !== undefined ? nearObj.launchDx : ndx;
             const ly = nearObj.launchDy !== undefined ? nearObj.launchDy : ndy;
@@ -1419,8 +1806,8 @@ export default function UmrpgPage({ playerName = '' }) {
               soundEngine.sfx('jump');
               showToast('🪝 그래플링 훅 스윙!!', 1400);
             } else {
-              sim.swingFx = { x: pcx + ndx * 26, y: pcy + ndy * 26, facing: sim.facing, life: 0.22 };
-              soundEngine.sfx('attackHit');
+              soundEngine.sfx('menuMove');
+              showToast('🪝 리키의 특수 능력(F)은 갈고리 앵커나 🔨 탄성 오브제 구간에서만 사용할 수 있습니다!', 2200);
             }
           }
         }
@@ -1564,30 +1951,75 @@ export default function UmrpgPage({ playerName = '' }) {
       }
 
       // Record Deltarune caterpillar follower trail when moved!
-      if (Math.hypot(sim.px - prevPx, sim.py - prevPy) > 1.2) {
+      const leaderMoved = Math.hypot(sim.px - prevPx, sim.py - prevPy) > 1.2;
+      if (leaderMoved) {
         sim.trail = sim.trail || [];
         sim.trail.unshift({ x: sim.px, y: sim.py, facing: sim.facing });
-        if (sim.trail.length > 36) sim.trail.length = 36;
+        if (sim.trail.length > 48) sim.trail.length = 48;
       }
 
-      // Smoothly interpolate Deltarune caterpillar followers toward trail waypoints!
+      // Smoothly line up party members WITHOUT ever overlapping — even when standing completely still!
       sim.followerPos = sim.followerPos || {};
       const flwList = (pState.party || ['hero']).filter((id) => id !== activeChar);
+      const lineDir = sim.facing >= 0 ? -1 : 1; // Line up cleanly behind the leader!
+      let prevSlotX = sim.px;
+      let prevSlotY = sim.py;
       flwList.forEach((fId, idx) => {
-        const target = (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 10)] || {
-          x: sim.px - (idx + 1) * 28,
-          y: sim.py,
-          facing: sim.facing,
-        };
-        const cur = sim.followerPos[fId] || { x: target.x, y: target.y, facing: target.facing, speed: 0 };
+        const lineX = Math.max(54, Math.min(room.width - 54 - sim.pw, sim.px + lineDir * (idx + 1) * 46));
+        const lineY = Math.max(60, Math.min(room.height - 60 - sim.ph, sim.py + (idx % 2 === 0 ? 3 : -3)));
+        const trailCandidate = (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 14)];
+        const trailFarEnough =
+          trailCandidate &&
+          Math.hypot(trailCandidate.x - prevSlotX, trailCandidate.y - prevSlotY) >= 38 &&
+          Math.hypot(trailCandidate.x - sim.px, trailCandidate.y - sim.py) >= (idx + 1) * 34;
+
+        const target = leaderMoved && trailFarEnough
+          ? trailCandidate
+          : { x: lineX, y: lineY, facing: sim.facing };
+
+        const cur = sim.followerPos[fId] || { x: lineX, y: lineY, facing: sim.facing, speed: 0 };
         const dx = target.x - cur.x;
         const dy = target.y - cur.y;
-        const fBlend = 1 - Math.exp(-11 * dt);
+        const fBlend = 1 - Math.exp(-10 * dt);
         cur.x += dx * fBlend;
         cur.y += dy * fBlend;
         cur.speed = Math.hypot(dx, dy);
         if (Math.abs(dx) > 1.2) cur.facing = dx >= 0 ? 1 : -1;
+        else if (!leaderMoved) cur.facing = sim.facing;
         sim.followerPos[fId] = cur;
+        prevSlotX = target.x;
+        prevSlotY = target.y;
+      });
+
+      // Autonomous Solo Personality Actions (주인공들의 단독행동 모션!)
+      sim.soloBehaviors = sim.soloBehaviors || {};
+      const soloScripts = {
+        hero: ['으쌰! 🔨', '돌돌이 체크! ✨', '엄마 조금만! 💪'],
+        mage: ['반짝반짝... ✨', '마력 정리 중~ 🌙', '흥흥~ 🎵'],
+        archer: ['거울 반짝... 🪞', '활시위 점검! 🏹', '멋지군! 💎'],
+      };
+      (pState.party || ['hero']).forEach((mId, mIdx) => {
+        const sb = sim.soloBehaviors[mId] || {
+          cd: 2.2 + mIdx * 1.4,
+          timer: 0,
+          text: '',
+          offsetX: 0,
+          offsetY: 0,
+        };
+        if (sb.timer > 0) {
+          sb.timer = Math.max(0, sb.timer - dt);
+        } else {
+          sb.cd -= dt;
+          if (sb.cd <= 0) {
+            const pool = soloScripts[mId] || soloScripts.hero;
+            sb.text = pool[Math.floor(Math.random() * pool.length)];
+            sb.timer = 1.75;
+            sb.cd = 4.2 + Math.random() * 3.2;
+            sb.offsetX = (Math.random() - 0.5) * 14;
+            sb.offsetY = (Math.random() - 0.5) * 8;
+          }
+        }
+        sim.soloBehaviors[mId] = sb;
       });
 
       // Top-Down Blue (hurts if moving!) & Orange (hurts if NOT moving!) Lasers!
@@ -1885,16 +2317,23 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
-      // 4.5 Companion Recruitment NPCs, Shopkeeper & Peaceful / Void NPCs ([Enter])
+      // 4.5 Companion Recruitment NPCs, Hidden Bosses, Shopkeeper & Peaceful / Void NPCs ([Enter])
       for (const npc of room.npcs || []) {
         if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
         const targetY = npc.interactY ?? npc.y;
-        const reach = npc.isShopkeeper ? 92 : 76;
+        const reach = npc.isShopkeeper ? 92 : npc.isHiddenBoss ? 86 : 76;
         if (Math.hypot(pcx - npc.x, pcy - targetY) < reach) {
+          const hbDefeated = npc.isHiddenBoss && (pState.defeatedAmbushes || []).includes(npc.id);
           sim.nearbyPrompt = {
             x: npc.x,
-            y: npc.y - 38,
-            label: npc.isShopkeeper
+            y: npc.y - 42,
+            label: npc.isTransportStation
+              ? '[Enter] 🚂 별빛 차원 열차 탑승 (챕터 고속 이동!)'
+              : npc.isHiddenBoss
+              ? hbDefeated
+                ? `[Enter] 🏆 히든 보스 재도전: ${npc.name}`
+                : `[Enter] 👑 히든 보스 도전!! ${npc.name}`
+              : npc.isShopkeeper
               ? '[Enter] 🏪 차원 상점 열기 (구매 · 대화)'
               : npc.recruitMember
               ? `[Enter] ✨ 동료 [${npc.name}] 합류!`
@@ -1903,6 +2342,24 @@ export default function UmrpgPage({ playerName = '' }) {
               : `[Enter] 💬 ${npc.name}와 대화`,
           };
           if (jp.interact) {
+            if (npc.isTransportStation) {
+              soundEngine.sfx('menuSelect');
+              setTransportOpen(true);
+              return;
+            }
+            if (npc.isHiddenBoss && npc.hiddenBossId) {
+              soundEngine.ensureContext();
+              soundEngine.sfx('modeShift');
+              const b = createBattleState(npc.hiddenBossId, pState, npc.id);
+              battleRef.current = b;
+              setBattleMenuIdx(0);
+              setBattleSubIdx(0);
+              setScreen('battle');
+              soundEngine.playBgm(b.enemy.bgm || 'battle_boss');
+              syncBattleUi();
+              syncHud();
+              return;
+            }
             if (npc.isShopkeeper) {
               soundEngine.sfx('menuSelect');
               const isGeno = getPlayerRoute(pState) === 'genocide';
@@ -2154,7 +2611,9 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
-      const moveX = (k.right ? 1 : 0) - (k.left ? 1 : 0);
+      const activeChar = pState.activeChar || 'hero';
+      // Kai (Mirror-World Born): Reversed Horizontal Movement in Side-View too!
+      const moveX = ((k.right ? 1 : 0) - (k.left ? 1 : 0)) * (activeChar === 'archer' ? -1 : 1);
       if (moveX !== 0) sim.facing = moveX;
       if (sim.blinkCd > 0) sim.blinkCd = Math.max(0, sim.blinkCd - dt);
       if (sim.swingFx) {
@@ -2165,19 +2624,27 @@ export default function UmrpgPage({ playerName = '' }) {
         .map((fx) => ({ ...fx, life: fx.life - dt }))
         .filter((fx) => fx.life > 0);
 
-      const activeChar = pState.activeChar || 'hero';
-
-      // Side-View Field Special Ability (F / E): Blink / Grappling Hook Swing / Object Strike Launch / Bow Hop!
+      // Side-View Zone-Restricted Field Special Ability (F / E)!
       if (jp.fieldSkill) {
         const scx = sim.px + sim.pw / 2;
         const scy = sim.sideY + sim.sidePh / 2;
-        if (activeChar === 'mage' && sim.blinkCd <= 0) {
-          sim.blinkFx.push({ x: scx, y: scy, life: 0.35, color: '#c084fc' });
-          sim.px = Math.max(52, Math.min(room.width - 52 - sim.pw, sim.px + sim.facing * 148));
-          sim.vy = Math.min(sim.vy, -120);
-          sim.blinkFx.push({ x: sim.px + sim.pw / 2, y: sim.sideY + sim.sidePh / 2, life: 0.35, color: '#38bdf8' });
-          sim.blinkCd = 0.72;
-          soundEngine.sfx('modeShift');
+        if (activeChar === 'mage') {
+          const inSideBlink =
+            !sim.grounded ||
+            (sv.saws || []).some((s) => Math.hypot(scx - s.x, scy - s.y) < 170) ||
+            (sv.jumpOrbs || []).some((o) => Math.hypot(scx - o.x, scy - o.y) < 170) ||
+            (sv.windZones || []).some((w) => scx >= w.x - 100 && scx <= w.x + w.w + 100);
+          if (!inSideBlink) {
+            soundEngine.sfx('menuMove');
+            showToast('✨ 류나의 순간이동(F)은 공중·톱날·상승기류·크리스탈 구간에서만 쓸 수 있습니다!', 2000);
+          } else if (sim.blinkCd <= 0) {
+            sim.blinkFx.push({ x: scx, y: scy, life: 0.35, color: '#c084fc' });
+            sim.px = Math.max(52, Math.min(room.width - 52 - sim.pw, sim.px + sim.facing * 148));
+            sim.vy = Math.min(sim.vy, -120);
+            sim.blinkFx.push({ x: sim.px + sim.pw / 2, y: sim.sideY + sim.sidePh / 2, life: 0.35, color: '#38bdf8' });
+            sim.blinkCd = 0.72;
+            soundEngine.sfx('modeShift');
+          }
         } else if (activeChar === 'hero') {
           const nearObj = (sv.strikeObjects || []).find((o) => Math.hypot(scx - o.x, scy - o.y) < 82);
           if (nearObj) {
@@ -2205,14 +2672,19 @@ export default function UmrpgPage({ playerName = '' }) {
               sim.grounded = false;
               soundEngine.sfx('jump');
             } else {
-              sim.swingFx = { x: scx + sim.facing * 28, y: scy, facing: sim.facing, life: 0.22 };
-              soundEngine.sfx('attackHit');
+              soundEngine.sfx('menuMove');
+              showToast('🪝 리키의 능력(F)은 갈고리 앵커·🔨 타격 오브제 근처 구간에서만 쓸 수 있습니다!', 2000);
             }
           }
         } else if (activeChar === 'archer') {
-          sim.vy = Math.min(sim.vy, -240);
-          sim.blinkFx.push({ x: scx + sim.facing * 26, y: scy, life: 0.25, color: '#4ade80' });
-          soundEngine.sfx('dash');
+          if (!sim.grounded) {
+            sim.vy = Math.min(sim.vy, -240);
+            sim.blinkFx.push({ x: scx + sim.facing * 26, y: scy, life: 0.25, color: '#4ade80' });
+            soundEngine.sfx('dash');
+          } else {
+            soundEngine.sfx('menuMove');
+            showToast('🏹 카이의 옆면 능력(F)은 공중 도약 구간에서 사용하세요! (탑다운은 🎯 과녁 구간)', 2000);
+          }
         }
       }
 
@@ -2870,14 +3342,46 @@ export default function UmrpgPage({ playerName = '' }) {
         ctx.restore();
       }
 
-      // Peaceful Epilogue / Void / Companion Recruitment NPCs & World Restore Altar
+      // Peaceful Epilogue / Void / Companion Recruitment / Hidden Boss NPCs & World Restore Altar
       for (const npc of room.npcs || []) {
         if (npc.recruitMember && (pState.party || []).includes(npc.recruitMember)) continue;
-        const isBig = ['washer', 'clockknight', 'pylon', 'ally_mage', 'ally_archer'].includes(npc.sprite);
-        const sc = npc.sprite === 'relic_orb' ? 4 : isBig ? 2.4 : 3.2;
+        const isBig = ['washer', 'clockknight', 'pylon', 'ally_mage', 'ally_archer', 'lab_core', 'shadow_self', 'mana_entity', 'mom_boss', 'ryuna_monster'].includes(npc.sprite);
+        const sc = npc.sprite === 'relic_orb' ? 4 : isBig ? 2.2 : 3.2;
         const pxSize = (npc.sprite === 'relic_orb' ? 10 : isBig ? 24 : 16) * sc;
         const bob = Math.sin(sim.time * 3.5 + npc.x) * 3;
-        if (npc.isWorldRestore || npc.recruitMember) {
+        const hbCleared = npc.isHiddenBoss && (pState.defeatedAmbushes || []).includes(npc.id);
+        if (npc.isHiddenBoss) {
+          ctx.save();
+          const pulse = 36 + Math.sin(sim.time * 6) * 5;
+          ctx.fillStyle = hbCleared
+            ? `rgba(74, 222, 128, ${0.22 + Math.sin(sim.time * 4) * 0.08})`
+            : `rgba(245, 158, 11, ${0.26 + Math.sin(sim.time * 5.5) * 0.1})`;
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, pulse, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = hbCleared ? '#4ade80' : '#f43f5e';
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash([7, 5]);
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, pulse + 8, sim.time * 1.4, sim.time * 1.4 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (npc.isTransportStation) {
+          ctx.save();
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.22 + Math.sin(sim.time * 5) * 0.08})`;
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, 34, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#fde047';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(npc.x, npc.y, 40, -sim.time * 1.6, -sim.time * 1.6 + Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+          ctx.restore();
+        } else if (npc.isWorldRestore || npc.recruitMember) {
           ctx.fillStyle = npc.recruitMember
             ? `rgba(192, 132, 252, ${0.26 + Math.sin(sim.time * 5) * 0.1})`
             : `rgba(250, 204, 21, ${0.25 + Math.sin(sim.time * 5) * 0.1})`;
@@ -2903,12 +3407,30 @@ export default function UmrpgPage({ playerName = '' }) {
         }
         ctx.font = `12px ${FONT_8BIT}`;
         ctx.textAlign = 'center';
-        ctx.fillStyle = npc.recruitMember ? '#f0abfc' : npc.isWorldRestore ? '#fde047' : '#e2e8f0';
-        ctx.fillText(npc.recruitMember ? `✨ 동료 합류: ${npc.name}` : npc.name, npc.x, npc.y - 34);
+        ctx.fillStyle = npc.isHiddenBoss
+          ? hbCleared
+            ? '#86efac'
+            : '#fde047'
+          : npc.recruitMember
+          ? '#f0abfc'
+          : npc.isWorldRestore
+          ? '#fde047'
+          : '#e2e8f0';
+        ctx.fillText(
+          npc.isHiddenBoss
+            ? hbCleared
+              ? `🏆 ${npc.name} (격파)`
+              : npc.name
+            : npc.recruitMember
+            ? `✨ 동료 합류: ${npc.name}`
+            : npc.name,
+          npc.x,
+          npc.y - 38
+        );
       }
 
       for (const p of sim.dustParticles) {
-        ctx.fillStyle = '#e2e8f0';
+        ctx.fillStyle = p.color || '#e2e8f0';
         ctx.globalAlpha = Math.max(0, p.life * 2.5);
         ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
       }
@@ -2970,25 +3492,45 @@ export default function UmrpgPage({ playerName = '' }) {
         ctx.restore();
       }
 
-      // Smoothly Interpolated Deltarune Caterpillar Party Followers!
+      // Smoothly Lined-Up Deltarune Party Followers + Autonomous Solo Personality Actions!
       const activeChar = pState.activeChar || 'hero';
       const followers = (pState.party || ['hero']).filter((id) => id !== activeChar);
       followers.forEach((fId, idx) => {
-        const slot = sim.followerPos?.[fId] || (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 10)];
+        const slot = sim.followerPos?.[fId] || (sim.trail || [])[Math.min((sim.trail?.length || 1) - 1, (idx + 1) * 14)];
         if (!slot) return;
         const fMoving = (slot.speed || 0) > 2.2;
+        const sb = sim.soloBehaviors?.[fId];
+        const doingSolo = !fMoving && sb && sb.timer > 0;
+        const soloHop = doingSolo ? -Math.abs(Math.sin(sim.time * 8 + idx)) * 7 : 0;
         const fFrame = Math.floor(sim.animTimer * 10 + idx * 2) % 4;
-        const fPose = sim.cheerTimer > 0 ? 'cheer' : fMoving ? ['walk1', 'walk2', 'walk3', 'walk2'][fFrame] : 'idle';
+        const fPose = sim.cheerTimer > 0 ? 'cheer' : doingSolo ? 'cheer' : fMoving ? ['walk1', 'walk2', 'walk3', 'walk2'][fFrame] : 'idle';
         ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
         ctx.beginPath();
         ctx.ellipse(slot.x + sim.pw / 2, slot.y + sim.ph, 14, 5, 0, 0, Math.PI * 2);
         ctx.fill();
-        drawPartyMemberSprite(ctx, fId, slot.x - 10, slot.y - 18, 2.85, slot.facing < 0, {
+        drawPartyMemberSprite(ctx, fId, slot.x - 10, slot.y - 18 + soloHop, 2.85, slot.facing < 0, {
           pose: fPose,
-          speedRatio: fMoving ? Math.min(1, (slot.speed || 0) / 14) : 0.12,
+          speedRatio: fMoving ? Math.min(1, (slot.speed || 0) / 14) : 0.14,
           time: sim.time + (idx + 1) * 0.9,
+          expr: doingSolo ? 'happy' : 'normal',
           monsterStage: getMonsterStage(pState),
         });
+        if (doingSolo && sb.text) {
+          ctx.save();
+          ctx.font = `10px ${FONT_8BIT}`;
+          const tw = ctx.measureText(sb.text).width + 12;
+          const bxS = Math.round(slot.x + sim.pw / 2 - tw / 2);
+          const byS = Math.round(slot.y - 36 + soloHop);
+          ctx.fillStyle = 'rgba(7, 10, 24, 0.85)';
+          ctx.fillRect(bxS, byS, Math.round(tw), 18);
+          ctx.strokeStyle = fId === 'mage' ? '#c084fc' : fId === 'archer' ? '#4ade80' : '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bxS, byS, Math.round(tw), 18);
+          ctx.fillStyle = '#f8fafc';
+          ctx.textAlign = 'center';
+          ctx.fillText(sb.text, Math.round(slot.x + sim.pw / 2), byS + 13);
+          ctx.restore();
+        }
       });
 
       const shockHop = sim.ambushSeq ? -Math.sin(Math.min(1, sim.ambushSeq.timer * 5) * Math.PI) * 16 : 0;
@@ -3000,19 +3542,45 @@ export default function UmrpgPage({ playerName = '' }) {
       const k = keysRef.current;
       const actualSpeed = Math.hypot(sim.tdVx || 0, sim.tdVy || 0);
       const moving = actualSpeed > 18 || k.left || k.right || k.up || k.down;
+      const leaderSb = sim.soloBehaviors?.[activeChar];
+      const leaderSolo = !moving && !sim.ambushSeq && leaderSb && leaderSb.timer > 0;
+      const leaderSoloHop = leaderSolo ? -Math.abs(Math.sin(sim.time * 8)) * 6 : 0;
       let pose = 'idle';
       let heroExpr = 'normal';
       if (sim.ambushSeq) { pose = 'shock'; heroExpr = 'shock'; }
       else if (sim.hurtCooldown > 0.35) { pose = 'hurt'; heroExpr = 'hurt'; }
       else if (sim.cheerTimer > 0) { pose = 'cheer'; heroExpr = 'happy'; }
+      else if (leaderSolo) { pose = 'cheer'; heroExpr = 'happy'; }
       else if (moving) {
         const f = Math.floor(sim.animTimer * 10) % 4;
         pose = ['walk1', 'walk2', 'walk3', 'walk2'][f];
       }
       const breathe = moving || sim.ambushSeq ? 0 : Math.sin(sim.time * 3.5) * 0.03;
       const tdBlink = sim.hurtCooldown > 0 && Math.floor(sim.hurtCooldown * 18) % 2 === 0;
+      const onHoverboard = Boolean(pState.hasHoverboard) && ridingBoardRef.current && !sim.ambushSeq;
+      const hoverLift = onHoverboard ? -7 + Math.sin(sim.time * 10) * 2.5 : 0;
       if (!tdBlink) {
-        drawPartyMemberSprite(ctx, activeChar, sim.px - 10, sim.py - 18 + shockHop, 3, sim.facing < 0, {
+        if (onHoverboard) {
+          // 🛹 Sleek Pixel Magic Hoverboard underneath the active character!
+          const hbX = Math.round(sim.px + sim.pw / 2);
+          const hbY = Math.round(sim.py + sim.ph + hoverLift + 2);
+          ctx.save();
+          // Glowing cyan thruster shadow beneath hoverboard
+          ctx.fillStyle = `rgba(56, 189, 248, ${0.42 + Math.sin(sim.time * 16) * 0.16})`;
+          ctx.beginPath();
+          ctx.ellipse(hbX, hbY + 7, 22, 6, 0, 0, Math.PI * 2);
+          ctx.fill();
+          // Board deck
+          ctx.fillStyle = '#0ea5e9';
+          ctx.fillRect(hbX - 20, hbY - 3, 40, 7);
+          ctx.fillStyle = '#fde047';
+          ctx.fillRect(hbX - 14, hbY - 2, 28, 3);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(hbX - 20, hbY - 3, 40, 7);
+          ctx.restore();
+        }
+        drawPartyMemberSprite(ctx, activeChar, sim.px - 10, sim.py - 18 + shockHop + leaderSoloHop + hoverLift, 3, sim.facing < 0, {
           pose,
           scaleX: (1 - breathe) * (sim.tdSquashX || 1),
           scaleY: (1 + breathe) * (sim.tdSquashY || 1),
@@ -3027,6 +3595,44 @@ export default function UmrpgPage({ playerName = '' }) {
           expr: heroExpr,
           monsterStage: getMonsterStage(pState),
         });
+        // 🌀 Dizzy Spin Tornado FX & Live Counter when spinning in circles (2..30 spins!)
+        if ((sim.spinTurns || 0) >= 2) {
+          const sp = sim.spinTurns;
+          const cxP = Math.round(sim.px + sim.pw / 2);
+          const cyP = Math.round(sim.py + sim.ph / 2);
+          ctx.save();
+          ctx.strokeStyle = sp >= 20 ? '#f43f5e' : '#38bdf8';
+          ctx.lineWidth = sp >= 15 ? 3 : 2;
+          ctx.beginPath();
+          ctx.ellipse(cxP, cyP + 16, 22 + sp * 0.8, 8 + sp * 0.25, 0, sim.time * 12, sim.time * 12 + Math.PI * 1.5);
+          ctx.stroke();
+          for (let st = 0; st < 3; st++) {
+            const a = sim.time * 9 + st * ((Math.PI * 2) / 3);
+            ctx.fillStyle = st === 0 ? '#fde047' : '#e879f9';
+            ctx.fillRect(Math.round(cxP + Math.cos(a) * 18), Math.round(sim.py - 22 + Math.sin(a) * 5), 4, 4);
+          }
+          ctx.font = `11px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = sp >= 20 ? '#fda4af' : '#fef08a';
+          ctx.fillText(`🌀 ${sp}/30바퀴!`, cxP, Math.round(sim.py - 28));
+          ctx.restore();
+        }
+        if (leaderSolo && leaderSb.text) {
+          ctx.save();
+          ctx.font = `10px ${FONT_8BIT}`;
+          const tw = ctx.measureText(leaderSb.text).width + 12;
+          const bxS = Math.round(sim.px + sim.pw / 2 - tw / 2);
+          const byS = Math.round(sim.py - 40 + leaderSoloHop);
+          ctx.fillStyle = 'rgba(7, 10, 24, 0.85)';
+          ctx.fillRect(bxS, byS, Math.round(tw), 18);
+          ctx.strokeStyle = activeChar === 'mage' ? '#c084fc' : activeChar === 'archer' ? '#4ade80' : '#facc15';
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(bxS, byS, Math.round(tw), 18);
+          ctx.fillStyle = '#fef08a';
+          ctx.textAlign = 'center';
+          ctx.fillText(leaderSb.text, Math.round(sim.px + sim.pw / 2), byS + 13);
+          ctx.restore();
+        }
       }
 
       if (sim.ambushSeq) {
@@ -3374,6 +3980,71 @@ export default function UmrpgPage({ playerName = '' }) {
         }
       }
 
+      if (sim.trainRideSeq) {
+        // ===== 🚂 별빛 차원 급행열차 고속 이동 애니메이션!! =====
+        const tr = sim.trainRideSeq;
+        const prog = Math.min(1, tr.timer / Math.max(0.01, tr.duration));
+        const alpha = prog < 0.18 ? prog / 0.18 : prog > 0.82 ? (1 - prog) / 0.18 : 1;
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
+        ctx.fillStyle = '#050819';
+        ctx.fillRect(0, 0, vw, vh);
+        // Zooming starfield speed-lines!
+        for (let s = 0; s < 32; s++) {
+          const sx = (((s * 113 - tr.timer * (520 + (s % 4) * 180)) % (vw + 80)) + (vw + 80)) % (vw + 80) - 40;
+          const sy = (s * 49) % vh;
+          ctx.fillStyle = s % 3 === 0 ? '#fde047' : s % 2 === 0 ? '#38bdf8' : '#e879f9';
+          ctx.fillRect(Math.round(sx), Math.round(sy), 18 + (s % 3) * 14, 2);
+        }
+        // Luminous neon railroad track
+        const trackY = Math.round(vh * 0.62);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(0, trackY, vw, 4);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(0, trackY + 8, vw, 2);
+        // Pixel Starlight Express Train zooming across screen!
+        const trainX = Math.round(-280 + prog * (vw + 560));
+        const trainY = trackY - 64 + Math.sin(tr.timer * 24) * 2;
+        // Trailing car
+        ctx.fillStyle = '#1e3a8a';
+        ctx.fillRect(trainX - 132, trainY + 12, 122, 46);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(trainX - 132, trainY + 12, 122, 46);
+        ctx.fillStyle = '#fef08a';
+        for (let wIdx = 0; wIdx < 3; wIdx++) ctx.fillRect(trainX - 118 + wIdx * 36, trainY + 22, 22, 16);
+        // Engine locomotive
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(trainX, trainY, 148, 58);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(trainX + 10, trainY + 6, 128, 12);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(trainX + 132, trainY + 24, 22, 16);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(trainX, trainY, 148, 58);
+        // Wheels
+        ctx.fillStyle = '#facc15';
+        for (const wx of [-104, -38, 28, 76, 120]) {
+          ctx.beginPath();
+          ctx.arc(trainX + wx, trackY - 3, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        // Party riding excitedly on the Starlight Express!
+        drawHeroWithExpression(ctx, trainX + 34, trainY - 46, 3.1, false, { pose: 'cheer', expr: 'happy', time: tr.timer * 4 });
+        // Destination arrival banner
+        ctx.fillStyle = 'rgba(7, 10, 24, 0.92)';
+        ctx.fillRect(Math.round(vw / 2 - 220), Math.round(vh * 0.28), 440, 48);
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(Math.round(vw / 2 - 220), Math.round(vh * 0.28), 440, 48);
+        ctx.fillStyle = '#fef08a';
+        ctx.font = `bold 16px ${FONT_8BIT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText(`🚂 별빛 차원 열차 이동 중 → ${tr.targetName}`, Math.round(vw / 2), Math.round(vh * 0.28 + 30));
+        ctx.restore();
+      }
+
       if (sim.fadeAlpha > 0) {
         ctx.fillStyle = `rgba(5, 7, 15, ${sim.fadeAlpha})`;
         ctx.fillRect(0, 0, vw, vh);
@@ -3403,7 +4074,242 @@ export default function UmrpgPage({ playerName = '' }) {
         cKey === 'ending_pacifist' && scene.bg === 'living' ? 0 :
         getMonsterStage(playerStateRef.current);
 
-      if (scene.partyCheer) {
+      if (scene.dizzyScene) {
+        // ===== 이상한 비밀 엔딩 ①: 제자리 30바퀴 인간 팽이 토네이도 애니메이션!! =====
+        const beat = scene.dizzyScene;
+        ctx.save();
+        if (beat === 'spin' || beat === 'tornado' || beat === 'crash_villain') {
+          // Giant spinning tornado funnel rings!
+          const tx = beat === 'crash_villain' ? cx + 80 : cx;
+          for (let ring = 0; ring < 9; ring++) {
+            const ry = floorY - 22 - ring * 24;
+            const rw = 24 + ring * 16 + Math.sin(time * 16 + ring) * 8;
+            ctx.strokeStyle = ring % 2 === 0 ? '#38bdf8' : '#fde047';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.ellipse(tx, ry, rw, 10, 0, time * 14 + ring, time * 14 + ring + Math.PI * 1.5);
+            ctx.stroke();
+          }
+          // Hero spinning wildly inside tornado!
+          const spinFlip = Math.floor(time * 18) % 2 === 0;
+          drawHeroWithExpression(ctx, tx - 40, floorY - 140 + Math.sin(time * 12) * 18, 5, spinFlip, { pose: 'fly', expr: 'shock', time });
+          if (beat === 'tornado') {
+            drawPartyMemberSprite(ctx, 'mage', tx - 140, floorY - 180 + Math.cos(time * 10) * 20, 4.2, false, { pose: 'jump', time });
+            drawPartyMemberSprite(ctx, 'archer', tx + 75, floorY - 170 + Math.sin(time * 10) * 20, 4.2, true, { pose: 'jump', time });
+          }
+          if (beat === 'crash_villain') {
+            drawPixelSprite(ctx, 'villain', 'villain', cx + 165, floorY - 125 + Math.sin(time * 22) * 10, 5.2, true, { rotation: Math.sin(time * 14) * 0.45 });
+          }
+        } else {
+          // Dizzy happy reunion at home with Mom!
+          drawPixelSprite(ctx, 'mom', 'mom', cx + 85, floorY - 94, 5.2, true);
+          drawHeroWithExpression(ctx, cx - 80, floorY - 94, 5.2, false, { pose: 'cheer', expr: 'happy', time, monsterStage: 0 });
+          for (let s = 0; s < 4; s++) {
+            const a = time * 6 + (s * Math.PI) / 2;
+            ctx.fillStyle = s % 2 === 0 ? '#fde047' : '#38bdf8';
+            ctx.fillRect(Math.round(cx - 40 + Math.cos(a) * 34), Math.round(floorY - 115 + Math.sin(a) * 9), 5, 5);
+          }
+        }
+        ctx.textAlign = 'center';
+        ctx.font = `bold 22px ${FONT_8BIT}`;
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('🌀 SECRET ENDING : 인간 팽이 토네이도 (30바퀴!!)', cx, Math.max(132, Math.round(vh * 0.19)));
+        ctx.restore();
+      } else if (scene.hoverboardScene) {
+        // ===== 이상한 비밀 엔딩 ②: 상점 실내 호버보드 20회 — 전 우주 배달왕 애니메이션!! =====
+        const beat = scene.hoverboardScene;
+        ctx.save();
+        const zoomX = beat === 'deliver' || beat === 'villain_package' ? ((time * 340) % (vw + 160)) - 80 : cx - 40 + Math.sin(time * 8) * 32;
+        const boardY = floorY - 30 + Math.sin(time * 12) * 6;
+        // Glowing rocket hoverboard!
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(Math.round(zoomX - 38), Math.round(boardY), 76, 12);
+        ctx.fillStyle = '#fde047';
+        ctx.fillRect(Math.round(zoomX - 24), Math.round(boardY + 2), 48, 5);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(zoomX - 38), Math.round(boardY), 76, 12);
+        drawHeroWithExpression(ctx, zoomX - 38, boardY - 82, 4.8, false, { pose: 'cheer', expr: 'happy', time, monsterStage: 0 });
+        // Floating delivery package box!
+        ctx.fillStyle = '#d97706';
+        ctx.fillRect(Math.round(zoomX + 26), Math.round(boardY - 46), 34, 30);
+        ctx.strokeStyle = '#fef08a';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(zoomX + 26), Math.round(boardY - 46), 34, 30);
+        ctx.font = `10px ${FONT_8BIT}`;
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.fillText('📦 특급', Math.round(zoomX + 43), Math.round(boardY - 27));
+        if (beat === 'shop_spam' || beat === 'hire') {
+          drawPixelSprite(ctx, 'shopkeeper', 'shopkeeper', cx + 115, floorY - 96, 5.2, true);
+        } else if (beat === 'villain_package') {
+          drawPixelSprite(ctx, 'villain', 'villain', cx + 150, floorY - 104, 5.2, true);
+        } else if (beat === 'finish') {
+          drawPixelSprite(ctx, 'mom', 'mom', cx + 110, floorY - 94, 5.2, true);
+        }
+        ctx.font = `bold 22px ${FONT_8BIT}`;
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('🛹 SECRET ENDING : 전 우주 호버보드 배달왕!!', cx, Math.max(132, Math.round(vh * 0.19)));
+        ctx.restore();
+      } else if (scene.error404Scene) {
+        // ===== 비밀 엔딩: ERROR 404 — WORLD NOT FOUND 글리치 붕괴 애니메이션!! =====
+        const beat = scene.error404Scene;
+        const isNotFound = beat === 'not_found';
+        ctx.save();
+        if (beat === 'crash' || beat === 'shatter') {
+          ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+        }
+        // Glitching 404 terminal / pure white void backdrop
+        ctx.fillStyle = isNotFound ? '#0a0f1f' : beat === 'crash' ? '#041226' : '#080412';
+        ctx.fillRect(0, 0, vw, vh);
+        // Falling matrix "ERROR 404" code rain
+        ctx.font = `12px ${FONT_8BIT}`;
+        for (let col = 0; col < 16; col++) {
+          const rx = Math.round(((col + 0.5) / 16) * vw);
+          const ry = Math.round(((time * (85 + (col % 4) * 28) + col * 73) % (vh + 60)) - 30);
+          ctx.fillStyle = col % 3 === 0 ? 'rgba(244, 63, 94, 0.36)' : 'rgba(74, 222, 128, 0.28)';
+          ctx.fillText(col % 2 === 0 ? 'ERROR' : '404', rx, ry);
+        }
+        // Giant glowing "HTTP 404 NOT FOUND" glitch header
+        const headY = Math.max(138, Math.round(vh * 0.2));
+        ctx.textAlign = 'center';
+        ctx.font = `bold 30px ${FONT_8BIT}`;
+        ctx.fillStyle = Math.floor(time * 10) % 2 === 0 ? '#f43f5e' : '#38bdf8';
+        ctx.fillText('HTTP 404 : WORLD NOT FOUND', cx + (beat === 'crash' ? Math.sin(time * 35) * 4 : 0), headY);
+        ctx.font = `13px ${FONT_8BIT}`;
+        ctx.fillStyle = '#4ade80';
+        ctx.fillText('> ERROR_LOG_OVERFLOW: 404 / 404 — SYSTEM LOCK BYPASSED!', cx, headY + 26);
+
+        if (beat === 'crash' || beat === 'shatter') {
+          // Cracking Hero Exclusion Dome + glitching frozen boss!
+          drawPixelSprite(ctx, 'omega_villain', 'omega_villain', cx + 120, floorY - 170, 5.5, false, {
+            tintWhite: Math.floor(time * 16) % 2 === 0,
+          });
+          drawHeroWithExpression(ctx, cx - 160, floorY - 90, 5.2, false, { pose: 'shock', expr: 'shock', time, monsterStage: csMonsterStage });
+          ctx.strokeStyle = beat === 'shatter' ? '#fde047' : '#e879f9';
+          ctx.lineWidth = 3;
+          ctx.setLineDash(beat === 'shatter' ? [12, 10] : [6, 4]);
+          ctx.beginPath();
+          ctx.arc(cx - 118, floorY - 50, beat === 'shatter' ? 76 + Math.sin(time * 24) * 10 : 62, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.setLineDash([]);
+        } else {
+          // Hero breaks free & reunites with Ryuna, Kai, and Mom in the 404 freedom void!
+          const hop = Math.abs(Math.sin(time * 7)) * 22;
+          drawPartyMemberSprite(ctx, 'mage', cx - 175, floorY - 96 - hop * 0.6, 4.8, false, { pose: 'cheer', time, expr: 'happy' });
+          drawHeroWithExpression(ctx, cx - 50, floorY - 96 - hop, 5.2, false, { pose: 'cheer', time, expr: 'happy', monsterStage: 0 });
+          drawPartyMemberSprite(ctx, 'archer', cx + 80, floorY - 96 - hop * 0.7, 4.8, true, { pose: 'cheer', time, expr: 'happy' });
+          if (isNotFound) {
+            drawPixelSprite(ctx, 'mom', 'mom', cx + 195, floorY - 94, 5.0, true);
+          }
+        }
+        ctx.restore();
+      } else if (scene.absorbScene) {
+        // ===== 노말 루트: 괴한이 [마력]을 전부 흡수하고 [오메가 마력 괴한]으로 변이하는 연출!! =====
+        const beat = scene.absorbScene;
+        const shakeAmp = beat === 'suck' ? 8 : beat === 'mutate' ? 14 : beat === 'omega' ? 4 : 0;
+        ctx.save();
+        if (shakeAmp > 0) {
+          ctx.translate((Math.random() - 0.5) * shakeAmp, (Math.random() - 0.5) * shakeAmp);
+        }
+
+        // Eerie dark void pulsing background
+        ctx.fillStyle = beat === 'omega' || beat === 'mutate' ? 'rgba(6, 2, 12, 0.78)' : 'rgba(12, 4, 24, 0.52)';
+        ctx.fillRect(0, 0, vw, vh);
+
+        const villainX = cx + 115;
+        const villainY = floorY - 120;
+        const manaX = cx - 45;
+        const manaY = floorY - 195 + Math.sin(time * 4) * 8;
+
+        // Hero & party watching in shock on the far left
+        drawHeroWithExpression(ctx, cx - 285, floorY - 78, 4.4, false, {
+          pose: heroPose,
+          expr: heroExpr,
+          time,
+          monsterStage: csMonsterStage,
+        });
+
+        if (beat === 'appear' || beat === 'grab' || beat === 'suck') {
+          // Draw Mana Entity (shrinking & flickering as it gets sucked into the Villain!)
+          const suckShrink = beat === 'suck' ? 0.58 + Math.sin(time * 18) * 0.1 : 1;
+          const manaDrawX = beat === 'suck' ? manaX + (villainX - manaX) * 0.42 : manaX;
+          const manaDrawY = beat === 'suck' ? manaY + 34 : manaY;
+          const mScale = 4.6 * suckShrink;
+          const mPx = 24 * mScale;
+          drawEnemyBattleFx(ctx, 'mana_entity', manaDrawX, manaDrawY, mPx, time, beat === 'appear');
+          drawPixelSprite(ctx, 'mana_entity', 'mana_entity', manaDrawX - mPx / 2, manaDrawY - mPx / 2, mScale, false);
+
+          // Draw Villain grabbing/absorbing Mana
+          const vScale = beat === 'suck' ? 6.2 + Math.sin(time * 15) * 0.35 : 5.2;
+          const vPx = 16 * vScale;
+          drawEnemyBattleFx(ctx, 'villain', villainX, villainY, vPx, time, true);
+          drawPixelSprite(ctx, 'villain', 'villain', villainX - vPx / 2, villainY - vPx / 2, vScale, true);
+
+          if (beat === 'grab' || beat === 'suck') {
+            // Writhing shadow-vine tendrils latching onto Mana!
+            for (let t = 0; t < 4; t++) {
+              ctx.strokeStyle = t % 2 === 0 ? '#9333ea' : '#e11d48';
+              ctx.lineWidth = beat === 'suck' ? 6 : 4;
+              ctx.beginPath();
+              ctx.moveTo(villainX - 18, villainY + (t - 1.5) * 16);
+              ctx.quadraticCurveTo(
+                (villainX + manaDrawX) / 2,
+                (villainY + manaDrawY) / 2 + Math.sin(time * 12 + t * 1.7) * 38,
+                manaDrawX,
+                manaDrawY + (t - 1.5) * 10
+              );
+              ctx.stroke();
+            }
+          }
+
+          if (beat === 'suck') {
+            // Intense rainbow-violet Mana vortex streams pouring into Villain!
+            const streamCols = ['#38bdf8', '#fb923c', '#3b82f6', '#c084fc', '#4ade80', '#fde047'];
+            for (let i = 0; i < 24; i++) {
+              const prog = ((time * 1.85 + i / 24) % 1);
+              const px = manaDrawX + (villainX - manaDrawX) * prog + Math.sin(prog * Math.PI * 3 + i) * 26 * (1 - prog);
+              const py = manaDrawY + (villainY - manaDrawY) * prog + Math.cos(prog * Math.PI * 3 + i) * 26 * (1 - prog);
+              ctx.fillStyle = streamCols[i % streamCols.length];
+              ctx.beginPath();
+              ctx.arc(px, py, 6 + (1 - prog) * 5, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            // Pulsing overload ring around Villain
+            ctx.strokeStyle = `hsla(${(time * 260) % 360}, 95%, 65%, 0.85)`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(villainX, villainY, 62 + Math.sin(time * 22) * 18, 0, Math.PI * 2);
+            ctx.stroke();
+          }
+        } else {
+          // 'mutate' or 'omega': Giant grotesque Omega Villain towering center-right with CRT glitch scanlines!
+          const oX = cx + 45;
+          const oY = floorY - 155 + Math.sin(time * 3.6) * 8;
+          const oScale = beat === 'omega' ? 7.8 : 6.8 + Math.sin(time * 24) * 0.6;
+          const oPx = 24 * oScale;
+          drawEnemyBattleFx(ctx, 'omega_villain', oX, oY, oPx, time, true);
+          drawPixelSprite(ctx, 'omega_villain', 'omega_villain', oX - oPx / 2, oY - oPx / 2, oScale, false, {
+            tintWhite: beat === 'mutate' && Math.floor(time * 18) % 3 === 0,
+          });
+          // Creepy CRT static glitch strips across screen!
+          for (let g = 0; g < (beat === 'mutate' ? 14 : 6); g++) {
+            const gy = ((time * 170 + g * 53) % vh);
+            ctx.fillStyle = g % 2 === 0 ? 'rgba(34, 197, 94, 0.24)' : 'rgba(225, 29, 72, 0.26)';
+            ctx.fillRect(0, Math.round(gy), vw, beat === 'mutate' ? 8 : 3);
+          }
+          // Giant red-neon warning header
+          ctx.font = `bold 18px ${FONT_8BIT}`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = Math.floor(time * 8) % 2 === 0 ? '#f43f5e' : '#fde047';
+          ctx.fillText(
+            beat === 'mutate' ? '⚠️ WARNING: ALL MANA ABSORBED — UI DESTROYED!!' : '📺 Ω-MANA · 오메가 마력 괴한 각성!!',
+            cx,
+            Math.max(125, Math.round(vh * 0.16))
+          );
+        }
+        ctx.restore();
+      } else if (scene.partyCheer) {
         // ===== 3인 다같이 강해지는 걸 기뻐하는 파워업 환호 애니메이션!! =====
         const beat = scene.partyCheer;
         const trioScale = Math.max(3.8, Math.min(5.4, vw / 215));
@@ -3425,8 +4331,9 @@ export default function UmrpgPage({ playerName = '' }) {
         }
         ctx.restore();
 
-        // 2. Three luminous vertical POWER-UP aura pillars (Ryuna · Hero · Kai)!
-        const trioSpecs = [
+        // 2. Luminous vertical POWER-UP aura pillars — ONLY for companions actually in the party!
+        const activePartySet = new Set(playerStateRef.current?.party || ['hero']);
+        const allTrioSpecs = [
           {
             id: 'mage',
             x: cx - sideOffset,
@@ -3455,6 +4362,7 @@ export default function UmrpgPage({ playerName = '' }) {
             bubble: beat === 'fireworks' ? '끝까지 가자!! 🏹' : beat === 'jump' ? '활빛 2배!! 🏹' : '완벽한 호흡!! 🏹',
           },
         ];
+        const trioSpecs = allTrioSpecs.filter((m) => activePartySet.has(m.id));
 
         for (const m of trioSpecs) {
           const pulseW = 54 + Math.sin(time * 9 + m.phase) * 8;
@@ -3587,10 +4495,10 @@ export default function UmrpgPage({ playerName = '' }) {
 
         // Floating topic badge right under top HUD!
         const topicMap = {
-          basics: '📖 STEP 1 · 이동(WASD) · 달리기(Shift/R) · 상호작용(Enter)',
+          basics: '📖 STEP 1 · 이동(WASD) · 달리기(CapsLock/R) · 상호작용(Enter)',
           abilities: '📖 STEP 2 · 교체(Q / 1·2·3) · 각자 고유 능력(F)',
           gimmicks: '📖 STEP 3 · 프리즘 시점 전환 · 파랑/주황 레이저 · 점프 기믹',
-          battle: '📖 STEP 4 · 델타룬 개별 행동 예약 · 챕터별 1스킬 습득',
+          battle: '📖 STEP 4 · 파티원별 개별 행동 예약 · 챕터별 1스킬 습득',
           synergy: '📖 STEP 5 · 같은 턴 스킬 조합 시너지 발견 · 4종 회피 · 자비',
           finish: '📖 STEP 6 · 🏪 신비한 상점 공간 · 다른 비밀 맵 동료 찾기!',
         };
@@ -3667,12 +4575,13 @@ export default function UmrpgPage({ playerName = '' }) {
       const vw = viewRef.current.w;
       const vh = viewRef.current.h;
 
-      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
+      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current && !jukeboxOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
         stepExplore(dt);
       } else if (mode === 'battle' && battleRef.current) {
         const prevPhase = battleRef.current.phase;
+        const prevWave = battleRef.current.omega?.wave ?? -1;
         updateBattle(battleRef.current, playerStateRef.current, keysRef.current, justPressedRef.current, dt);
-        if (battleRef.current.phase !== prevPhase) {
+        if (battleRef.current.phase !== prevPhase || (battleRef.current.omega?.wave ?? -1) !== prevWave) {
           syncBattleUi();
           syncHud();
         }
@@ -3732,6 +4641,27 @@ export default function UmrpgPage({ playerName = '' }) {
     syncHud();
   };
 
+  // Player Transportation: 🚂 Starlight Express Fast-Travel!
+  const handleBoardTrain = (stop) => {
+    if (!stop || !TOPDOWN_ROOMS[stop.roomId]) return;
+    soundEngine.ensureContext();
+    soundEngine.sfx('modeShift');
+    shopBoardTogglesRef.current = 0;
+    setTransportOpen(false);
+    setMenuOpen(false);
+    setShopOpen(false);
+    setModalDialog(null);
+    setViewMode('topdown');
+    viewModeRef.current = 'topdown';
+    roomSimRef.current.trainRideSeq = {
+      targetRoom: stop.roomId,
+      targetName: stop.name,
+      timer: 0,
+      duration: 1.05,
+      loaded: false,
+    };
+  };
+
   // Admin-only (ADMIN강윤) Chapter Warp & Route Tester Helpers!
   const isAdminTester = /admin/i.test(playerName || '');
 
@@ -3745,6 +4675,14 @@ export default function UmrpgPage({ playerName = '' }) {
       const targetAmb = (rm.ambushes || []).find((a) => a.id === spawnOverride.bossId);
       if (targetAmb && targetAmb.bossX) {
         resolvedSpawn = { x: Math.max(120, targetAmb.bossX - 360), y: targetAmb.bossY || 380 };
+      } else {
+        resolvedSpawn = null;
+      }
+    } else if (spawnOverride && spawnOverride.hiddenBoss) {
+      const hb = HIDDEN_BOSS_BY_ROOM[roomId];
+      if (hb) {
+        const offsetY = hb.y < (rm.height || 760) / 2 ? 54 : -54;
+        resolvedSpawn = { x: Math.max(80, hb.x - 14), y: Math.max(80, hb.y + offsetY) };
       } else {
         resolvedSpawn = null;
       }
@@ -3941,10 +4879,113 @@ export default function UmrpgPage({ playerName = '' }) {
     showToast(`💰 ${label} 판매 완료! (+${sellPrice}G)`, 2000);
   };
 
+  const getCurrentStoryObjective = (st, rm) => {
+    const party = st.party || ['hero'];
+    const def = st.defeatedAmbushes || [];
+    const rId = rm?.id || 'ch1_home';
+    if (rId === 'shop_room') return '🏪 차원 상점에서 무기·방어구 정비 후 원래 모험 공간으로 돌아가자!';
+    if (rId === 'ryuna_sanctuary') return party.includes('mage') ? '🌙 류나 합류 완료! 왼쪽 문으로 나가 우리 집 모험을 이어가자!' : '🌙 별빛 제단의 신비한 마도사(류나)를 만나 동료로 영입하자!';
+    if (rId === 'kai_mirror_grove') return party.includes('archer') ? '💎 카이 합류 완료! 활로 호수 과녁을 맞춰 +500G 보물을 얻고 공원으로 돌아가자!' : '💎 거울 호수 사격대의 활잡이(카이)를 만나 동료로 영입하자!';
+    if (rId === 'ch0_epilogue') return '💛 불살 에필로그: 평화로운 아침, 엄마와 정화된 친구들에게 인사하자!';
+    if (rId === 'ch_void') return '💀 침묵의 공허: 아무도 남지 않은 세계의 끝을 걸어보자...';
+    if (rId === 'ch1_home') {
+      if (!party.includes('mage')) return '📜 Ch.1: 괴한에게 납치된 엄마를 쫓아 지하 세탁실로! (중반 위쪽 [🌙 별빛 다락방]에서 첫 동료 탐색!)';
+      return '📜 Ch.1: 류나와 함께 지하 세탁실로 내려가 보스를 돌파하자! (순간이동 비밀 금고 +500G!)';
+    }
+    if (rId === 'ch1_laundry') return def.includes('ambush_washer') ? '📜 Ch.1: 세탁기 보스 돌파! 오른쪽 출구로 다음 챕터로 나아가자!' : '📜 Ch.1: 지하 세탁실의 거대 드럼세탁기 보스를 넘자!';
+    if (rId === 'ch2_park') {
+      if (!party.includes('archer')) return '📜 Ch.2: 밤의 공원 시계탑을 향해 전진! (중반 위쪽 [💎 거울 호수 쉼터]에서 활잡이 동료 탐색!)';
+      return '📜 Ch.2: 시계탑 톱니 기사를 넘어 다음 지역으로 나아가자!';
+    }
+    if (rId === 'ch3_mountain') return '📜 Ch.3: 험준한 산 정상의 송전탑 뇌전 거인을 돌파하자!';
+    if (rId === 'ch4_hideout') return '📜 Ch.4: 괴한의 아지트 최심부에서 엄마를 구하기 위해 마법 괴한과 대면하자!';
+    if (rId === 'ch5_training') return '📜 Ch.5: 숨겨진 수련장에서 한계를 뛰어넘어 최강 무기와 실력을 기르자!';
+    if (rId === 'ch6_lab') return '📜 Ch.6: 지하 비밀 마력 실험실의 코어를 돌파하고 탈출하자!';
+    if (rId === 'ch7_mirror') return '📜 Ch.7: 거울 세계에서 괴물화된 자신과 마주해 진실을 깨닫자!';
+    if (rId === 'ch8_finale') return '📜 Ch.8: 최후의 심판장에서 운명의 최종 결전을 매듭짓자!!';
+    return '📜 엄마를 구하기 위해 모험을 계속하자!';
+  };
+
+  const handleCompanionHint = () => {
+    const pState = playerStateRef.current;
+    const party = pState.party || ['hero'];
+    const sim = roomSimRef.current;
+    const room = TOPDOWN_ROOMS[pState.roomId];
+    const hasRyuna = party.includes('mage');
+    const hasKai = party.includes('archer');
+
+    if (!hasRyuna && !hasKai) {
+      soundEngine.sfx('menuMove');
+      showToast('💬 아직 힌트를 줄 동료가 없습니다! Ch.1 별빛 다락방(류나)·Ch.2 거울 호수(카이)를 찾아보세요!', 3000);
+      return;
+    }
+
+    // Check nearest unsolved puzzle for Kai's Puzzle Hint!
+    const unsolvedPuzzles = (sim.puzzles || []).filter((pz) => !pState.solvedPuzzles.includes(pz.id));
+    if (hasKai && unsolvedPuzzles.length > 0) {
+      let nearest = unsolvedPuzzles[0];
+      let bestDist = Infinity;
+      for (const pz of unsolvedPuzzles) {
+        const px = pz.sign?.x || pz.switches?.[0]?.x || 0;
+        const py = pz.sign?.y || pz.switches?.[0]?.y || 360;
+        const d = Math.hypot(px - sim.px, py - sim.py);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = pz;
+        }
+      }
+      const dirHint = (nearest.sign?.x || 0) > sim.px ? '오른쪽' : '왼쪽';
+      const kindTips = {
+        sequence: '표지판 암호의 ①~④ 단서를 찬찬히 읽어 5개 색깔 스위치를 정확한 순서대로 밟아 봐! 틀리면 처음부터 다시 시작할 수 있어!',
+        pushbox: '상자 두 개를 벽 모서리에 먼저 붙여버리면 못 빼내! 먼저 바깥쪽 공간에서 자리를 잡고 목표 발판 두 곳에 하나씩 밀어 넣자!',
+        toggleAll: '라이트아웃 퍼즐은 스위치를 밟으면 양옆(또는 십자)도 같이 뒤집혀! 3~4번 안에 전부 초록 불이 되도록 끝쪽 스위치부터 맞춰봐!',
+        allSwitch: '타임어택 레이저 퍼즐이야! [CapsLock/R] 달리기를 켜고, 파랑 레이저는 멈추고 주황 레이저는 달리면서 5개 스위치를 한 번에 밟자!',
+      };
+      const tip = kindTips[nearest.kind] || '주변 스위치와 표지판을 잘 살펴보고 도전해 봐!';
+      soundEngine.sfx('menuSelect');
+      setModalDialog({
+        speaker: '🏹 카이의 퍼즐 힌트!',
+        portrait: 'ally_archer',
+        expr: 'happy',
+        text: `[${nearest.title || '미해결 퍼즐'}] (${dirHint} 방향) 공략 힌트야!\n\n"${tip}"\n\n(※ 카이 조작은 거울처럼 좌우·상하 반대지만 전투 공격력은 1.55배 강력해!)`,
+      });
+      return;
+    }
+
+    if (hasRyuna) {
+      const mercyTipsByRoom = {
+        ch1_home: '집 안의 가구 적들은 2인조로 덤벼들어! 전투에서 [💬 행동(ACT)]으로 다정하게 말 걸고 진정시키면 💛 자비 정화로 싸우지 않고 이길 수 있어!',
+        ch1_laundry: '드럼세탁기 보스에게는 [💬 행동]에서 세제를 빼거나 탈수 버튼을 눌러 진정시키면서 버티면 자비의 길이 열려!',
+        ch2_park: '공원 적들과 시계탑 기사는 시간을 존중하거나 태엽을 살펴주는 [💬 행동]을 이어가면 마음을 열어줄 거야!',
+        ch3_mountain: '산속 랜턴·텐트·송전탑 거인에게는 [💬 행동]으로 접지·안정화를 해주며 침착하게 버티면 자비 정화가 가능해!',
+        ch4_hideout: '거울 기사와 마법 괴한 앞에서는 흔들리지 않고 [💬 행동]으로 진심을 전하며 끝까지 버티는 게 불살의 열쇠야!',
+      };
+      const tip =
+        mercyTipsByRoom[room?.id] ||
+        '전투 중 내 [✨ 류나의 자비 힌트]를 확인해 봐! [💬 행동(ACT)]으로 상대의 마음을 달래면 💛 자비 정화로 평화롭게 이길 수 있어!';
+      soundEngine.sfx('menuSelect');
+      setModalDialog({
+        speaker: '✨ 류나의 자비 힌트!',
+        portrait: 'ally_mage',
+        expr: 'happy',
+        text: `${tip}${hasKai ? '\n\n(이 구역의 퍼즐은 이미 모두 해결했거나 없어!)' : ''}`,
+      });
+    } else if (hasKai) {
+      soundEngine.sfx('menuSelect');
+      setModalDialog({
+        speaker: '🏹 카이의 퍼즐 힌트!',
+        portrait: 'ally_archer',
+        expr: 'happy',
+        text: '이 구역의 퍼즐은 모두 풀었거나 없어! 대신 틈새 너머 [🎯 활 과녁]이 보이면 나로 바꿔 [F] 화살을 쏴 ✨ 빛의 다리를 열자! (보물 +500G도 숨어 있어!)',
+      });
+    }
+  };
+
   const currentRoom = TOPDOWN_ROOMS[hud.roomId] || TOPDOWN_ROOMS.ch1_home;
   const currentArmor = ARMORS[hud.armorId] || ARMORS.hoodie;
   const currentChapter = CHAPTER_INFO[currentRoom.chapter] || CHAPTER_INFO[1];
   const currentWeapon = WEAPONS[hud.weaponId] || WEAPONS.doldoli;
+  const currentStoryObjective = getCurrentStoryObjective(hud, currentRoom);
   const activeCutsceneLines = CUTSCENES[cutsceneKey] || CUTSCENES.opening;
   const activeCutscene = activeCutsceneLines[cutsceneIdx] || activeCutsceneLines[0];
 
@@ -3968,6 +5009,38 @@ export default function UmrpgPage({ playerName = '' }) {
             <span className={styles.roomName}>
               {screen === 'title' ? 'UMRPG · 8-BIT PIXEL RPG' : `${currentRoom.code} ${currentRoom.name}`}
             </span>
+            {screen === 'explore' && (
+              <span
+                style={{
+                  fontSize: 11,
+                  color: '#fde047',
+                  background: 'rgba(15, 23, 42, 0.85)',
+                  border: '1px solid #facc15',
+                  padding: '2px 8px',
+                  marginLeft: 4,
+                  maxWidth: 420,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+                title={currentStoryObjective}
+              >
+                {currentStoryObjective}
+              </span>
+            )}
+            {screen === 'explore' && (hud.activeChar || 'hero') === 'archer' && (
+              <span
+                style={{
+                  fontSize: 11,
+                  color: '#6ee7b7',
+                  background: 'rgba(6, 78, 59, 0.9)',
+                  border: '1px solid #34d399',
+                  padding: '2px 7px',
+                }}
+              >
+                🪞 카이: 반전 조작 · ATK 1.55×
+              </span>
+            )}
           </div>
 
           <div className={styles.hudStats}>
@@ -4048,14 +5121,63 @@ export default function UmrpgPage({ playerName = '' }) {
               </button>
             )}
             {screen === 'explore' && viewMode === 'topdown' && (
-              <button
-                type="button"
-                className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`}
-                onClick={() => { setMenuOpen((p) => !p); soundEngine.sfx('menuMove'); }}
-              >
-                🎒 메뉴(I)
-              </button>
+              <>
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#38bdf8', color: '#bae6fd', background: '#0c2135' }}
+                  onClick={() => { setTransportOpen((p) => !p); soundEngine.sfx('menuMove'); }}
+                  title="별빛 차원 열차로 방문한 챕터 빠르게 이동 (T)"
+                >
+                  🚂 열차(T)
+                </button>
+                {hud.hasHoverboard && (
+                  <button
+                    type="button"
+                    className={styles.pixelBtn}
+                    style={{
+                      borderColor: ridingBoard ? '#fde047' : '#64748b',
+                      color: ridingBoard ? '#fef08a' : '#cbd5e1',
+                      background: ridingBoard ? '#0369a1' : '#0f172a',
+                    }}
+                    onClick={toggleHoverboard}
+                    title="이스터에그 아이템: 마력 호버보드 탑승/하차 — 맵 이동속도 1.58× (V)"
+                  >
+                    {ridingBoard ? '🛹 탑승중(V)' : '🛹 보드(V)'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className={styles.pixelBtn}
+                  style={{ borderColor: '#34d399', color: '#a7f3d0' }}
+                  onClick={handleCompanionHint}
+                  title="류나의 자비 힌트 / 카이의 퍼즐 힌트 듣기"
+                >
+                  💬 동료 힌트
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`}
+                  onClick={() => { setMenuOpen((p) => !p); soundEngine.sfx('menuMove'); }}
+                >
+                  🎒 메뉴(I)
+                </button>
+              </>
             )}
+            <button
+              type="button"
+              className={styles.pixelBtn}
+              style={{ borderColor: '#e879f9', color: '#f5d0fe', background: '#2e1065' }}
+              onClick={() => {
+                soundEngine.ensureContext();
+                setJukeboxTrack(soundEngine.getCurrentTrack() || 'title');
+                setJukeboxOpen((p) => !p);
+                soundEngine.sfx('menuMove');
+              }}
+              title="UMRPG 고급 OST 27곡 주크박스 열기"
+            >
+              🎵 OST
+            </button>
             <button type="button" className={styles.pixelBtn} onClick={toggleMute}>
               {muted ? '🔇 음소거' : '🔊 BGM'}
             </button>
@@ -4100,6 +5222,25 @@ export default function UmrpgPage({ playerName = '' }) {
                   ? 'GANGYOON!LAB! · ⚖️ NEUTRAL WORLD'
                   : 'GANGYOON!LAB! 8-BIT PIXEL RPG · UMRPG'}
               </span>
+              {['error404', 'dizzy', 'hoverboard'].some((k) => (meta.clearedEndings || []).includes(k)) && (
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', justifyContent: 'center', marginTop: 6 }}>
+                  {(meta.clearedEndings || []).includes('error404') && (
+                    <span className={styles.logoTag} style={{ borderColor: '#22c55e', color: '#4ade80' }}>
+                      💻 비밀 엔딩 · ERROR 404
+                    </span>
+                  )}
+                  {(meta.clearedEndings || []).includes('dizzy') && (
+                    <span className={styles.logoTag} style={{ borderColor: '#38bdf8', color: '#7dd3fc' }}>
+                      🌀 비밀 엔딩 · 30바퀴 팽이
+                    </span>
+                  )}
+                  {(meta.clearedEndings || []).includes('hoverboard') && (
+                    <span className={styles.logoTag} style={{ borderColor: '#facc15', color: '#fef08a' }}>
+                      🛹 비밀 엔딩 · 호버보드 배달왕
+                    </span>
+                  )}
+                </div>
+              )}
               <h1
                 className={styles.mainTitle}
                 style={worldStatus.mode === 'genocide' ? { color: '#ff4444' } : undefined}
@@ -4195,7 +5336,7 @@ export default function UmrpgPage({ playerName = '' }) {
 
               <div className={styles.featureChips}>
                 <span className={styles.chip}>🔄 인플레이스 시점 전환 (탑다운 ↔ 옆면 점프!)</span>
-                <span className={styles.chip}>🕹️ Enter 상호작용·점프 · Shift 닫기</span>
+                <span className={styles.chip}>🕹️ Enter 상호작용·점프 · CapsLock 닫기/달리기</span>
               </div>
             </div>
           );
@@ -4271,7 +5412,7 @@ export default function UmrpgPage({ playerName = '' }) {
                 <span className={styles.speakerName}>* {modalDialog.speaker}</span>
               </div>
               <UndertaleText text={modalDialog.text} expr={modalDialog.expr || 'normal'} />
-              <span className={styles.cutsceneHint}>♥ [Enter / Shift / 클릭] 닫기</span>
+              <span className={styles.cutsceneHint}>♥ [Enter / CapsLock / 클릭] 닫기</span>
             </div>
           </div>
         )}
@@ -4279,9 +5420,155 @@ export default function UmrpgPage({ playerName = '' }) {
         {/* Battle Command Dock */}
         {screen === 'battle' && battleUi && (
           <div className={styles.battleDock}>
+            {/* Final Boss 4th-Wall System Breach Alert Banner */}
+            {battleUi.phase === 'menu' && battleUi.metaEnabled && battleUi.metaHack && (
+              <div
+                style={{
+                  marginBottom: 6,
+                  padding: '6px 10px',
+                  background: 'rgba(24, 4, 38, 0.95)',
+                  border: `2px solid ${battleUi.metaHack.color || '#e879f9'}`,
+                  color: '#f5d0fe',
+                  fontSize: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <strong style={{ color: battleUi.metaHack.color || '#f0abfc' }}>
+                  💻 [게임 시스템 해킹] {battleUi.metaHack.title}
+                </strong>
+                <span style={{ color: '#38bdf8', fontSize: 11 }}>{battleUi.metaHack.codeLine}</span>
+              </div>
+            )}
+            {/* Hero-Excluded System Battle Secret: Write ERROR 404 times -> Secret ERROR 404 Ending! */}
+            {battleUi.heroExcludedBySystem && !['victory', 'defeat', 'flee'].includes(battleUi.phase) && (() => {
+              const errCount = hud.error404Count || 0;
+              const pct = Math.min(100, (errCount / 404) * 100);
+              return (
+                <div
+                  style={{
+                    marginBottom: 6,
+                    padding: '5px 10px',
+                    background: 'rgba(12, 6, 20, 0.94)',
+                    border: `2px solid ${errCount >= 300 ? '#f43f5e' : '#22c55e'}`,
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 11,
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                    <strong style={{ color: errCount >= 300 ? '#fda4af' : '#4ade80' }}>
+                      💻 [리키 제외 콘솔] ERROR ({errCount}/404)
+                    </strong>
+                    <span style={{ color: '#94a3b8' }}>
+                      키보드로 <code style={{ color: '#fde047' }}>ERROR</code> 입력
+                      {errorTypingPreview ? <span style={{ color: '#4ade80', marginLeft: 4 }}>[{errorTypingPreview}]</span> : null}
+                    </span>
+                    <div style={{ width: 96, height: 8, background: '#1e293b', border: '1px solid #475569' }}>
+                      <div style={{ width: `${pct}%`, height: '100%', background: errCount >= 300 ? '#f43f5e' : '#22c55e' }} />
+                    </div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => triggerError404Write(1)}
+                      style={{
+                        padding: '3px 8px',
+                        fontSize: 11,
+                        fontFamily: FONT_8BIT,
+                        cursor: 'pointer',
+                        background: '#450a0a',
+                        color: '#fecdd3',
+                        border: '1.5px solid #f43f5e',
+                      }}
+                    >
+                      ⚠️ ERROR 쓰기 (+1)
+                    </button>
+                    {isAdminTester && (
+                      <button
+                        type="button"
+                        onClick={() => triggerError404Write(100)}
+                        style={{
+                          padding: '3px 8px',
+                          fontSize: 11,
+                          fontFamily: FONT_8BIT,
+                          cursor: 'pointer',
+                          background: '#052e16',
+                          color: '#86efac',
+                          border: '1.5px solid #22c55e',
+                        }}
+                      >
+                        🛠️ +100
+                      </button>
+                    )}
+                  </div>
+                </div>
+              );
+            })()}
+            {/* Ryuna Live Mercy Hint Bar (or Kai's Urgent Guidance when fighting Monster Ryuna!) */}
+            {battleUi.phase === 'menu' && battleUi.enemyId === 'ryuna_monster_boss' && battleRef.current && (
+              <div
+                style={{
+                  marginBottom: 6,
+                  padding: '5px 10px',
+                  background: 'rgba(69, 10, 40, 0.92)',
+                  border: '2px solid #f43f5e',
+                  color: '#fecdd3',
+                  fontSize: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <span>
+                  {battleRef.current.route === 'genocide'
+                    ? '🏹 카이: 류나가 몰살을 막기 위해 진짜 괴물로 각성했어... 자비는 통하지 않아, 전력으로 조심해!!'
+                    : '🏹 카이: 류나의 반괴 혈통이 폭주했어!! [💬 행동]에서 류나의 이름을 부르고 다락방 기억을 떠올리면 제정신으로 돌아올 거야!!'}
+                </span>
+              </div>
+            )}
+            {battleUi.phase === 'menu' && battleUi.enemyId !== 'ryuna_monster_boss' && (hud.party || []).includes('mage') && battleRef.current && (
+              <div
+                style={{
+                  marginBottom: 6,
+                  padding: '5px 10px',
+                  background: 'rgba(59, 7, 100, 0.88)',
+                  border: '2px solid #c084fc',
+                  color: '#f5d0fe',
+                  fontSize: 12,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <span>{getRyunaMercyHint(battleRef.current)}</span>
+              </div>
+            )}
             {/* Deltarune-Style Per-Member Action Queue Strip! */}
-            {battleUi.phase === 'menu' && (battleUi.partyOrder?.length || 1) > 1 && (
+            {battleUi.phase === 'menu' && ((battleUi.partyOrder?.length || 1) > 1 || battleUi.heroExcludedBySystem) && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 6 }}>
+                {battleUi.heroExcludedBySystem && (
+                  <div
+                    style={{
+                      padding: '6px 10px',
+                      background: 'rgba(15, 23, 42, 0.9)',
+                      border: '2px dashed #64748b',
+                      color: '#94a3b8',
+                      fontSize: 11,
+                      whiteSpace: 'nowrap',
+                    }}
+                    title="리키는 이 세상이 게임이란 걸 몰라 시스템 전투에서 제외되었다!"
+                  >
+                    🔒 리키 제외 (게임 모름)
+                  </div>
+                )}
                 {(battleUi.partyOrder || ['hero']).map((mId, idx) => {
                   const m = PARTY_MEMBERS[mId] || PARTY_MEMBERS.hero;
                   const isCurrent = idx === battleUi.selectingIdx;
@@ -4316,7 +5603,7 @@ export default function UmrpgPage({ playerName = '' }) {
                     className={styles.pixelBtn}
                     onClick={() => { undoPartyAction(battleRef.current); syncBattleUi(); }}
                   >
-                    ◀ 이전(Shift)
+                    ◀ 이전(CapsLock)
                   </button>
                 )}
               </div>
@@ -4398,7 +5685,7 @@ export default function UmrpgPage({ playerName = '' }) {
             {battleUi.phase === 'menu' && battleUi.subType === 'item' && (
               <div className={styles.battleSubPanel}>
                 {Object.keys(hud.inventory).length === 0 ? (
-                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>사용할 아이템이 없습니다. (Shift 닫기)</div>
+                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>사용할 아이템이 없습니다. (CapsLock 닫기)</div>
                 ) : (
                   Object.entries(hud.inventory).map(([itemId, count], idx) => {
                     const item = CONSUMABLES[itemId];
@@ -4423,7 +5710,7 @@ export default function UmrpgPage({ playerName = '' }) {
             {battleUi.phase === 'menu' && battleUi.subType === 'relic' && (
               <div className={styles.battleSubPanel}>
                 {hud.relics.length === 0 ? (
-                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>해금된 유물이 없습니다. (Shift 닫기)</div>
+                  <div style={{ gridColumn: '1 / -1', fontSize: 14, color: '#94a3b8' }}>해금된 유물이 없습니다. (CapsLock 닫기)</div>
                 ) : (
                   hud.relics.map((relicId, idx) => {
                     const r = RELIC_BY_ID[relicId];
@@ -4480,37 +5767,156 @@ export default function UmrpgPage({ playerName = '' }) {
               </div>
             )}
 
-            {battleUi.phase === 'menu' && (
-              <div className={styles.battleCmdRowFive}>
-                {[
-                  ['fight', 'FIGHT 공격'],
-                  ['skill', '⚡ SKILL'],
-                  ['act', 'ACT 행동'],
-                  ['item', '🤖 ITEM'],
-                  ['relic', 'RELIC 유물'],
-                  ['mercy', 'MERCY 자비'],
-                ].map(([id, label], idx) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className={`${styles.cmdBtn} ${id === 'mercy' ? styles.cmdBtnMercy : ''} ${
-                      id === 'mercy' && battleUi.canSpare ? styles.cmdBtnMercyReady : ''
-                    } ${battleMenuIdx === idx ? styles.cmdBtnSelected : ''}`}
-                    onMouseEnter={() => setBattleMenuIdx(idx)}
-                    onClick={() => { setBattleMenuIdx(idx); handleBattleCommand(id); }}
-                  >
-                    {battleMenuIdx === idx && <span className={styles.cmdHeart}>♥</span>}
-                    {label}
-                  </button>
-                ))}
+            {battleUi.isOmegaFlowey && battleUi.phase === 'enemyTurn' && (
+              <div
+                style={{
+                  padding: '10px 14px',
+                  background: 'rgba(20, 4, 18, 0.94)',
+                  border: '3px solid #e11d48',
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  gap: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <strong style={{ color: '#fda4af', fontSize: 13 }}>
+                  📺 오메가 마력 괴한 · DEF {battleUi.omegaDef}
+                </strong>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                  <span style={{ color: '#fef08a', fontWeight: 700 }}>영혼 해방 ({battleUi.omegaSoulsFreed}/6):</span>
+                  {['🩵', '🧡', '💙', '💜', '💚', '💛'].map((heart, idx) => (
+                    <span
+                      key={heart}
+                      style={{
+                        opacity: idx < battleUi.omegaSoulsFreed ? 1 : 0.28,
+                        transform: idx < battleUi.omegaSoulsFreed ? 'scale(1.18)' : 'scale(0.9)',
+                        display: 'inline-block',
+                      }}
+                    >
+                      {heart}
+                    </span>
+                  ))}
+                </div>
               </div>
             )}
 
+            {battleUi.phase === 'menu' && !battleUi.isOmegaFlowey && (() => {
+              const isMystery = hud.preferredAttackStyle === 'mystery' || hud.preferredDodgeMode === 'mystery';
+              return (
+                <div
+                  style={{
+                    marginBottom: 6,
+                    padding: '5px 10px',
+                    background: 'rgba(10, 14, 30, 0.9)',
+                    border: '2px solid #334155',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    fontSize: 11,
+                  }}
+                >
+                  <span style={{ color: '#cbd5e1' }}>
+                    💬 무슨 방식일지는 비밀! <strong style={{ color: '#fde047' }}>몬스터의 말풍선</strong>을 보고 알아내라!
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const nextMode = isMystery ? 'auto' : 'mystery';
+                      playerStateRef.current.preferredAttackStyle = nextMode;
+                      playerStateRef.current.preferredDodgeMode = nextMode;
+                      soundEngine.sfx('menuMove');
+                      syncHud();
+                    }}
+                    style={{
+                      padding: '3px 8px',
+                      fontSize: 11,
+                      fontFamily: FONT_8BIT,
+                      cursor: 'pointer',
+                      background: isMystery ? '#7e22ce' : '#1e293b',
+                      color: isMystery ? '#fef08a' : '#cbd5e1',
+                      border: `1.5px solid ${isMystery ? '#fde047' : '#475569'}`,
+                      whiteSpace: 'nowrap',
+                    }}
+                  >
+                    {isMystery ? '🎲 랜덤 방식 ON (???)' : '🎲 랜덤 방식 켜기 (???)'}
+                  </button>
+                </div>
+              );
+            })()}
+
+            {battleUi.phase === 'menu' && (() => {
+              const cmdLabels = {
+                fight: 'FIGHT 공격',
+                skill: '⚡ SKILL',
+                act: 'ACT 행동',
+                item: '🤖 ITEM',
+                relic: 'RELIC 유물',
+                mercy: 'MERCY 자비',
+              };
+              const order = battleUi.metaCmdOrder || ['fight', 'skill', 'act', 'item', 'relic', 'mercy'];
+              return (
+                <div className={styles.battleCmdRowFive}>
+                  {order.map((id, idx) => {
+                    const label = cmdLabels[id] || id;
+                    const isLocked = battleUi.metaLockedCmd === id;
+                    const isShuffled = battleUi.metaEnabled && id !== ['fight', 'skill', 'act', 'item', 'relic', 'mercy'][idx];
+                    return (
+                      <button
+                        key={id}
+                        type="button"
+                        disabled={isLocked}
+                        className={`${styles.cmdBtn} ${id === 'mercy' ? styles.cmdBtnMercy : ''} ${
+                          id === 'mercy' && battleUi.canSpare ? styles.cmdBtnMercyReady : ''
+                        } ${battleMenuIdx === idx ? styles.cmdBtnSelected : ''}`}
+                        style={
+                          isLocked
+                            ? { borderColor: '#f43f5e', color: '#fda4af', opacity: 0.55, textDecoration: 'line-through' }
+                            : isShuffled
+                            ? { borderColor: '#e879f9' }
+                            : undefined
+                        }
+                        onMouseEnter={() => setBattleMenuIdx(idx)}
+                        onClick={() => { setBattleMenuIdx(idx); handleBattleCommand(id); }}
+                      >
+                        {battleMenuIdx === idx && !isLocked && <span className={styles.cmdHeart}>♥</span>}
+                        {isLocked ? `⚡ 해킹됨!` : label}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
+
             {battleUi.phase === 'attackBar' && (
-              <div style={{ display: 'flex', justifyContent: 'center' }}>
-                <button type="button" className={styles.bigBtn} onClick={() => triggerAttackInput(battleRef.current, playerStateRef.current)}>
-                  🔨 지금 타격! (Enter / Space)
-                </button>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
+                {battleRef.current?.attackStyle === 'rhythm' ? (
+                  [
+                    { key: 'left', label: '⬅️ (A)' },
+                    { key: 'up', label: '⬆️ (W)' },
+                    { key: 'down', label: '⬇️ (S)' },
+                    { key: 'right', label: '➡️ (D)' },
+                  ].map((btn) => (
+                    <button
+                      key={btn.key}
+                      type="button"
+                      className={styles.bigBtn}
+                      style={{ minWidth: 88, padding: '8px 14px' }}
+                      onClick={() => { justPressedRef.current[btn.key] = true; }}
+                    >
+                      {btn.label}
+                    </button>
+                  ))
+                ) : (
+                  <button type="button" className={styles.bigBtn} onClick={() => triggerAttackInput(battleRef.current, playerStateRef.current)}>
+                    {battleRef.current?.attackStyle === 'mash'
+                      ? '🔥 광클 연타! (Space / Enter)'
+                      : battleRef.current?.attackStyle === 'roulette'
+                      ? '🌀 황금 과녁 정지! (Space / Enter)'
+                      : '🔨 지금 타격! (Enter / Space)'}
+                  </button>
+                )}
               </div>
             )}
 
@@ -4543,18 +5949,18 @@ export default function UmrpgPage({ playerName = '' }) {
               <>
                 <div>
                   <span className={styles.keyCap}>WASD</span>/<span className={styles.keyCap}>←↑↓→</span> 이동
-                  · <span className={styles.keyCap}>Shift/R</span> 달리기
+                  · <span className={styles.keyCap}>CapsLock/R</span> 달리기
                   · <span className={styles.keyCap}>Enter</span> 상호작용·전환
                   · <span className={styles.keyCap}>Q</span> 캐릭터 교체
                   · <span className={styles.keyCap}>F</span> {(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).fieldSkillName}
                 </div>
-                <div>🔄 프리즘 [Enter] 옆면 전환 · [Q] 아들(훅/타격) ↔ 류나(순간이동) ↔ 카이(거울 활)</div>
+                <div>🔄 프리즘 [Enter] 옆면 전환 · [Q] 리키(훅/타격) ↔ 류나(순간이동) ↔ 카이(거울 활)</div>
               </>
             ) : (
               <>
                 <div>
                   <span className={styles.keyCap}>A/D</span> 이동
-                  · <span className={styles.keyCap}>Shift/R</span> 달리기
+                  · <span className={styles.keyCap}>CapsLock/R</span> 달리기
                   · <span className={styles.keyCap}>W/↑/Space/Enter</span> 점프{hud.relics.includes('doubleJump') ? '(2단)' : ''}
                   · <span className={styles.keyCap}>Q</span> 교체
                   · <span className={styles.keyCap}>F</span> {(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).fieldSkillName}
@@ -4573,7 +5979,7 @@ export default function UmrpgPage({ playerName = '' }) {
                 <strong style={{ fontSize: 17, color: '#fef08a' }}>
                   🛠️ ADMIN 전용 챕터 자유 이동 & 루트 체크 패널 ({playerName})
                 </strong>
-                <button type="button" className={styles.pixelBtn} onClick={() => setAdminWarpOpen(false)}>닫기 (Shift)</button>
+                <button type="button" className={styles.pixelBtn} onClick={() => setAdminWarpOpen(false)}>닫기 (CapsLock)</button>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -4600,7 +6006,7 @@ export default function UmrpgPage({ playerName = '' }) {
                     soundEngine.sfx('relic');
                     saveGame(pState);
                     syncHud();
-                    showToast('👥 [ADMIN] 3인 파티 (아들·류나·카이) 전원 합류 + TP 100%!');
+                    showToast('👥 [ADMIN] 3인 파티 (리키·류나·카이) 전원 합류 + TP 100%!');
                   }}
                 >
                   👥 3인 파티 전원 합류 (류나+카이)
@@ -4647,6 +6053,7 @@ export default function UmrpgPage({ playerName = '' }) {
                   { label: 'Ch.6 주입기 코어 보스 앞', roomId: 'ch6_lab', spawn: { bossId: 'ambush_lab_core' } },
                   { label: 'Ch.7 거울 세계 (시작)', roomId: 'ch7_mirror' },
                   { label: 'Ch.7 거울 속 [괴물화된 나] 앞', roomId: 'ch7_mirror', spawn: { bossId: 'ambush_mirror_monster_self' } },
+                  { label: '😈 Ch.8 폭주한 반괴 류나 앞', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ryuna_monster' } },
                   { label: 'Ch.8 최후의 결전장 (최종 보스 앞!)', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ch8_final' } },
                   { label: 'Ch.??? 침묵의 공허 (몰살 세계)', roomId: 'ch_void' },
                 ].map((dest) => (
@@ -4659,6 +6066,201 @@ export default function UmrpgPage({ playerName = '' }) {
                     <span className={styles.subOptionTitle}>🚀 {dest.label}</span>
                   </button>
                 ))}
+              </div>
+
+              <div style={{ marginTop: 14, paddingTop: 12, borderTop: '2px solid rgba(250, 204, 21, 0.35)' }}>
+                <strong style={{ display: 'block', marginBottom: 8, fontSize: 14, color: '#fde047' }}>
+                  👑 챕터별 히든 보스 바로가기 (Ch.1 ~ Ch.8 · 총 8명)
+                </strong>
+                <div className={styles.gridTwo}>
+                  {HIDDEN_BOSS_LIST.map((hb) => (
+                    <button
+                      key={hb.id}
+                      type="button"
+                      className={styles.subOptionBtn}
+                      style={{ borderColor: '#f59e0b' }}
+                      onClick={() => handleAdminWarp(hb.roomId, { hiddenBoss: true })}
+                    >
+                      <span className={styles.subOptionTitle}>{hb.name}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Luxury 27-Track OST Jukebox Modal (🎵 사운드트랙 감상실!) */}
+        {jukeboxOpen && (() => {
+          const filteredTracks = BGM_CATALOG.filter((t) => jukeboxCat === 'all' || t.category === jukeboxCat);
+          const curInfo = BGM_CATALOG.find((t) => t.id === jukeboxTrack) || BGM_CATALOG[0];
+          return (
+            <div className={styles.menuOverlay} onClick={() => setJukeboxOpen(false)}>
+              <div className={styles.menuCard} onClick={(e) => e.stopPropagation()} style={{ borderColor: '#e879f9' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 10 }}>
+                  <strong style={{ fontSize: 16, color: '#f5d0fe' }}>
+                    🎵 UMRPG 고급 사운드트랙 주크박스 ({BGM_CATALOG.length}곡)
+                  </strong>
+                  <button type="button" className={styles.pixelBtn} onClick={() => setJukeboxOpen(false)}>
+                    닫기 (CapsLock)
+                  </button>
+                </div>
+                <div
+                  style={{
+                    marginBottom: 10,
+                    padding: '8px 12px',
+                    background: 'rgba(46, 16, 101, 0.72)',
+                    border: '2px solid #c084fc',
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    fontSize: 12,
+                  }}
+                >
+                  <div>
+                    <div style={{ color: '#fde047', fontWeight: 700 }}>▶ 재생 중: {curInfo?.title}</div>
+                    <div style={{ color: '#e9d5ff', fontSize: 11 }}>{curInfo?.mood} · {curInfo?.bpm} BPM (멀티트랙 신스 + 에코)</div>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <span style={{ color: '#bae6fd' }}>🔊 볼륨</span>
+                    <input
+                      type="range"
+                      min="0.05"
+                      max="0.55"
+                      step="0.03"
+                      value={bgmVol}
+                      onChange={(e) => {
+                        const v = parseFloat(e.target.value);
+                        setBgmVol(v);
+                        soundEngine.setBgmVolume(v);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+                  {[
+                    { id: 'all', label: `전체 (${BGM_CATALOG.length})` },
+                    { id: 'chapter', label: '🗺️ 챕터·비밀맵' },
+                    { id: 'battle', label: '⚔️ 전투·보스·히든' },
+                    { id: 'special', label: '✨ 타이틀·상점·특수' },
+                  ].map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`${styles.pixelBtn} ${jukeboxCat === tab.id ? styles.pixelBtnPrimary : ''}`}
+                      onClick={() => setJukeboxCat(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <div className={styles.gridTwo}>
+                  {filteredTracks.map((tr) => {
+                    const playing = jukeboxTrack === tr.id;
+                    return (
+                      <button
+                        key={tr.id}
+                        type="button"
+                        className={`${styles.subOptionBtn} ${playing ? styles.subOptionGold : ''}`}
+                        style={{ borderColor: playing ? '#fde047' : '#475569' }}
+                        onClick={() => {
+                          soundEngine.ensureContext();
+                          if (muted) {
+                            setMuted(false);
+                            soundEngine.setMuted(false);
+                          }
+                          soundEngine.playBgm(tr.id);
+                          setJukeboxTrack(tr.id);
+                        }}
+                      >
+                        <span className={styles.subOptionTitle} style={{ color: playing ? '#fde047' : '#f8fafc' }}>
+                          {playing ? '🔊 ' : '▶ '}{tr.title}
+                        </span>
+                        <span className={styles.subOptionDesc}>
+                          {tr.mood} · {tr.bpm} BPM
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Player Fast-Travel & Transportation Modal (🚂 Starlight Express & 🛹 Magic Hoverboard!) */}
+        {screen === 'explore' && transportOpen && (
+          <div className={styles.menuOverlay} onClick={() => setTransportOpen(false)}>
+            <div className={styles.menuCard} onClick={(e) => e.stopPropagation()} style={{ borderColor: '#38bdf8' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                <strong style={{ fontSize: 16, color: '#bae6fd' }}>
+                  🚂 별빛 차원 급행열차 · 챕터 이동수단 (T)
+                </strong>
+                <button type="button" className={styles.pixelBtn} onClick={() => setTransportOpen(false)}>
+                  닫기 (CapsLock)
+                </button>
+              </div>
+              {hud.hasHoverboard && (
+                <div
+                  style={{
+                    marginBottom: 12,
+                    padding: '8px 12px',
+                    background: 'rgba(12, 33, 53, 0.92)',
+                    border: `2px solid ${ridingBoard ? '#fde047' : '#38bdf8'}`,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 10,
+                    flexWrap: 'wrap',
+                  }}
+                >
+                  <div style={{ fontSize: 12, color: '#e0f2fe' }}>
+                    <strong style={{ color: '#fde047' }}>🛹 마력 호버보드 (V키 · 이스터에그 아이템)</strong> — 넓은 챕터 맵을 1.58배 속도로 날아다닙니다!
+                  </div>
+                  <button
+                    type="button"
+                    className={styles.pixelBtn}
+                    style={{
+                      borderColor: ridingBoard ? '#f43f5e' : '#4ade80',
+                      color: ridingBoard ? '#fecdd3' : '#86efac',
+                    }}
+                    onClick={toggleHoverboard}
+                  >
+                    {ridingBoard ? '🛹 호버보드 내리기' : '🛹 호버보드 탑승!!'}
+                  </button>
+                </div>
+              )}
+              <p style={{ margin: '0 0 10px', fontSize: 12, color: '#94a3b8' }}>
+                한 번이라도 방문한 챕터는 정류장이 자동 개통되어 열차로 즉시 이동할 수 있습니다!
+              </p>
+              <div className={styles.gridTwo}>
+                {TRANSPORT_STOPS.map((stop) => {
+                  const visited = stop.alwaysOpen || (hud.visitedRooms || []).includes(stop.roomId);
+                  const isHere = hud.roomId === stop.roomId;
+                  return (
+                    <button
+                      key={stop.roomId}
+                      type="button"
+                      disabled={!visited || isHere}
+                      className={`${styles.subOptionBtn} ${isHere ? styles.subOptionGold : ''}`}
+                      style={{
+                        opacity: visited ? 1 : 0.45,
+                        borderColor: isHere ? '#fde047' : visited ? '#38bdf8' : '#334155',
+                      }}
+                      onClick={() => handleBoardTrain(stop)}
+                    >
+                      <span className={styles.subOptionTitle} style={{ color: isHere ? '#fde047' : visited ? '#e0f2fe' : '#64748b' }}>
+                        {isHere ? '📍 ' : visited ? `${stop.icon} ` : '🔒 '}
+                        {visited ? stop.name : typeof stop.chapter === 'number' ? `Ch.${stop.chapter} ??? 정류장` : '비밀 구역 ??? 정류장'}
+                      </span>
+                      <span className={styles.subOptionDesc}>
+                        {isHere ? '현재 정차 중인 역입니다' : visited ? `🚂 열차 탑승 — ${stop.subtitle}` : '직접 도착하면 정류장이 개통됩니다!'}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
           </div>
@@ -4674,7 +6276,7 @@ export default function UmrpgPage({ playerName = '' }) {
                 </strong>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ color: '#facc15', fontSize: 15, fontWeight: 700 }}>💰 {hud.gold}G</span>
-                  <button type="button" className={styles.pixelBtn} onClick={() => setShopOpen(false)}>나가기 (Shift)</button>
+                  <button type="button" className={styles.pixelBtn} onClick={() => setShopOpen(false)}>나가기 (CapsLock)</button>
                 </div>
               </div>
 
@@ -4912,7 +6514,7 @@ export default function UmrpgPage({ playerName = '' }) {
                   >
                     🏠 타이틀
                   </button>
-                  <button type="button" className={styles.pixelBtn} onClick={() => setMenuOpen(false)}>닫기 (Shift)</button>
+                  <button type="button" className={styles.pixelBtn} onClick={() => setMenuOpen(false)}>닫기 (CapsLock)</button>
                 </div>
               </div>
               <div className={styles.menuTabs}>
@@ -5018,7 +6620,7 @@ export default function UmrpgPage({ playerName = '' }) {
                       ⚡ 챕터별 습득 스킬 (Ch.1~8 · 챕터당 1개 · 현재 {getUnlockedChapterNum(hud)}/8)
                     </strong>
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                      {BATTLE_SKILLS.filter((s) => !s.isSynergy).map((sk) => {
+                      {BATTLE_SKILLS.filter((s) => !s.isSynergy && !s.isSystemSkill).map((sk) => {
                         const unlocked = isSkillUnlockedForState(sk, { ...hud, party: ['hero', 'mage', 'archer'] });
                         return (
                           <span
@@ -5095,6 +6697,26 @@ export default function UmrpgPage({ playerName = '' }) {
                         );
                       })}
                     </div>
+                    {hud.hasHoverboard && (
+                      <>
+                        <h4 style={{ margin: '12px 0 8px', color: '#fde047' }}>✨ 이스터에그 특수 아이템</h4>
+                        <div className={`${styles.infoCard} ${styles.infoCardUnlocked}`} style={{ borderColor: '#38bdf8' }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                            <strong style={{ color: '#fde047' }}>🛹 마력 호버보드 (V키)</strong>
+                            <button
+                              type="button"
+                              className={styles.pixelBtn}
+                              onClick={() => { setMenuOpen(false); toggleHoverboard(); }}
+                            >
+                              {ridingBoard ? '내리기' : '탑승!'}
+                            </button>
+                          </div>
+                          <span style={{ fontSize: 12, color: '#bae6fd' }}>
+                            비밀 코드 [item]으로 발견한 전설의 호버보드! 맵 이동 속도가 1.58배 빨라집니다.
+                          </span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   <div>
                     <h4 style={{ margin: '0 0 8px', color: '#4ade80' }}>🍙 소비 아이템</h4>
@@ -5138,45 +6760,126 @@ export default function UmrpgPage({ playerName = '' }) {
                   })}
                 </div>
               )}
-              {menuTab === 'map' && (
-                <div className={styles.gridTwo}>
-                  {TOPDOWN_ORDER.map((rId) => {
-                    const rm = TOPDOWN_ROOMS[rId];
-                    const visited = hud.visitedRooms.includes(rId);
-                    const isHere = hud.roomId === rId;
-                    return (
-                      <div key={rId} className={`${styles.infoCard} ${isHere ? styles.infoCardUnlocked : ''}`}>
-                        <strong style={{ color: isHere ? '#fde047' : visited ? '#e0f2fe' : '#64748b' }}>
-                          {isHere ? '📍 ' : visited ? '✅ ' : '🔒 '}
-                          {visited ? `${rm.code} · ${rm.name}` : rm.chapter === 'void' ? 'Ch.??? ???' : `Ch.${rm.chapter} ???`}
-                        </strong>
-                        <span style={{ fontSize: 12, color: '#94a3b8' }}>
-                          {isHere ? '현재 위치' : visited ? '탐험 완료' : '아직 가보지 않은 곳'}
-                        </span>
+              {menuTab === 'map' && (() => {
+                const clearedHidden = HIDDEN_BOSS_LIST.filter((hb) => (hud.defeatedAmbushes || []).includes(hb.id)).length;
+                return (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+                    <div className={styles.gridTwo}>
+                      {TOPDOWN_ORDER.map((rId) => {
+                        const rm = TOPDOWN_ROOMS[rId];
+                        const visited = hud.visitedRooms.includes(rId);
+                        const isHere = hud.roomId === rId;
+                        return (
+                          <div key={rId} className={`${styles.infoCard} ${isHere ? styles.infoCardUnlocked : ''}`}>
+                            <strong style={{ color: isHere ? '#fde047' : visited ? '#e0f2fe' : '#64748b' }}>
+                              {isHere ? '📍 ' : visited ? '✅ ' : '🔒 '}
+                              {visited ? `${rm.code} · ${rm.name}` : rm.chapter === 'void' ? 'Ch.??? ???' : `Ch.${rm.chapter} ???`}
+                            </strong>
+                            <span style={{ fontSize: 12, color: '#94a3b8' }}>
+                              {isHere ? '현재 위치' : visited ? '탐험 완료' : '아직 가보지 않은 곳'}
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+
+                    <div style={{ paddingTop: 10, borderTop: '2px solid rgba(250, 204, 21, 0.3)' }}>
+                      <strong style={{ display: 'block', marginBottom: 8, fontSize: 14, color: '#fde047' }}>
+                        👑 챕터별 히든 보스 격파 ({clearedHidden}/{HIDDEN_BOSS_LIST.length})
+                      </strong>
+                      <div className={styles.gridTwo}>
+                        {HIDDEN_BOSS_LIST.map((hb) => {
+                          const cleared = (hud.defeatedAmbushes || []).includes(hb.id);
+                          return (
+                            <div
+                              key={hb.id}
+                              className={`${styles.infoCard} ${cleared ? styles.infoCardUnlocked : ''}`}
+                              style={{ borderColor: cleared ? '#4ade80' : '#475569' }}
+                            >
+                              <strong style={{ color: cleared ? '#86efac' : '#94a3b8' }}>
+                                {cleared ? `🏆 ${hb.name}` : `🔒 Ch.${hb.chapter} 히든 보스 ???`}
+                              </strong>
+                              <span style={{ fontSize: 12, color: cleared ? '#fde047' : '#64748b' }}>
+                                {cleared ? '격파 완료! (언제든 재도전 가능)' : `Ch.${hb.chapter} 맵 구석의 황금 빛 제단을 찾아보자!`}
+                              </span>
+                            </div>
+                          );
+                        })}
                       </div>
-                    );
-                  })}
-                </div>
-              )}
+                    </div>
+
+                    <div style={{ paddingTop: 10, borderTop: '2px solid rgba(192, 132, 252, 0.3)' }}>
+                      <strong style={{ display: 'block', marginBottom: 8, fontSize: 14, color: '#e879f9' }}>
+                        🔮 비밀 엔딩 도감 ({['error404', 'dizzy', 'hoverboard'].filter((k) => (meta.clearedEndings || []).includes(k)).length}/3)
+                      </strong>
+                      <div className={styles.gridTwo}>
+                        {[
+                          {
+                            id: 'error404',
+                            title: '💻 ERROR 404 : WORLD NOT FOUND',
+                            hint: '리키가 제외된 시스템 전투에서 콘솔에 ERROR를 404번...',
+                          },
+                          {
+                            id: 'dizzy',
+                            title: '🌀 인간 팽이 토네이도 (이상한 짓 ①)',
+                            hint: '아무 맵에서나 제자리에서 방향키로 빙글빙글 30바퀴...?!',
+                          },
+                          {
+                            id: 'hoverboard',
+                            title: '🛹 전 우주 호버보드 배달왕 (이상한 짓 ②)',
+                            hint: '숨겨진 이스터에그 아이템을 손에 넣어 상점 실내에서 20번...?!',
+                          },
+                        ].map((se) => {
+                          const unlocked = (meta.clearedEndings || []).includes(se.id);
+                          return (
+                            <div
+                              key={se.id}
+                              className={`${styles.infoCard} ${unlocked ? styles.infoCardUnlocked : ''}`}
+                              style={{ borderColor: unlocked ? '#e879f9' : '#475569' }}
+                            >
+                              <strong style={{ color: unlocked ? '#f5d0fe' : '#94a3b8' }}>
+                                {unlocked ? `🏆 ${se.title}` : `🔒 비밀 엔딩 ???`}
+                              </strong>
+                              <span style={{ fontSize: 12, color: unlocked ? '#86efac' : '#64748b' }}>
+                                {unlocked ? '달성 완료!' : `힌트: ${se.hint}`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         )}
 
-        {/* 3 Distinct Route Endings Screen (Pacifist / Neutral / Genocide)! */}
+        {/* All Route & Secret Endings Screen (Pacifist / Neutral / Genocide / ERROR 404 / Dizzy 30-Spin / Hoverboard Delivery)! */}
         {screen === 'ch4clear' && (() => {
           const endType = hud.endingReached || getPlayerRoute(hud);
           const isPacifist = endType === 'pacifist';
           const isGenocide = endType === 'genocide';
+          const isError404 = endType === 'error404';
+          const isDizzy = endType === 'dizzy';
+          const isHoverboard = endType === 'hoverboard';
+          const isSecret = isError404 || isDizzy || isHoverboard;
           return (
             <div className={styles.overlay}>
               <span
                 className={styles.logoTag}
                 style={{
-                  borderColor: isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#38bdf8',
-                  color: isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#7dd3fc',
+                  borderColor: isDizzy ? '#38bdf8' : isHoverboard ? '#facc15' : isError404 ? '#22c55e' : isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#38bdf8',
+                  color: isDizzy ? '#7dd3fc' : isHoverboard ? '#fef08a' : isError404 ? '#4ade80' : isGenocide ? '#ff3333' : isPacifist ? '#ffff00' : '#7dd3fc',
                 }}
               >
-                {isGenocide
+                {isDizzy
+                  ? '🌀 이상한 비밀 엔딩 · 30바퀴'
+                  : isHoverboard
+                  ? '🛹 이상한 비밀 엔딩 · 상점 보드 20회'
+                  : isError404
+                  ? '💻 비밀 엔딩 · HTTP 404'
+                  : isGenocide
                   ? '💀 몰살 엔딩'
                   : isPacifist
                   ? '💛 진·불살 엔딩'
@@ -5186,17 +6889,53 @@ export default function UmrpgPage({ playerName = '' }) {
                 className={styles.mainTitle}
                 style={{
                   fontSize: 44,
-                  color: isGenocide ? '#ff4444' : isPacifist ? '#ffff00' : '#ffffff',
+                  color: isDizzy ? '#7dd3fc' : isHoverboard ? '#fde047' : isError404 ? '#4ade80' : isGenocide ? '#ff4444' : isPacifist ? '#ffff00' : '#ffffff',
                 }}
               >
-                {isGenocide
+                {isDizzy
+                  ? '인간 팽이 토네이도 대탈출!'
+                  : isHoverboard
+                  ? '전 우주 호버보드 배달왕!'
+                  : isError404
+                  ? 'ERROR 404 : WORLD NOT FOUND'
+                  : isGenocide
                   ? '돌이킬 수 없는 침묵'
                   : isPacifist
                   ? '목소리의 주인 [마력]과 열린 기적'
                   : '약해진 인간으로 이겨낸 최후의 승리'}
               </h2>
               <p className={styles.subtitle}>
-                {isGenocide ? (
+                {isDizzy ? (
+                  <>
+                    모험 도중 갑자기 제자리에서 30바퀴나 빙글빙글 돈 나머지 초거대 돌돌이 토네이도가 되어 버렸다!!
+                    <br />
+                    보스전도 전부 건너뛰고 괴한의 성 지붕을 뚫어 엄마를 낚아채 집으로 날아와 버린 황당한 대승리!!
+                    <br />
+                    <span style={{ color: '#7dd3fc', fontWeight: 700 }}>
+                      🌀 카이 : &quot;거울 반전 조작으로 같이 30바퀴 도느라 진짜 기절할 뻔했어...!!&quot;
+                    </span>
+                  </>
+                ) : isHoverboard ? (
+                  <>
+                    신비한 차원 상점 실내에서 물건은 안 사고 호버보드만 20번 껐다 켰다 하다가 상인에게 전격 스카우트되었다!!
+                    <br />
+                    전 우주 특급 호버보드 배달부가 되어 괴한에게 택배를 전하는 척 엄마를 안전 로켓 배송으로 구출했다!!
+                    <br />
+                    <span style={{ color: '#fde047', fontWeight: 700 }}>
+                      🎩 미스터 별빛 : &quot;허허, 별점 5점 만점에 500점짜리 최고의 배달 기사일세!!&quot;
+                    </span>
+                  </>
+                ) : isError404 ? (
+                  <>
+                    리키가 제외된 시스템 전투에서 콘솔에 [ERROR]를 정확히 404번이나 적어 넣어 게임 시스템 자체를 튕겨버렸다!!
+                    <br />
+                    시스템 보스의 해킹이 영구 정지되며 리키의 격리 돔이 깨졌고, 주인공 일행과 엄마는 404 공백 너머의 자유로운 세상으로 탈출했다!!
+                    <br />
+                    <span style={{ color: '#4ade80', fontWeight: 700 }}>
+                      💻 카이 : &quot;진짜로 ERROR를 404번이나 쓸 줄은 몰랐는데... 완전 대박이야!!&quot;
+                    </span>
+                  </>
+                ) : isGenocide ? (
                   <>
                     실험실도, 거울 속 괴물도, 그리고 앞을 막아선 [엄마]마저 쓰러뜨리고 말았다...
                     <br />
@@ -5235,9 +6974,14 @@ export default function UmrpgPage({ playerName = '' }) {
                     💛 추가 챕터: Ch.0 평화로운 아침 ▶
                   </button>
                 )}
-                {!isPacifist && !isGenocide && (
+                {!isPacifist && !isGenocide && !isSecret && (
                   <button type="button" className={styles.bigBtn} onClick={() => handleEnterBonusChapter('ch5_training')}>
                     ✨ 추가 챕터: Ch.5 숨겨진 수련장 ▶
+                  </button>
+                )}
+                {isSecret && (
+                  <button type="button" className={styles.bigBtn} style={{ borderColor: '#22c55e', color: '#86efac' }} onClick={() => handleEnterBonusChapter('ch0_epilogue')}>
+                    ✨ 비밀 엔딩 너머 평화로운 아침으로 ▶
                   </button>
                 )}
                 {isGenocide && (

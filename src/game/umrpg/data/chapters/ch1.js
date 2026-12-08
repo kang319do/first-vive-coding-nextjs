@@ -29,13 +29,13 @@ export const OPENING_CUTSCENE = [
   },
   {
     bg: 'bedroom',
-    speaker: '아들 (주인공)',
+    speaker: '리키 (주인공)',
     portrait: 'hero',
     text: '엄마!! 안 돼!! 멈춰!! ...방금 그 보라빛 마법 때문에 집안 물건들이 괴물로 변하고 있어!',
   },
   {
     bg: 'bedroom_resolve',
-    speaker: '아들 (주인공)',
+    speaker: '리키 (주인공)',
     portrait: 'hero',
     text: '"그들은 마법을 쓰지만 난 못 쓰는데... 젠장! 엄마를 구하기 위해 가겠어! 현실적인 무기로 엄마를 구하겠어!"',
   },

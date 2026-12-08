@@ -41,7 +41,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'bedroom_resolve',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'angry',
       heroPose: 'jump',
@@ -49,7 +49,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'bedroom_weapon',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'doldoli',
       expr: 'determined',
       heroPose: 'cheer',
@@ -59,7 +59,7 @@ export const CUTSCENES = {
   ch1_to_ch2: [
     {
       bg: 'park_gate',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -67,7 +67,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'park_gate',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'determined',
       heroPose: 'idle',
@@ -75,7 +75,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'park_gate',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'angry',
       heroPose: 'jump',
@@ -85,7 +85,7 @@ export const CUTSCENES = {
   ch2_to_ch3: [
     {
       bg: 'mountain_trail',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -112,7 +112,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'mountain_trail',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'normal',
       heroPose: 'idle',
@@ -122,7 +122,7 @@ export const CUTSCENES = {
   ch3_to_ch4: [
     {
       bg: 'hideout_hall',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -140,7 +140,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_hall',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'angry',
       heroPose: 'jump',
@@ -150,7 +150,7 @@ export const CUTSCENES = {
   party_powerup_cheer: [
     {
       bg: 'mountain_trail',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -177,7 +177,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'mountain_trail',
-      speaker: '아들 · 류나 · 카이',
+      speaker: '리키 · 류나 · 카이',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -193,7 +193,7 @@ export const CUTSCENES = {
       expr: 'happy',
       heroPose: 'cheer',
       ryunaTutorial: 'basics',
-      text: '이 별빛 다락방까지 찾아와 줘서 고마워! 난 마도사 [류나]야. 이제부터 모험의 핵심 튜토리얼을 내가 훨씬 자세히 알려줄게!\n먼저 [WASD / 화살표]로 이동하고 [Shift / R]로 언제든 빠르게 달릴 수 있어! 조사·상자·문은 [Enter], 창 닫기·취소는 [Shift]야!',
+      text: '이 별빛 다락방까지 찾아와 줘서 고마워! 난 마도사 [류나]야. 이제부터 모험의 핵심 튜토리얼을 내가 훨씬 자세히 알려줄게!\n먼저 [WASD / 화살표]로 이동하고 [CapsLock / R]로 언제든 빠르게 달릴 수 있어! 조사·상자·문은 [Enter], 창 닫기·취소는 [CapsLock]야!',
     },
     {
       bg: 'hideout_hall',
@@ -202,7 +202,7 @@ export const CUTSCENES = {
       expr: 'happy',
       heroPose: 'jump',
       ryunaTutorial: 'abilities',
-      text: '[Q] 또는 숫자 [1·2·3] 키로 조작 캐릭터를 실시간 교체하고, [F] 키로 각자의 특수 능력을 써!\n• 아들: 🪝 갈고리 앵커 스윙 & 🔨 탄성 오브제를 쳐서 멀리 도약!\n• 나(류나): ✨ 짧은 순간이동으로 틈새·레이저·벽 너머를 단숨에 돌파!\n• 다른 비밀 맵에서 만날 동료: 🏹 활로 [🎯 과녁]을 맞춰 ✨ 빛의 다리 생성!',
+      text: '[Q] 또는 숫자 [1·2·3] 키로 조작 캐릭터를 실시간 교체하고, [F] 키로 각자의 특수 능력을 써!\n• 리키: 🪝 갈고리 앵커 스윙 & 🔨 탄성 오브제를 쳐서 멀리 도약!\n• 나(류나): ✨ 짧은 순간이동으로 틈새·레이저·벽 너머를 단숨에 돌파!\n• 다른 비밀 맵에서 만날 동료: 🏹 활로 [🎯 과녁]을 맞춰 ✨ 빛의 다리 생성!',
     },
     {
       bg: 'hideout_hall',
@@ -220,7 +220,7 @@ export const CUTSCENES = {
       expr: 'determined',
       heroPose: 'cheer',
       ryunaTutorial: 'battle',
-      text: '전투에서는 매 턴 우리 파티원 각자의 행동을 따로 정할 수 있어! (실수하면 [Shift]로 직전 동료 선택 취소!)\n• ⚔ 공격: 타이밍 바 중앙에 맞춰 [Enter]!\n• ⚡ 스킬: TP를 모아 사용하며, 한 챕터당 1개씩 새로운 스킬을 알아가!\n• 🎒 아이템: [아이템 사용 머신]으로 회복과 버프 지원!',
+      text: '전투에서는 매 턴 우리 파티원 각자의 행동을 따로 정할 수 있어! (실수하면 [CapsLock]로 직전 동료 선택 취소!)\n• ⚔ 공격: 타이밍 바 중앙에 맞춰 [Enter]!\n• ⚡ 스킬: TP를 모아 사용하며, 한 챕터당 1개씩 새로운 스킬을 알아가!\n• 🎒 아이템: [아이템 사용 머신]으로 회복과 버프 지원!',
     },
     {
       bg: 'hideout_hall',
@@ -252,7 +252,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_throne_defeat',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'hurt',
       heroPose: 'hurt',
@@ -276,7 +276,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'mountain_cave',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'hurt',
       heroPose: 'kneel',
@@ -284,7 +284,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'mountain_cave',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'determined',
       heroPose: 'cheer',
@@ -294,7 +294,7 @@ export const CUTSCENES = {
   ch5_to_ch6_abduct: [
     {
       bg: 'mountain_cave',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -310,7 +310,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'living_flash',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'hurt',
       heroPose: 'hurt',
@@ -328,7 +328,7 @@ export const CUTSCENES = {
   ch6_to_ch7_mirror: [
     {
       bg: 'hideout_hall',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'hurt',
       heroPose: 'kneel',
@@ -344,7 +344,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_throne_defeat',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'shock',
       heroPose: 'shock',
@@ -354,7 +354,7 @@ export const CUTSCENES = {
   ch7_to_ch8: [
     {
       bg: 'hideout_throne_defeat',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'hurt',
       heroPose: 'kneel',
@@ -362,7 +362,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_hall',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'determined',
       heroPose: 'idle',
@@ -384,11 +384,11 @@ export const CUTSCENES = {
       portrait: 'mom',
       expr: 'warm',
       heroPose: 'cheer',
-      text: '얘야!! 많이 다치고 힘들었지...! 괴한을 물리치고 엄마를 구하러 와줘서 정말 고마워, 우리 아들!',
+      text: '얘야!! 많이 다치고 힘들었지...! 괴한을 물리치고 엄마를 구하러 와줘서 정말 고마워, 우리 아들 리키!',
     },
     {
       bg: 'living',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -438,7 +438,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'living',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'cheer',
@@ -468,7 +468,7 @@ export const CUTSCENES = {
       portrait: 'mom',
       expr: 'scared',
       heroPose: 'idle',
-      text: '쿨럭... 얘야... 결국 엄마마저... 막아주지 못해서 미안하구나... 그래도... 넌 여전히 내 소중한... 아들인데...',
+      text: '쿨럭... 얘야... 결국 엄마마저... 막아주지 못해서 미안하구나... 그래도... 넌 여전히 내 소중한... 리키인데...',
     },
     {
       bg: 'hideout_throne_defeat',
@@ -480,7 +480,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_throne_defeat',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'angry',
       heroPose: 'idle',
@@ -534,7 +534,7 @@ export const CUTSCENES = {
     },
     {
       bg: 'hideout_miracle',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'determined',
       heroPose: 'cheer',
@@ -542,11 +542,203 @@ export const CUTSCENES = {
     },
     {
       bg: 'mountain_trail',
-      speaker: '아들 (주인공)',
+      speaker: '리키 (주인공)',
       portrait: 'hero',
       expr: 'happy',
       heroPose: 'jump',
       text: '기다려요, 엄마!! 이제는 그 어떤 대마법 앞에서도 쓰러지지 않아!! (Ch.5 숨겨진 수련장 완전 정복!)',
+    },
+  ],
+  // ===== 노말 루트 최종 보스전 직전: 괴한이 [마력]을 전부 흡수해 [오메가 마력 괴한]으로 변이하는 연출!! =====
+  ch8_normal_absorb: [
+    {
+      bg: 'hideout_throne',
+      absorbScene: 'appear',
+      speaker: '마력 (목소리의 주인)',
+      portrait: 'mana_entity',
+      expr: 'shock',
+      heroPose: 'shock',
+      text: '멈춰, 괴한!! 이 아이의 여정을 더 이상 방해하지 마!! 내가 직접 이 세상의 [마력]으로 너를 막겠어!!',
+    },
+    {
+      bg: 'hideout_throne',
+      absorbScene: 'grab',
+      speaker: '진·수수께끼의 마법 괴한',
+      portrait: 'villain',
+      expr: 'evil',
+      heroPose: 'shock',
+      text: '크하하하하!! 네가 바로 이 세상의 근원 [마력] 그 자체였구나?! 딱 제 발로 내 손아귀에 걸려들었어!!',
+    },
+    {
+      bg: 'hideout_throne',
+      absorbScene: 'suck',
+      speaker: '진·수수께끼의 마법 괴한',
+      portrait: 'villain',
+      expr: 'evil',
+      heroPose: 'kneel',
+      text: '우오오오오!! 마력의 영혼들, 무지개 에너지, 세이브 파일의 권한까지... 단 한 방울도 남기지 않고 내가 전부 흡수해 주마!!',
+    },
+    {
+      bg: 'hideout_throne',
+      absorbScene: 'mutate',
+      speaker: '??? (기괴한 노이즈)',
+      portrait: 'omega_villain',
+      expr: 'evil',
+      heroPose: 'shock',
+      text: '끼기긱— 지직—!! 📺 [SYSTEM OVERWRITE] 공격 버튼? 스킬? 자비? 그런 턴제 메뉴 따윈 내가 다 찢어 버렸다!!',
+    },
+    {
+      bg: 'hideout_throne',
+      absorbScene: 'omega',
+      speaker: '오메가 마력 괴한 (Ω-MANA)',
+      portrait: 'omega_villain',
+      expr: 'evil',
+      heroPose: 'determined',
+      text: '키히히히히!! 이제 넌 반격할 메뉴도 없이 끝없이 [피하기만] 해야 할 거다!! 오메가 마력의 악몽을 시작하자!!',
+    },
+  ],
+  // ===== 비밀 엔딩: 리키 제외 시스템 전투에서 ERROR를 404번 입력했을 때! =====
+  ending_error404: [
+    {
+      bg: 'hideout_throne',
+      error404Scene: 'crash',
+      speaker: '⚠️ SYSTEM_CRASH',
+      portrait: 'lab_core',
+      expr: 'shock',
+      heroPose: 'shock',
+      text: '삐비빅—!! [FATAL OVERFLOW] ERROR 로그가 정확히 404회 누적되었습니다!! ...HTTP 404: WORLD_NOT_FOUND!!',
+    },
+    {
+      bg: 'hideout_throne',
+      error404Scene: 'shatter',
+      speaker: '시스템 보스',
+      portrait: 'omega_villain',
+      expr: 'shock',
+      heroPose: 'shock',
+      text: '크아악?! 잠깐... 내 해킹 코드가 전부 404 에러로 멈춰 버렸어!! 누가 콘솔에 ERROR를 404번이나 도배한 거냐아아!!',
+    },
+    {
+      bg: 'hideout_throne',
+      error404Scene: 'hero_breaks_free',
+      speaker: '리키 (주인공)',
+      portrait: 'hero',
+      expr: 'shock',
+      heroPose: 'jump',
+      text: '쨍그랑—!! 어?! 나를 가두고 있던 투명 벽이 드디어 깨졌어!! 근데... 하늘에 왜 커다랗게 [404 NOT FOUND]라고 떠 있는 거야?!',
+    },
+    {
+      bg: 'hideout_throne',
+      error404Scene: 'kai_shock',
+      speaker: '카이 & 류나',
+      portrait: 'ally_archer',
+      expr: 'shock',
+      heroPose: 'cheer',
+      text: '카이: "미쳤어!! 콘솔에 ERROR를 404번이나 써서 게임 시스템 자체를 튕겨버렸잖아!!" / 류나: "덕분에 보스도 멈추고 우리 셋이 다시 모였어!!"',
+    },
+    {
+      bg: 'living',
+      error404Scene: 'not_found',
+      speaker: '리키 (주인공)',
+      portrait: 'hero',
+      expr: 'happy',
+      heroPose: 'cheer',
+      text: '무슨 일인진 아직도 모르겠지만... 엄마도 구하고, 류나랑 카이도 무사하니 최고야!! 자, 404 너머의 자유로운 세상으로 걸어 나가자!! (💻 비밀 엔딩: ERROR 404)',
+    },
+  ],
+  // ===== 이상한 짓 비밀 엔딩 ①: 제자리에서 빙글빙글 30바퀴 돌았을 때! (인간 팽이 토네이도 엔딩!) =====
+  ending_dizzy: [
+    {
+      bg: 'park_gate',
+      dizzyScene: 'spin',
+      speaker: '리키 (주인공)',
+      portrait: 'hero',
+      expr: 'shock',
+      heroPose: 'jump',
+      text: '우와아아아악!! 30바퀴를 쉬지 않고 돌았더니 멈추질 않아!! 몸이 초고속 팽이처럼 떠버렸어어어!!',
+    },
+    {
+      bg: 'mountain_trail',
+      dizzyScene: 'tornado',
+      speaker: '류나 & 카이',
+      portrait: 'ally_mage',
+      expr: 'shock',
+      heroPose: 'fly',
+      text: '류나: "잠깐! 우리까지 휘말려서 토네이도가 됐잖아!!" / 카이: "미치겠네!! Ch.1부터 Ch.8까지 하늘로 통째로 날아 넘어가고 있어!!"',
+    },
+    {
+      bg: 'hideout_throne',
+      dizzyScene: 'crash_villain',
+      speaker: '마법 괴한',
+      portrait: 'villain',
+      expr: 'shock',
+      heroPose: 'fly',
+      text: '뭐, 뭐냐 저 거대한 돌돌이 토네이도는?! 싸우지도 않고 왜 지붕을 뚫고 들어와서 빙글빙글 도는 거냐아아!! 크악, 눈이 돌아간다—!!',
+    },
+    {
+      bg: 'living',
+      dizzyScene: 'rescue',
+      speaker: '엄마',
+      portrait: 'mom',
+      expr: 'happy',
+      heroPose: 'cheer',
+      text: '어머나, 우리 아들 리키! 괴한이 어지러워서 스스로 기절해 버렸잖니! ...근데 어쩌다 회오리바람이 돼서 엄마를 데려온 거니?!',
+    },
+    {
+      bg: 'living',
+      dizzyScene: 'finish',
+      speaker: '리키 (주인공)',
+      portrait: 'hero',
+      expr: 'happy',
+      heroPose: 'cheer',
+      text: '헤헤... 우당탕탕 30바퀴 돌기 대작전 성공!! (...근데 아직도 방이 빙글빙글 도는 것 같아...) (🌀 비밀 엔딩: 인간 팽이 토네이도)',
+    },
+  ],
+  // ===== 이상한 짓 비밀 엔딩 ②: 차원 상점 실내에서 호버보드를 20번 탔다 내렸다 했을 때! (배달왕 엔딩!) =====
+  ending_hoverboard: [
+    {
+      bg: 'bedroom',
+      hoverboardScene: 'shop_spam',
+      speaker: '🎩 미스터 별빛 (차원 상인)',
+      portrait: 'shopkeeper',
+      expr: 'shock',
+      heroPose: 'cheer',
+      text: '허허, 이보게!! 물건은 안 사고 내 가게 안에서 호버보드를 20번이나 껐다 켰다 하다니... 보통내기가 아니군!!',
+    },
+    {
+      bg: 'park_gate',
+      hoverboardScene: 'hire',
+      speaker: '🎩 미스터 별빛 (차원 상인)',
+      portrait: 'shopkeeper',
+      expr: 'happy',
+      heroPose: 'jump',
+      text: '그 미친 보드 컨트롤 실력에 반했네!! 당장 자네 일행을 우리 차원 상점 [전 우주 로켓 호버보드 특급 배달부]로 채용하겠네!!',
+    },
+    {
+      bg: 'mountain_trail',
+      hoverboardScene: 'deliver',
+      speaker: '카이 & 류나',
+      portrait: 'ally_archer',
+      expr: 'happy',
+      heroPose: 'fly',
+      text: '카이: "잠깐, 우리 엄마 구하러 가던 중 아니었어?!" / 류나: "배송비로 받은 팁이 산더미야! 다음 배달지가 마침 괴한의 성이래!!"',
+    },
+    {
+      bg: 'hideout_throne',
+      hoverboardScene: 'villain_package',
+      speaker: '마법 괴한',
+      portrait: 'villain',
+      expr: 'shock',
+      heroPose: 'fly',
+      text: '누, 누구냐?! "특급 로켓 택배 왔습니다!!" ...잠깐, 사인하는 사이에 왜 엄마를 특대 택배 상자에 실어 호버보드로 날아가 버리는 거냐아아!!',
+    },
+    {
+      bg: 'living',
+      hoverboardScene: 'finish',
+      speaker: '리키 (주인공)',
+      portrait: 'hero',
+      expr: 'happy',
+      heroPose: 'cheer',
+      text: '띵동—!! 엄마 안전 로켓 배송 완료!! 별점 5점 부탁드려요!! (🛹 비밀 엔딩: 전 우주 호버보드 배달왕)',
     },
   ],
 };

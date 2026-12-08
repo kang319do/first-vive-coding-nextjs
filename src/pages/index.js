@@ -33,7 +33,7 @@ const pages = [
   {
     href: '/umrpg',
     title: 'UMRPG',
-    description: '돌돌이를 들고 엄마를 구하러 떠나는 도트 점프맵 × 자유비행 언더테일식 RPG',
+    description: '돌돌이를 들고 엄마를 구하러 떠나는 8비트 도트 액션 × 탄막 회피 스토리 RPG',
   },
 ];
 

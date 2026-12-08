@@ -35,7 +35,16 @@ const ENEMY_THEME_META = {
   lab_core_boss: { primary: '#a855f7', accent: '#38bdf8', dark: '#2e1065', laser: '#c026d3', laserCore: '#bae6fd', style: 'lab' },
   villain_ch8_normal: { primary: '#c026d3', accent: '#fde047', dark: '#2e1065', laser: '#a855f7', laserCore: '#fef08a', style: 'arcane' },
   mana_boss_pacifist: { primary: '#facc15', accent: '#7dd3fc', dark: '#854d0e', laser: '#facc15', laserCore: '#ffffff', style: 'celestial' },
-  mom_boss_genocide: { primary: '#fb7185', accent: '#fef08a', dark: '#881337', laser: '#fb7185', laserCore: '#fff1f2', style: 'tear' },
+  mom_boss_genocide: { primary: '#e11d48', accent: '#38bdf8', dark: '#1c0a16', laser: '#be123c', laserCore: '#fda4af', style: 'arcane' },
+  ryuna_monster_boss: { primary: '#e11d48', accent: '#c084fc', dark: '#3b0764', laser: '#e11d48', laserCore: '#f5d0fe', style: 'arcane' },
+  hb_ch1_roomba: { primary: '#facc15', accent: '#fef9c3', dark: '#713f12', laser: '#eab308', laserCore: '#ffffff', style: 'gear' },
+  hb_ch2_jester: { primary: '#a855f7', accent: '#fde047', dark: '#3b0764', laser: '#c026d3', laserCore: '#fef08a', style: 'arcane' },
+  hb_ch3_yeti: { primary: '#38bdf8', accent: '#e0f2fe', dark: '#0c4a6e', laser: '#0ea5e9', laserCore: '#ffffff', style: 'prism' },
+  hb_ch4_puppet: { primary: '#f472b6', accent: '#fde047', dark: '#500724', laser: '#ec4899', laserCore: '#fef08a', style: 'cyber' },
+  hb_ch5_grandmaster: { primary: '#f97316', accent: '#fde047', dark: '#7c2d12', laser: '#ea580c', laserCore: '#fef9c3', style: 'flame' },
+  hb_ch6_glitch: { primary: '#22c55e', accent: '#e879f9', dark: '#052e16', laser: '#22c55e', laserCore: '#f0abfc', style: 'lab' },
+  hb_ch7_mirror_queen: { primary: '#67e8f9', accent: '#f472b6', dark: '#164e63', laser: '#22d3ee', laserCore: '#fbcfe8', style: 'prism' },
+  hb_ch8_developer: { primary: '#facc15', accent: '#38bdf8', dark: '#422006', laser: '#facc15', laserCore: '#e0f2fe', style: 'celestial' },
 };
 
 export function getEnemyTheme(enemyId) {
@@ -122,6 +131,32 @@ export function drawEnemyAttackHazard(ctx, h, enemyId, enemySprite, time) {
     ctx.stroke();
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-r * 0.35, -r * 0.35, 3, 3);
+    ctx.restore();
+    return;
+  }
+
+  // 1.5 Universal Omega Soul Counter-Strike Orb (Touch to fire a Soul Beam at Omega Villain!)
+  if (h.kind === 'soul_strike') {
+    const pulse = 1 + Math.sin(time * 14) * 0.14;
+    ctx.scale(pulse, pulse);
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.32)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.55, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.rotate(time * 4.5);
+    ctx.fillStyle = '#fde047';
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i * Math.PI) / 4;
+      const rad = i % 2 === 0 ? r * 1.35 : r * 0.55;
+      if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
     return;
   }
@@ -708,20 +743,185 @@ export function drawEnemyAttackHazard(ctx, h, enemyId, enemySprite, time) {
     }
 
     case 'villain_ch8_normal': {
-      // Transcendent 6-pointed dimensional rift starblade!
-      ctx.rotate(time * 5.2 + seed);
-      // Outer void rift halo
+      // Grotesque Omega Flowey-style Nightmare Projectiles (Bloodshot Eye / Spiked Vine / Chomping Teeth / CRT Glitch Star)!
+      const oKind = h.omegaKind || (seed % 3 === 0 ? 'eye' : seed % 3 === 1 ? 'vine' : 'glitch');
+      if (oKind === 'eye') {
+        // Staring bloodshot biomechanical eyeball!
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.08, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+        // Bloodshot veins
+        ctx.strokeStyle = '#f43f5e';
+        ctx.lineWidth = 1.2;
+        for (let v = 0; v < 4; v++) {
+          const va = v * (Math.PI / 2) + 0.4;
+          ctx.beginPath();
+          ctx.moveTo(Math.cos(va) * r * 0.95, Math.sin(va) * r * 0.95);
+          ctx.lineTo(Math.cos(va) * r * 0.55, Math.sin(va) * r * 0.55);
+          ctx.stroke();
+        }
+        // Dilated twitching pupil
+        const px = Math.cos(time * 7 + seed) * r * 0.18;
+        const py = Math.sin(time * 6 + seed) * r * 0.18;
+        ctx.fillStyle = '#090612';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.48, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fde047';
+        ctx.beginPath();
+        ctx.arc(px, py, r * 0.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (oKind === 'vine') {
+        // Jagged thorny vine-claw thorn!
+        ctx.rotate(getVelAngle(h, time, 4));
+        ctx.fillStyle = '#14532d';
+        ctx.beginPath();
+        ctx.moveTo(r * 1.45, 0);
+        ctx.lineTo(-r * 0.4, -r * 0.85);
+        ctx.lineTo(-r * 0.95, -r * 0.3);
+        ctx.lineTo(-r * 0.95, r * 0.3);
+        ctx.lineTo(-r * 0.4, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#4ade80';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.arc(r * 0.15, 0, r * 0.32, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (oKind === 'teeth') {
+        // Chomping jagged white-crimson fang!
+        ctx.rotate(getVelAngle(h, time, 0));
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(r * 1.35, 0);
+        ctx.lineTo(-r * 0.85, -r * 0.85);
+        ctx.lineTo(-r * 0.5, 0);
+        ctx.lineTo(-r * 0.85, r * 0.85);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#e11d48';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        // Flickering CRT static glitch star!
+        ctx.rotate(time * 6.5 + seed);
+        ctx.fillStyle = Math.floor(time * 16 + seed) % 2 === 0 ? '#22c55e' : '#e879f9';
+        ctx.fillRect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8);
+        ctx.fillStyle = '#090612';
+        ctx.fillRect(-r * 0.45, -r * 0.45, r * 0.9, r * 0.9);
+        ctx.strokeStyle = '#fde047';
+        ctx.lineWidth = 1.8;
+        ctx.strokeRect(-r * 0.9, -r * 0.9, r * 1.8, r * 1.8);
+      }
+      break;
+    }
+
+    case 'mana_boss_pacifist': {
+      // Asriel Dreemurr Cosmic Rainbow Star Blazing / Chaos Saber!
+      const hue = (time * 240 + seed * 37) % 360;
+      const rainbowFill = c.isRuleTint ? c.primary : `hsl(${hue}, 96%, 64%)`;
+      const rainbowStroke = c.isRuleTint ? c.accent : `hsl(${(hue + 55) % 360}, 100%, 84%)`;
+
+      if (h.asrielKind === 'saber') {
+        // Sweeping Chaos Saber prismatic blade!
+        ctx.rotate(getVelAngle(h, time, 0));
+        ctx.fillStyle = `hsla(${hue}, 95%, 64%, 0.32)`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, r * 2.1, r * 0.72, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rainbowFill;
+        ctx.beginPath();
+        ctx.moveTo(r * 2.15, 0);
+        ctx.lineTo(0, -r * 0.52);
+        ctx.lineTo(-r * 1.85, 0);
+        ctx.lineTo(0, r * 0.52);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      } else {
+        // 5-Point Rainbow Star Blazing cosmic star!
+        ctx.rotate(time * 4.8 + seed);
+        ctx.fillStyle = `hsla(${hue}, 95%, 62%, 0.28)`;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.45, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = rainbowFill;
+        ctx.beginPath();
+        for (let i = 0; i < 10; i++) {
+          const a = (i * Math.PI) / 5 - Math.PI / 2;
+          const rad = i % 2 === 0 ? r * 1.42 : r * 0.56;
+          if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+          else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = rainbowStroke;
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.34, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      break;
+    }
+
+    case 'mom_boss_genocide': {
+      // Monstrous Genocide Mom: Jagged dark-crimson nightmare fang-teardrop & shattered bleeding heart!
+      const ang = getVelAngle(h, time, 0);
+      ctx.rotate(ang + Math.PI / 2);
+      // Dark nightmare aura
+      ctx.fillStyle = c.isRuleTint ? 'rgba(56, 189, 248, 0.28)' : 'rgba(190, 18, 60, 0.36)';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.32, 0, Math.PI * 2);
+      ctx.fill();
+      // Jagged obsidian-rimmed crimson nightmare tear-fang
+      ctx.fillStyle = c.dark;
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.48);
+      ctx.lineTo(r * 0.92, -r * 0.15);
+      ctx.lineTo(r * 0.68, r * 0.98);
+      ctx.lineTo(0, r * 0.65);
+      ctx.lineTo(-r * 0.68, r * 0.98);
+      ctx.lineTo(-r * 0.92, -r * 0.15);
+      ctx.closePath();
+      ctx.fill();
       ctx.strokeStyle = c.primary;
       ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 1.22, 0, Math.PI * 2);
       ctx.stroke();
-      // 6-pointed cosmic starblade
-      ctx.fillStyle = c.accent;
+      // Glowing slit crimson eye / shattered heart core inside!
+      ctx.fillStyle = c.primary;
       ctx.beginPath();
-      for (let i = 0; i < 12; i++) {
-        const a = (i * Math.PI) / 6;
-        const rad = i % 2 === 0 ? r * 1.32 : r * 0.48;
+      ctx.arc(0, r * 0.08, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-r * 0.12, -r * 0.22, r * 0.24, r * 0.6);
+      break;
+    }
+
+    case 'ryuna_monster_boss': {
+      // Awakened Half-Monster Ryuna: Jagged Crimson-Violet Crystal Horn & Shattered Nebula Star!
+      ctx.rotate(time * 5.6 + seed);
+      // Outer crimson-purple crescent mana wing aura
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, -Math.PI * 0.75, Math.PI * 0.75);
+      ctx.stroke();
+      // Jagged 5-point crimson-violet shattered crystal star
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5;
+        const rad = i % 2 === 0 ? r * 1.32 : r * 0.45;
         const px = Math.cos(a) * rad;
         const py = Math.sin(a) * rad;
         if (i === 0) ctx.moveTo(px, py);
@@ -729,66 +929,155 @@ export function drawEnemyAttackHazard(ctx, h, enemyId, enemySprite, time) {
       }
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = c.dark;
+      ctx.strokeStyle = '#f5d0fe';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      // Glowing magenta-gold monster eye core
+      ctx.fillStyle = '#fde047';
       ctx.beginPath();
-      ctx.arc(0, 0, r * 0.44, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2);
+      ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
       ctx.fill();
       break;
     }
 
-    case 'mana_boss_pacifist': {
-      // Radiant celestial 4-pointed starlight sparkle with sky-gold halo!
-      ctx.rotate(Math.sin(time * 3 + seed) * 0.35);
-      // Soft radiant halo
-      ctx.fillStyle = c.isRuleTint ? 'rgba(56, 189, 248, 0.32)' : 'rgba(250, 204, 21, 0.28)';
+    case 'hb_ch1_roomba': {
+      // Spinning golden turbo disc blade!
+      ctx.rotate(time * 8 + seed);
+      drawGear(ctx, r * 1.05, 6, c.primary, '#ffffff', c.dark);
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'hb_ch2_jester': {
+      // Spinning neon joker playing card!
+      ctx.rotate(time * 6 + seed);
+      ctx.fillStyle = '#f8fafc';
+      ctx.fillRect(-r * 0.72, -r * 1.02, r * 1.44, r * 2.04);
+      ctx.strokeStyle = c.primary;
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-r * 0.72, -r * 1.02, r * 1.44, r * 2.04);
+      ctx.fillStyle = seed % 2 === 0 ? '#a855f7' : '#ef4444';
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.55);
+      ctx.lineTo(r * 0.42, 0);
+      ctx.lineTo(0, r * 0.55);
+      ctx.lineTo(-r * 0.42, 0);
+      ctx.closePath();
+      ctx.fill();
+      break;
+    }
+
+    case 'hb_ch3_yeti': {
+      // 6-point crystalline snowflake ice shard!
+      ctx.rotate(time * 3.5 + seed);
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.4;
+      for (let i = 0; i < 3; i++) {
+        ctx.rotate(Math.PI / 3);
+        ctx.beginPath();
+        ctx.moveTo(-r * 1.25, 0);
+        ctx.lineTo(r * 1.25, 0);
+        ctx.stroke();
+      }
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'hb_ch4_puppet': {
+      // Neon pink-gold puppet heart/pipis star!
+      ctx.rotate(time * 5 + seed);
+      ctx.fillStyle = c.primary;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.95, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = c.accent;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-r * 0.48, -r * 0.25, r * 0.36, r * 0.36);
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(r * 0.12, -r * 0.25, r * 0.36, r * 0.36);
+      break;
+    }
+
+    case 'hb_ch5_grandmaster': {
+      // Blazing golden martial ki wave sphere!
+      const p = 1 + Math.sin(time * 14 + seed) * 0.12;
+      ctx.scale(p, p);
+      ctx.fillStyle = 'rgba(249, 115, 22, 0.38)';
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.35, 0, Math.PI * 2);
       ctx.fill();
-      // Elongated 4-point celestial star!
+      ctx.fillStyle = c.accent;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'hb_ch6_glitch': {
+      // Glitching neon-green & magenta broken data pixel blocks!
+      const jx = Math.sin(time * 30 + seed) * 2.5;
+      ctx.fillStyle = c.primary;
+      ctx.fillRect(-r + jx, -r * 0.85, r * 1.6, r * 0.9);
+      ctx.fillStyle = c.accent;
+      ctx.fillRect(-r * 0.6 - jx, 0, r * 1.5, r * 0.85);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-2, -2, 4, 4);
+      break;
+    }
+
+    case 'hb_ch7_mirror_queen': {
+      // Iridescent 8-pointed rainbow prism crown shard!
+      ctx.rotate(time * 4.5 + seed);
       ctx.fillStyle = c.primary;
       ctx.beginPath();
-      ctx.moveTo(0, -r * 1.45);
-      ctx.quadraticCurveTo(r * 0.25, -r * 0.25, r * 1.35, 0);
-      ctx.quadraticCurveTo(r * 0.25, r * 0.25, 0, r * 1.45);
-      ctx.quadraticCurveTo(-r * 0.25, r * 0.25, -r * 1.35, 0);
-      ctx.quadraticCurveTo(-r * 0.25, -r * 0.25, 0, -r * 1.45);
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        const rad = i % 2 === 0 ? r * 1.35 : r * 0.52;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
       ctx.closePath();
       ctx.fill();
       ctx.strokeStyle = c.accent;
-      ctx.lineWidth = 1.6;
+      ctx.lineWidth = 2;
       ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.32, 0, Math.PI * 2);
+      ctx.fill();
+      break;
+    }
+
+    case 'hb_ch8_developer': {
+      // Creator's golden-rainbow cosmic pixel star!
+      ctx.rotate(time * 4 + seed);
+      const cols = ['#fde047', '#38bdf8', '#f472b6', '#4ade80'];
+      ctx.fillStyle = cols[Math.floor(time * 6 + seed) % cols.length];
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5;
+        const rad = i % 2 === 0 ? r * 1.38 : r * 0.55;
+        if (i === 0) ctx.moveTo(Math.cos(a) * rad, Math.sin(a) * rad);
+        else ctx.lineTo(Math.cos(a) * rad, Math.sin(a) * rad);
+      }
+      ctx.closePath();
+      ctx.fill();
       ctx.fillStyle = '#ffffff';
       ctx.beginPath();
       ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
       ctx.fill();
-      break;
-    }
-
-    case 'mom_boss_genocide': {
-      // Gleaming rose-gold teardrop crystal with glowing warm heart core!
-      const ang = getVelAngle(h, time, 0);
-      ctx.rotate(ang + Math.PI / 2);
-      // Teardrop crystal
-      ctx.fillStyle = c.primary;
-      ctx.beginPath();
-      ctx.moveTo(0, -r * 1.35);
-      ctx.bezierCurveTo(r * 0.95, -r * 0.2, r * 1.0, r * 0.95, 0, r * 1.05);
-      ctx.bezierCurveTo(-r * 1.0, r * 0.95, -r * 0.95, -r * 0.2, 0, -r * 1.35);
-      ctx.fill();
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 1.8;
-      ctx.stroke();
-      // Warm glowing highlight inside teardrop
-      ctx.fillStyle = c.accent;
-      ctx.beginPath();
-      ctx.arc(0, r * 0.28, r * 0.36, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#ffffff';
-      ctx.fillRect(-r * 0.34, -r * 0.1, 3, 4);
       break;
     }
 

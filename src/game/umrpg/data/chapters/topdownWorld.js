@@ -580,7 +580,7 @@ export const TOPDOWN_ROOMS = {
             text: '우우우웅—!! 거기 멈춰라, 꼬마! 이 다용도실의 먼지는 하나도 남김없이 빨아들여주마!!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'angry',
             text: '비켜! 엄마를 구하러 지하실로 내려가야 해! 고작 청소기한테 막힐 순 없어!!',
@@ -750,13 +750,13 @@ export const TOPDOWN_ROOMS = {
             text: '쿠우웅—!! 괴한의 위대한 보라빛 마력이 나를 깨웠다! 불순물은 모두 1400RPM으로 세탁해주마!!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'shock',
             text: '우와... 우리 집 드럼세탁기가 저렇게 거대한 골렘으로 변하다니...!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'determined',
             text: '하지만 넌 매일 엄마 앞치마를 빨아주던 세탁기잖아! [돌돌이]로 네 마력을 꼭 정화해주겠어!!',
@@ -921,7 +921,7 @@ export const TOPDOWN_ROOMS = {
             text: '철컥— 삐빅! 공원 매점을 통과하려면 내 777 슬롯 탄산캔 폭격을 4방향으로 전부 막아내 보거라!!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'determined',
             text: '좋아! 사방에서 날아오는 캔 따위, 방향키로 싹 다 튕겨내 주겠어!',
@@ -974,7 +974,7 @@ export const TOPDOWN_ROOMS = {
             text: '...잠깐. 네 오른쪽 눈동자에 스며든 그 보라빛 기운은... 설마 너 자신도 모르고 있는 것이냐?!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'angry',
             text: '무슨 헛소리야?! 엄마가 저녁 같이 먹자고 약속했단 말이야! 시간 없어, 길을 비켜!!',
@@ -1164,7 +1164,7 @@ export const TOPDOWN_ROOMS = {
             text: '철컹—!! 이 산길을 넘으려는 자여, 내 지퍼 장막과 도미노 말뚝을 뛰어넘을 수 있겠느냐!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'determined',
             text: 'Emma의 [더블점프]와 Daniel의 [공중 대시]가 있어! 단숨에 돌파해주마!',
@@ -1229,7 +1229,7 @@ export const TOPDOWN_ROOMS = {
             text: '우르릉— 콰앙!! 100만 볼트 천둥의 수호자 앞에 서다니... 잠깐, 네 머리 위로 솟아오른 그 보라빛 뿔은 무엇이냐?!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'shock',
             text: '뿔이라니 무슨 헛소리야?! 난 마법도 못 쓰는 평범한 인간이라고! 그냥 모험하면서 좀 강해졌을 뿐이야!!',
@@ -1420,10 +1420,10 @@ export const TOPDOWN_ROOMS = {
             text: '쨍그랑—! 제발 멈춰서 이 거울 속에 비친 네 모습을 똑바로 보아라!! 보라빛 뿔에... 빛나는 눈동자... 넌 이미 반쯤 괴물이 되어버렸단 말이다!!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'determined',
-            text: '거울이 괴한 마법에 오염돼서 이상하게 비치는 거잖아! 속지 않아! 난 그냥 엄마를 구하러 온 평범한 아들이야!!',
+            text: '거울이 괴한 마법에 오염돼서 이상하게 비치는 거잖아! 속지 않아! 난 그냥 엄마를 구하러 온 평범한 리키가야!!',
           },
         ],
       },
@@ -1467,7 +1467,7 @@ export const TOPDOWN_ROOMS = {
             text: '크하하하!! 어리석고도 기특하구나! 마법 없는 꼬마가 내 잔여 마력을 온몸으로 버티며 챕터를 넘을 때마다... 너 자신이 괴물로 변해가고 있었다는 걸 아직도 몰랐느냐?!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'angry',
             text: '무슨 말도 안 되는 거짓말이야!! 난 그저 엄마를 구하려고 강해졌을 뿐이야! 당장 엄마를 돌려줘!!',
@@ -1501,7 +1501,7 @@ export const TOPDOWN_ROOMS = {
             text: '흥... 단 하나의 물건도 부수지 않고 여기까지 왔다고? 어리석고 순진한 꼬마로군!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'determined',
             text: '아무도 다치게 하지 않고 엄마를 구할 거야! 내가 정화한 모두의 마음이 지금 나와 함께 있어!!',
@@ -1589,7 +1589,7 @@ export const TOPDOWN_ROOMS = {
         name: '엄마',
         portrait: 'mom',
         expr: 'warm',
-        text: '우리 아들 덕분에 괴한의 아지트도 사라지고 집이 원래대로 돌아왔구나! 아침 밥상 차려놨으니 친구들이랑 인사하고 먹으렴!',
+        text: '우리 리키 덕분에 괴한의 아지트도 사라지고 집이 원래대로 돌아왔구나! 아침 밥상 차려놨으니 친구들이랑 인사하고 먹으렴!',
       },
       {
         id: 'npc_washer_epilogue',
@@ -1749,7 +1749,7 @@ export const TOPDOWN_ROOMS = {
             text: '댕—!! 호오, 산기슭 수련장까지 기어 올라온 제자여! 네 머리 위 보라빛 뿔에서 엄청난 투기가 느껴지는군!!',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'shock',
             text: '사범님까지 왜 자꾸 뿔 이야기를 하시는 거예요?! 난 그냥 엄마를 구하려고 강해지러 온 건데...!',
@@ -1802,7 +1802,7 @@ export const TOPDOWN_ROOMS = {
             text: '...마침내 여기까지 왔구나. 챕터가 끝날 때마다 이상하리만큼 강해졌던 이유... 이제는 똑바로 마주할 시간이다.',
           },
           {
-            speaker: '아들 (주인공)',
+            speaker: '리키 (주인공)',
             portrait: 'hero',
             expr: 'shock',
             text: '거울 속... 보라빛 뿔에 붉은 눈을 한 괴물이... 정말 나였다고?! 나, 정말 괴물이 되어가고 있었던 거야...?!',
@@ -1943,7 +1943,7 @@ export const TOPDOWN_ROOMS = {
         isBoss: true,
         preBattleDialog: [
           { speaker: '실험실 수석 박사 드론', portrait: 'lab_drone', expr: 'evil', text: '삐빅—!! 실험체 탈주 감지! 현재 괴물화 진행률 92%! 여기서 포획하여 실험을 완료하겠다!!' },
-          { speaker: '아들 (주인공)', portrait: 'hero', expr: 'angry', text: '괴물화라니... 몸이 불타는 것처럼 뜨거워! 하지만 여기서 갇혀 있을 순 없어!! 비켜!!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'angry', text: '괴물화라니... 몸이 불타는 것처럼 뜨거워! 하지만 여기서 갇혀 있을 순 없어!! 비켜!!' },
         ],
       },
       {
@@ -1962,7 +1962,7 @@ export const TOPDOWN_ROOMS = {
         isBoss: true,
         preBattleDialog: [
           { speaker: '거대 마력 주입기 코어', portrait: 'lab_core', expr: 'evil', text: '위이잉—!! 최종 괴물화 시약 주입 개시! 이제 너는 완전히 괴물로 각성할 것이다!!' },
-          { speaker: '아들 (주인공)', portrait: 'hero', expr: 'hurt', text: '으극... 손끝에서 보라빛 불꽃이 뿜어져 나와...! 이 기계를 부수고 나가야 해!!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'hurt', text: '으극... 손끝에서 보라빛 불꽃이 뿜어져 나와...! 이 기계를 부수고 나가야 해!!' },
         ],
       },
     ],
@@ -2052,7 +2052,7 @@ export const TOPDOWN_ROOMS = {
         warningText: '🪞 [Ch.7 보스] 거울에 비친 [괴물화된 내 모습]이 눈앞에 서 있다...!',
         isBoss: true,
         preBattleDialog: [
-          { speaker: '아들 (주인공)', portrait: 'hero', expr: 'shock', text: '거울에 비친 저 뿔과 붉은 눈... 설마... 진짜 내 모습이 이렇게 괴물이 되어버린 거야...?!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'shock', text: '거울에 비친 저 뿔과 붉은 눈... 설마... 진짜 내 모습이 이렇게 괴물이 되어버린 거야...?!' },
           { speaker: '거울 속 괴물화된 나', portrait: 'shadow_self', expr: 'evil', text: '그래. 실험실의 마력까지 삼키며 강해진 네 진짜 모습이다. ...나를 없애고 싶다면 자비 따윈 버리고 직접 죽여야 할 거다!' },
           { speaker: '거울 속 괴물화된 나', portrait: 'shadow_self', expr: 'smug', text: '하지만 기억해. 나를 벨 때마다 너 자신도 찢어질 듯 아플 테고... 나를 죽이면 그동안 강해졌던 힘을 전부 잃고 약해질 것이다!!' },
         ],
@@ -2123,6 +2123,33 @@ export const TOPDOWN_ROOMS = {
     relics: [],
     ambushes: [
       {
+        id: 'ambush_ryuna_monster',
+        enemyId: 'ryuna_monster_boss',
+        x: 1160,
+        y: 220,
+        w: 190,
+        h: 340,
+        bossX: 1320,
+        bossY: 390,
+        bossSprite: 'ryuna_monster',
+        sightRange: 250,
+        warningText: '😈 [최후의 시련] 류나의 반괴 혈통이 완전히 각성해 괴물화했다!!',
+        isBoss: true,
+        preBattleDialog: [
+          { speaker: '폭주한 반괴 류나', portrait: 'ryuna_monster', expr: 'scared', text: '으아아악... 안 돼!! 최후의 결전장 마력이 너무 강해서... 내 안의 [괴물의 피]가 완전히 깨어나 버렸어!!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'shock', text: '류나!! 뿔이 두 개로 커지고 날개까지—!! 정신 차려, 류나!!' },
+          { speaker: '폭주한 반괴 류나', portrait: 'ryuna_monster', expr: 'evil', text: '미안해... 몸이 내 말을 안 들어!! 제발 날 막아서 제정신으로 되돌려줘!!' },
+        ],
+        pacifistDialog: [
+          { speaker: '폭주한 반괴 류나', portrait: 'ryuna_monster', expr: 'sad', text: '흐윽... 미안해, 리키... 카이... 결전장의 마력에 공명해서 내 반괴의 피가 폭주하고 있어!!' },
+          { speaker: '카이', portrait: 'ally_archer', expr: 'determined', text: '걱정 마, 류나! 우린 널 다치게 하지 않을 거야! 이름을 불러서 반드시 원래의 류나로 되돌려 줄게!!' },
+        ],
+        genocideDialog: [
+          { speaker: '심판의 반괴 류나', portrait: 'ryuna_monster', expr: 'evil', text: '...네가 지나온 길을 전부 봤어. 집의 물건도, 시계탑 기사도, 모두를 가차 없이 부숴버렸잖아...!!' },
+          { speaker: '심판의 반괴 류나', portrait: 'ryuna_monster', expr: 'evil', text: '인간과 괴물의 피를 이어받은 반괴로서... 더 이상 널 동료라고 부를 수 없어!! 내가 진짜 [괴물]이 되어서라도 여기서 널 멈추겠다!!' },
+        ],
+      },
+      {
         id: 'ambush_ch8_final',
         enemyId: 'villain_ch8_normal', // Dynamically swapped by route in umrpg.js! (Pacifist -> mana_boss_pacifist, Genocide -> mom_boss_genocide!)
         isRouteDynamicFinal: true,
@@ -2139,16 +2166,16 @@ export const TOPDOWN_ROOMS = {
         isBoss: true,
         preBattleDialog: [
           { speaker: '진·수수께끼의 마법 괴한', portrait: 'villain', expr: 'smug', text: '크하하하!! 실험실의 괴물화도 버리고 약해진 몸으로 끝까지 기어 올라왔구나!!' },
-          { speaker: '아들 (주인공)', portrait: 'hero', expr: 'determined', text: '괴물의 힘은 버렸어! 약해졌어도 엄마를 구하겠다는 마음 하나로 너를 쓰러뜨리겠어!!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'determined', text: '괴물의 힘은 버렸어! 약해졌어도 엄마를 구하겠다는 마음 하나로 너를 쓰러뜨리겠어!!' },
         ],
         pacifistDialog: [
           { speaker: '???', portrait: 'mana_entity', expr: 'happy', text: '...드디어 직접 만났구나! 처음 네 방에서 [WASD로 걸어보자], [Enter로 상자를 열자]며 말을 걸었던 목소리... 바로 나, [마력]이야.' },
-          { speaker: '아들 (주인공)', portrait: 'hero', expr: 'shock', text: '계속 내 곁에서 길을 알려주던 그 목소리가... 바로 [마력] 그 자체였다고?!' },
+          { speaker: '리키 (주인공)', portrait: 'hero', expr: 'shock', text: '계속 내 곁에서 길을 알려주던 그 목소리가... 바로 [마력] 그 자체였다고?!' },
           { speaker: '???', portrait: 'mana_entity', expr: 'happy', text: '괴한은 이미 네 자비의 빛에 물러났어. 이제 단 한 명도 죽이지 않은 네 영혼을... 나 [마력]이 마지막으로 시험해 볼 차례야!!' },
         ],
         genocideDialog: [
-          { speaker: '엄마 (최후의 수호자)', portrait: 'mom', expr: 'scared', text: '얘야... 제발 거기 서거라... 괴한도, 실험실도, 전부 네가 부숴버렸잖니... 대체 왜 멈추지 않는 거니...' },
-          { speaker: '엄마 (최후의 수호자)', portrait: 'mom', expr: 'scared', text: '네 눈빛이 너무 차가워... 하지만 넌 내 아들이니까, 엄마가 직접 앞을 막아서서라도 너를 멈출 수밖에 없구나!!' },
+          { speaker: '엄마 (절망에 삼켜진 괴물)', portrait: 'mom_boss', expr: 'scared', text: '얘야... 제발 거기 서거라... 네가 모두를 부수는 절망이 엄마까지 이런 괴물로 바꿔 버렸잖니...' },
+          { speaker: '엄마 (절망에 삼켜진 괴물)', portrait: 'mom_boss', expr: 'evil', text: '네 눈빛이 너무 차가워... 뿔이 돋고 어둠에 삼켜져도 넌 내 아들 리키야! 이 게임의 시스템을 부숴서라도 널 멈추겠다!!' },
         ],
       },
     ],
@@ -2437,8 +2464,8 @@ export const TOPDOWN_ROOMS = {
         x: 1380,
         y: 370,
         reward: { type: 'item', itemId: 'park_soda', count: 1 },
-        gold: 120,
-        msg: '카이의 사격장 보물 상자! [공원 사이다] + 120G 획득!',
+        gold: 500,
+        msg: '💰 동료(카이) 능력으로 못 갔던 비밀 구역 돌파!! +500G & [공원 사이다] 획득!',
       },
     ],
     savePoints: [{ id: 'sv_kai_mirror', x: 250, y: 245 }],
@@ -2906,6 +2933,7 @@ function decorateWorldWithActionGimmicks() {
     room.strikeObjects = room.strikeObjects || [];
     room.bowTargets = room.bowTargets || [];
     room.bridges = room.bridges || [];
+    room.blinkZones = room.blinkZones || [];
     room.npcs = room.npcs || [];
     room.portals = room.portals || [];
 
@@ -2936,17 +2964,32 @@ function decorateWorldWithActionGimmicks() {
       });
     }
 
-    // 1. Handcrafted Showcase right outside Ch.1 Bedroom + Ch.1 Mid-Chapter Mage Ally [루나] + Ch.2 Archer Ally [카이]!
+    // 1. Handcrafted Showcase right outside Ch.1 Bedroom + Wide Edge-to-Edge Conveyor + Ryuna Blink Secret 500G Vault!
     if (roomId === 'ch1_home') {
       room.conveyors.push({
         id: 'cv_ch1_intro',
         x: 610,
-        y: 320,
-        w: 230,
-        h: 112,
+        y: 52,
+        w: 240,
+        h: room.height - 104,
         dx: 1,
         dy: 0,
         speed: 115,
+      });
+      // Ryuna Blink-Only Secret Walled Vault (+500G reward once Ryuna is recruited!)
+      room.walls.push(
+        { x: 1580, y: 98, w: 185, h: 16, kind: 'wall', label: '✨ 순간이동 비밀 금고' },
+        { x: 1580, y: 218, w: 185, h: 16, kind: 'wall' },
+        { x: 1580, y: 98, w: 16, h: 136, kind: 'wall' },
+        { x: 1749, y: 98, w: 16, h: 136, kind: 'wall' }
+      );
+      room.blinkZones.push({ id: 'bz_ch1_vault', x: 1515, y: 74, w: 310, h: 210 });
+      room.chests.push({
+        id: 'chest_companion_500_ch1',
+        x: 1656,
+        y: 148,
+        gold: 500,
+        msg: '💰 류나의 순간이동으로 못 갔던 비밀 금고 돌파!! 보너스 +500G 획득!!',
       });
       room.lasers.push(
         {
@@ -3030,6 +3073,17 @@ function decorateWorldWithActionGimmicks() {
         w: chasm.w + 20,
         h: 96,
       });
+      // Companion-Gated Secret +500G Bonus Chest right past the first Kai Bow-Bridge in each chapter!
+      if (cIdx === 0 && roomId !== 'ch1_home') {
+        room.chests = room.chests || [];
+        room.chests.push({
+          id: `chest_companion_500_${roomId}`,
+          x: chasm.x + chasm.w + 38,
+          y: 142,
+          gold: 500,
+          msg: '💰 동료 능력으로 못 갔던 비밀 구역 돌파!! 보너스 +500G 획득!!',
+        });
+      }
       // Top-Down Strike Object before every odd chasm & Grapple Hook across chasms!
       if (cIdx % 2 === 1) {
         room.strikeObjects.push({
@@ -3096,14 +3150,14 @@ function decorateWorldWithActionGimmicks() {
       const pattern = (idx + chapterNum) % 4;
 
       if (pattern === 0) {
-        // Sweeping Blue Laser (stop to pass!) + Forward Conveyor Boost before it
-        const convW = Math.min(200, Math.max(120, Math.floor(span * 0.42)));
+        // Sweeping Blue Laser (stop to pass!) + Wide Full-Corridor Forward Conveyor (no sideways bypass!)
+        const convW = Math.min(220, Math.max(130, Math.floor(span * 0.44)));
         room.conveyors.push({
           id: `cv_${roomId}_${idx}`,
           x: x1 + 16,
-          y: midY - 70,
+          y: 52,
           w: convW,
-          h: 140,
+          h: room.height - 104,
           dx: 1,
           dy: 0,
           speed: baseSpeed,
@@ -3120,13 +3174,13 @@ function decorateWorldWithActionGimmicks() {
           moveSpeed: 1.3 + chapterNum * 0.08,
         });
       } else if (pattern === 1) {
-        // Orange Laser Gate (keep moving!) + Backward Push Conveyor (treadmill challenge!)
+        // Orange Laser Gate (keep moving!) + Wide Full-Corridor Backward Push Conveyor (no sideways bypass!)
         room.conveyors.push({
           id: `cv_${roomId}_${idx}`,
           x: x1 + 24,
-          y: midY - 82,
-          w: Math.min(240, span - 48),
-          h: 164,
+          y: 52,
+          w: Math.min(250, span - 48),
+          h: room.height - 104,
           dx: -1,
           dy: 0,
           speed: Math.min(135, 85 + chapterNum * 6),
@@ -3165,14 +3219,14 @@ function decorateWorldWithActionGimmicks() {
           }
         );
       } else {
-        // Cross-Current Vertical Conveyor Belt + Sweeping Orange Laser!
+        // Wide Full-Corridor Vertical Conveyor Belt (no sideways bypass!) + Sweeping Orange Laser!
         const dirY = idx % 2 === 0 ? 1 : -1;
         room.conveyors.push({
           id: `cv_${roomId}_${idx}_v`,
           x: x1 + 28,
-          y: 120,
-          w: Math.min(220, span - 56),
-          h: room.height - 240,
+          y: 52,
+          w: Math.min(240, span - 56),
+          h: room.height - 104,
           dx: 0,
           dy: dirY,
           speed: 105 + chapterNum * 6,
@@ -3300,14 +3354,14 @@ function populateChapterNpcs() {
     ch2_park: [
       { id: 'npc_ch2_nb1', sprite: 'npc_neighbor', name: '강아지 산책 이웃', text: '밤 공원에 웬 보라색 안개가 꼈지? 연못 너머에 과녁이 보이는데... 활 쏘는 친구가 있으면 빛의 다리를 열 수 있을 것 같아!' },
       { id: 'npc_ch2_kid1', sprite: 'npc_kid', name: '야간 순찰 꼬마', text: '우와!! 형아랑 똑같이 생긴 초록 반다나 형이 공원 안쪽에 서 있었어! 거울 보고 있는 줄 알았다니까?' },
-      { id: 'npc_ch2_cat1', sprite: 'npc_cat', name: '공원 고양이 대장', text: '냥! 갈고리 앵커(🪝) 근처에서 아들로 F키를 누르면 그래플링 훅으로 휙 스윙할 수 있다냥!' },
+      { id: 'npc_ch2_cat1', sprite: 'npc_cat', name: '공원 고양이 대장', text: '냥! 갈고리 앵커(🪝) 근처에서 리키로 F키를 누르면 그래플링 훅으로 휙 스윙할 수 있다냥!' },
       { id: 'npc_ch2_sp1', sprite: 'npc_spirit', name: '분수대 물의 정령', text: '밤 공원의 자판기가 마력에 물들어 캔을 쏘아대고 있어... 4방향 방어 타이밍에 집중해 보렴.' },
       { id: 'npc_ch2_nb2', sprite: 'npc_neighbor', name: '벤치 지킴이 아저씨', text: '허허, 동료가 모이면 전투에서 한 명은 공격, 한 명은 스킬, 한 명은 회복처럼 각자 행동을 따로 정할 수 있지!' },
       { id: 'npc_ch2_bot1', sprite: 'npc_robot', name: '고장 난 공원 드론', text: '삐빅— 시계탑 꼭대기 기사가 시간을 멈추는 기술을 사용합니다. 붉은 궤도 점선을 보고 회피하세요!' },
       { id: 'npc_ch2_kid2', sprite: 'npc_kid', name: '별 구경하는 꼬마', text: '신비한 상점의 모자 쓴 상인 아저씨한테 말 걸어봤어? 류나 누나랑 카이 형에 대해 엄청 잘 알던데!' },
     ],
     ch3_mountain: [
-      { id: 'npc_ch3_hk1', sprite: 'npc_hiker', name: '등산 동호회 대장', text: '야호!! 이 산 절벽엔 탄성 오브제(🔨)가 군데군데 있어! 아들로 F키 쳐서 날아가면 시원하게 건널 수 있지!' },
+      { id: 'npc_ch3_hk1', sprite: 'npc_hiker', name: '등산 동호회 대장', text: '야호!! 이 산 절벽엔 탄성 오브제(🔨)가 군데군데 있어! 리키로 F키 쳐서 날아가면 시원하게 건널 수 있지!' },
       { id: 'npc_ch3_cat1', sprite: 'npc_cat', name: '길 잃은 산고양이', text: '야옹~ 산 정상 송전탑이 번개를 뿜고 있어! 상점에서 [절연 테이프]나 튼튼한 방어구를 챙겨가라냥!' },
       { id: 'npc_ch3_sp1', sprite: 'npc_spirit', name: '수정 동굴 정령', text: '동굴 속 크리스탈 반전 퍼즐은 선으로 이어진 이웃 빛이 함께 뒤집혀. 막히면 초기화 발판을 밟아보렴.' },
       { id: 'npc_ch3_nb1', sprite: 'npc_neighbor', name: '캠핑 나온 이웃', text: '텐트 치고 라면 끓이려는데 내 텐트가 갑자기 일어나서 걸어가 버렸어!! 저 괴한 녀석 때문인가 봐!' },
@@ -3448,5 +3502,141 @@ function populateChapterNpcs() {
     });
   }
 }
+
+// =====================================================================
+// 챕터별 히든 보스 8명 배치 (Ch.1 ~ Ch.8 · 각 챕터당 1명 · 선택 도전!)
+// =====================================================================
+export const HIDDEN_BOSS_LIST = [
+  { chapter: 1, roomId: 'ch1_home', id: 'hb_npc_ch1', enemyId: 'hb_ch1_roomba', sprite: 'vacuum', name: '👑 [Ch.1 히든] 황금 로봇청소기 Mk-0', preferRatio: 0.22 },
+  { chapter: 2, roomId: 'ch2_park', id: 'hb_npc_ch2', enemyId: 'hb_ch2_jester', sprite: 'clockknight', name: '🃏 [Ch.2 히든] 회전목마 광대 조커', preferRatio: 0.26 },
+  { chapter: 3, roomId: 'ch3_mountain', id: 'hb_npc_ch3', enemyId: 'hb_ch3_yeti', sprite: 'pylon', name: '❄️ [Ch.3 히든] 만년설 번개 설인', preferRatio: 0.26 },
+  { chapter: 4, roomId: 'ch4_hideout', id: 'hb_npc_ch4', enemyId: 'hb_ch4_puppet', sprite: 'mirror', name: '🎭 [Ch.4 히든] 마법사의 버려진 인형 NEO', preferRatio: 0.28 },
+  { chapter: 5, roomId: 'ch5_training', id: 'hb_npc_ch5', enemyId: 'hb_ch5_grandmaster', sprite: 'punchbag', name: '🥋 [Ch.5 히든] 전설의 그림자 무도사범', preferRatio: 0.3 },
+  { chapter: 6, roomId: 'ch6_lab', id: 'hb_npc_ch6', enemyId: 'hb_ch6_glitch', sprite: 'lab_core', name: '👾 [Ch.6 히든] 실험체 000 · 버그 유령', preferRatio: 0.3 },
+  { chapter: 7, roomId: 'ch7_mirror', id: 'hb_npc_ch7', enemyId: 'hb_ch7_mirror_queen', sprite: 'shadow_self', name: '🪞 [Ch.7 히든] 거울 세계의 프리즘 여왕', preferRatio: 0.32 },
+  { chapter: 8, roomId: 'ch8_finale', id: 'hb_npc_ch8', enemyId: 'hb_ch8_developer', sprite: 'mana_entity', name: '⭐ [Ch.8 히든] 차원 너머의 수수께끼 설계자', preferRatio: 0.3 },
+];
+
+export const HIDDEN_BOSS_BY_ROOM = {};
+
+{
+  const ov = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  for (const hb of HIDDEN_BOSS_LIST) {
+    const room = TOPDOWN_ROOMS[hb.roomId];
+    if (!room) continue;
+    room.npcs = room.npcs || [];
+    const baseX = Math.max(320, Math.min(room.width - 360, Math.round(room.width * hb.preferRatio)));
+    const candidateYs = [132, room.height - 132, 165, room.height - 165, 220, room.height - 220];
+    let spot = null;
+    for (let dx = 0; dx <= 1200 && !spot; dx += 48) {
+      for (const sign of dx === 0 ? [1] : [1, -1]) {
+        const cx = baseX + dx * sign;
+        if (cx < 220 || cx > room.width - 240) continue;
+        for (const cy of candidateYs) {
+          const box = { x: cx - 34, y: cy - 34, w: 68, h: 68 };
+          const blocked = [...(room.walls || []), ...(room.chasms || []), ...(room.barriers || []), ...(room.conveyors || [])].some((ob) =>
+            ov(box.x, box.y, box.w, box.h, ob.x, ob.y, ob.w, ob.h)
+          );
+          if (blocked) continue;
+          const nearBoss = (room.ambushes || []).some((a) => a.isBoss && Math.hypot(cx - (a.bossX || a.x), cy - (a.bossY || a.y)) < 260);
+          if (nearBoss) continue;
+          const nearOther = [...(room.npcs || []), ...(room.chests || []), ...(room.savePoints || []), ...(room.portals || [])].some(
+            (o) => Math.hypot(cx - o.x, cy - o.y) < 88
+          );
+          if (nearOther) continue;
+          spot = { x: cx, y: cy };
+          break;
+        }
+        if (spot) break;
+      }
+    }
+    if (!spot) spot = { x: Math.min(room.width - 260, 620), y: 140 };
+    const placedNpc = {
+      id: hb.id,
+      isHiddenBoss: true,
+      hiddenBossId: hb.enemyId,
+      hiddenChapter: hb.chapter,
+      x: spot.x,
+      y: spot.y,
+      sprite: hb.sprite,
+      name: hb.name,
+      portrait: hb.sprite,
+      expr: 'evil',
+      text: `${hb.name}에게 도전하시겠습니까?`,
+    };
+    room.npcs.push(placedNpc);
+    HIDDEN_BOSS_BY_ROOM[hb.roomId] = { ...hb, x: spot.x, y: spot.y };
+  }
+}
+
+// =====================================================================
+// 챕터 간 고속 이동수단: [🚂 별빛 차원 열차 정류장] (전 챕터 배치!)
+// =====================================================================
+export const TRANSPORT_STOPS = [
+  { roomId: 'ch1_home', chapter: 1, icon: '🏠', name: 'Ch.1 우리 집 역', subtitle: '여정의 시작 · 거실과 다락방 입구', alwaysOpen: true },
+  { roomId: 'ch1_laundry', chapter: 1, icon: '🫧', name: 'Ch.1 지하 세탁실 역', subtitle: '드럼세탁기 보스 구역' },
+  { roomId: 'ryuna_sanctuary', chapter: 'side_ryuna', icon: '🌙', name: '별빛 다락방 역 (류나)', subtitle: '마도사 류나의 비밀 쉼터' },
+  { roomId: 'ch2_park', chapter: 2, icon: '🌃', name: 'Ch.2 밤의 공원 역', subtitle: '분수대 · 시계탑 대탐험' },
+  { roomId: 'kai_mirror_grove', chapter: 'side_kai', icon: '💎', name: '거울 호수 역 (카이)', subtitle: '활잡이 카이의 비밀 사격장' },
+  { roomId: 'ch3_mountain', chapter: 3, icon: '⛰️', name: 'Ch.3 험준한 산 역', subtitle: '산악 절벽 · 송전탑 정상' },
+  { roomId: 'ch4_hideout', chapter: 4, icon: '🏰', name: 'Ch.4 괴한의 아지트 역', subtitle: '마법 성채 대성채' },
+  { roomId: 'ch5_training', chapter: 5, icon: '🥋', name: 'Ch.5 숨겨진 수련장 역', subtitle: '한계 돌파 수련 도장' },
+  { roomId: 'ch6_lab', chapter: 6, icon: '🧪', name: 'Ch.6 비밀 마력 실험실 역', subtitle: '지하 마력 실험 구역' },
+  { roomId: 'ch7_mirror', chapter: 7, icon: '🪞', name: 'Ch.7 거울 세계 역', subtitle: '진실의 거울 회랑' },
+  { roomId: 'ch8_finale', chapter: 8, icon: '👑', name: 'Ch.8 최후의 결전장 역', subtitle: '최후의 심판장' },
+  { roomId: 'shop_room', chapter: 'shop', icon: '🏪', name: '신비한 차원 상점 역', subtitle: '무기·방어구·회복 아이템 구매', alwaysOpen: true },
+  { roomId: 'ch0_epilogue', chapter: 0, icon: '🌅', name: 'Ch.0 평화로운 아침 역', subtitle: '불살 에필로그 마을' },
+];
+
+{
+  const ov = (ax, ay, aw, ah, bx, by, bw, bh) => ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  for (const stop of TRANSPORT_STOPS) {
+    const room = TOPDOWN_ROOMS[stop.roomId];
+    if (!room) continue;
+    room.npcs = room.npcs || [];
+    const sp = room.defaultSpawn || { x: 160, y: 360 };
+    const candidates = [
+      { x: sp.x + 88, y: Math.max(122, sp.y - 125) },
+      { x: sp.x + 120, y: Math.min((room.height || 740) - 122, sp.y + 125) },
+      { x: sp.x + 150, y: Math.max(122, sp.y - 95) },
+      { x: sp.x + 70, y: Math.min((room.height || 740) - 122, sp.y + 145) },
+    ];
+    let chosen = null;
+    for (const c of candidates) {
+      const box = { x: c.x - 28, y: c.y - 28, w: 56, h: 56 };
+      const blocked = [...(room.walls || []), ...(room.chasms || []), ...(room.barriers || []), ...(room.conveyors || [])].some((ob) =>
+        ov(box.x, box.y, box.w, box.h, ob.x, ob.y, ob.w, ob.h)
+      );
+      if (blocked) continue;
+      const nearOther = [...(room.npcs || []), ...(room.chests || []), ...(room.savePoints || []), ...(room.portals || [])].some(
+        (o) => Math.hypot(c.x - o.x, c.y - o.y) < 62
+      );
+      if (nearOther) continue;
+      chosen = c;
+      break;
+    }
+    if (!chosen) chosen = { x: Math.min((room.width || 1200) - 180, sp.x + 110), y: 128 };
+    room.npcs.push({
+      id: `station_${stop.roomId}`,
+      isTransportStation: true,
+      x: chosen.x,
+      y: chosen.y,
+      sprite: 'npc_robot',
+      name: '🚂 별빛 열차 정류장',
+      portrait: 'npc_robot',
+      expr: 'happy',
+      text: '칙칙폭폭! 별빛 차원 열차에 오신 걸 환영합니다!',
+    });
+  }
+}
+
+
+// Apply dedicated rich OST tracks to special & sub-chapter rooms!
+if (TOPDOWN_ROOMS.ch0_epilogue) TOPDOWN_ROOMS.ch0_epilogue.bgm = 'ch0_epilogue';
+if (TOPDOWN_ROOMS.ch1_laundry) TOPDOWN_ROOMS.ch1_laundry.bgm = 'ch1_laundry';
+if (TOPDOWN_ROOMS.shop_room) TOPDOWN_ROOMS.shop_room.bgm = 'shop_room';
+if (TOPDOWN_ROOMS.ryuna_sanctuary) TOPDOWN_ROOMS.ryuna_sanctuary.bgm = 'ryuna_sanctuary';
+if (TOPDOWN_ROOMS.kai_mirror_grove) TOPDOWN_ROOMS.kai_mirror_grove.bgm = 'kai_mirror_grove';
+if (TOPDOWN_ROOMS.ch_void) TOPDOWN_ROOMS.ch_void.bgm = 'ch_void';
 
 populateChapterNpcs();

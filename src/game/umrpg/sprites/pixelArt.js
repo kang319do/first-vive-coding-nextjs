@@ -98,19 +98,33 @@ const PALETTES = {
     p: '#7e22ce', v: '#e879f9', r: '#f43f5e', y: '#fde047', w: '#ffffff',
   },
   mana_entity: {
-    k: '#09090b', w: '#ffffff', y: '#fde047', o: '#f59e0b',
-    c: '#38bdf8', b: '#0284c7', p: '#a855f7', v: '#f0abfc',
+    k: '#090914', w: '#ffffff', y: '#fde047', o: '#f59e0b',
+    c: '#38bdf8', b: '#1e1b4b', d: '#0f172a', p: '#a855f7',
+    v: '#f0abfc', r: '#f43f5e', g: '#4ade80',
+  },
+  omega_villain: {
+    k: '#060309', s: '#334155', g: '#64748b', l: '#cbd5e1',
+    d: '#1e0826', p: '#581c87', v: '#c026d3', m: '#e879f9',
+    r: '#e11d48', f: '#881337', y: '#fde047', w: '#f8fafc',
+    e: '#22c55e', c: '#38bdf8',
   },
   mom_boss: {
-    k: '#09090b', h: '#5b3a29', s: '#fde0c2', e: '#111827',
-    p: '#f472b6', w: '#fff7ed', b: '#60a5fa', y: '#fbbf24',
-    c: '#38bdf8', r: '#ef4444', g: '#94a3b8',
+    k: '#07040a', h: '#1c0a16', d: '#3b0724', s: '#d8cce2',
+    e: '#090209', r: '#ff1e42', f: '#be123c', p: '#581c4f',
+    w: '#cbd5e1', v: '#9333ea', c: '#38bdf8', y: '#fde047',
+    g: '#2e1038', b: '#1e0b24',
   },
   ally_mage: {
     k: '#0b0f1a', h: '#3b2478', m: '#6d28d9', d: '#24144c',
     s: '#fde6d2', f: '#fda4af', e: '#0f172a',
     p: '#7e22ce', v: '#c084fc', l: '#f5d0fe', c: '#38bdf8',
     y: '#fde047', o: '#f59e0b', w: '#ffffff', b: '#4338ca', r: '#f472b6',
+  },
+  ryuna_monster: {
+    k: '#090612', h: '#2e1065', m: '#581c87', d: '#1e0a3c',
+    s: '#e9d5ff', f: '#f43f5e', e: '#ff1e56',
+    p: '#7e22ce', v: '#c084fc', l: '#f5d0fe', c: '#38bdf8',
+    y: '#fde047', r: '#e11d48', w: '#ffffff', g: '#4c1d95',
   },
   ally_archer: {
     k: '#0b0f1a', h: '#1e293b', m: '#94a3b8', q: '#e0f2fe',
@@ -753,56 +767,112 @@ const SPRITES = {
     '........................',
     '........................',
   ],
+  // 불살 루트 최종보스 [마력 · 초월의 천사 (아스리엘 드리무어 형태)] — 24x24: 흰 뿔 달린 우주 천사 신 + 별빛 검은 로브 + 델타 문양 + 무지개 성광!
   mana_entity: [
-    '..........kkkk..........',
-    '.........kyyyyk.........',
-    '.......kkywwwwykk.......',
-    '......kywwccccwwyk......',
-    '....kkywccvvvvccwykk....',
-    '...kywccvvwwwwvvccwyk...',
-    '..kywcvvwwyyyywwvvccyk..',
-    '..kywcvwwykwwkywwvccyk..',
-    '.kywccvwwykcckywwvccwyk.',
-    '.kywccvwwykwwkywwvccwyk.',
-    '..kywcvvwwyyyywwvvccyk..',
-    '...kywccvvwwwwvvccwyk...',
-    '....kkywccvvvvccwykk....',
-    '.....kkywwccccwwykk.....',
-    '....kppkkywwwwykkppk....',
-    '...kpppk..kyyk..kpppk...',
-    '..kpppk...kcck...kpppk..',
-    '..kkkk....kcck....kkkk..',
-    '..........kwwk..........',
-    '...........kk...........',
-    '........................',
-    '........................',
-    '........................',
+    '....kk...kkkkkk...kk....',
+    '...kwwk.kycvvcyk.kwwk...',
+    '..kwwwk..kkkkkk..kwwwk..',
+    '..kwwwwkkkkkkkkkkwwwwk..',
+    '...kwwwwwwwwwwwwwwwwk...',
+    '....kwwkwwwwwwwwkwwk....',
+    '....kwwkwwkwwkwwkwwk....',
+    '...kwwwkwkwwwwkwkwwwk...',
+    '...kwwwkwwkwwkwwkwwwk...',
+    '....kwwwkwwwwwwkwwwk....',
+    '....kkwwkkwwwwkkwwkk....',
+    '..kkbbkwwwwwwwwwwkbbkk..',
+    '.kbbbbbkbbcyycbbkbbbbbk.',
+    'kbbpbbbbkbcwwcbkbbbbpbbk',
+    'kbbvbbbbkbbccbbkbbbbvbbk',
+    'kbbbbbbbbkbyybkbbbbbbbbk',
+    '.kbbkbbbbbbppbbbbbbkbbk.',
+    '.kbbkbbbbvvyyvvbbbbkbbk.',
+    '..kk.kbbbbbwwbbbbbk.kk..',
+    '.....kbbbbcyycbbbbk.....',
+    '....kbbbbbbppbbbbbbk....',
+    '....kbbb..kbbk..bbbk....',
+    '.....kk....kk....kk.....',
     '........................',
   ],
-  mom_boss: [
-    '......kkkkkkkkkkkk......',
-    '....kkhhhhhhhhhhhhkk....',
-    '...khhhhhhhhhhhhhhhhk...',
-    '...khhsssssssssssshhk...',
-    '...khhsseessssseeshhk...',
-    '...khhssccssssccsshhk...',
-    '...khhsssssssssssshhk...',
-    '....khhsssrrrrssshhk....',
-    '.....kksssssssssskk.....',
-    '....kppppppppppppppk....',
-    '...kpppppwwwwwwpppppk...',
-    '..kppppppwwwwwwppppppk..',
-    '..kppkpppwwwwwwpppkppk..',
-    '.kgggkpppwwwwwwpppkpppk.',
-    '.kgggkpppwwwwwwpppksssk.',
-    '..kkk.kppwwwwwwppk.kkk..',
-    '......kppppppppppk......',
-    '......kbbbbbbbbbbk......',
-    '......kbbbbkkbbbbk......',
-    '......kbbb....bbbk......',
-    '.....kwwwk....kwwwk.....',
-    '.....kkkkk....kkkkk.....',
+  // 노말 루트 최종보스 [오메가 마력 괴한 (Ω-MANA · 오메가 플라위 형태)] — 24x24: 깨진 CRT TV 머리 + 광기의 눈·송곳니 미소 + 마력 주입 파이프 + 촉수 가시!
+  omega_villain: [
+    'kk..kkkkkkkkkkkkkkkk..kk',
+    'kpkksggggggggggggggskkpk',
+    'kvkkgllllllllllllllgkkvk',
+    '.kskglkkkkkkkkkkkklgksk.',
+    'kkskglkewkkkkkkweklgkskk',
+    'krskglkrrykkkkyrrklgksrk',
+    'kfskglkrrwkkkkwrrklgksfk',
+    'kkskglkkkkkkkkkkkklgkskk',
+    '.kskglkwwkwwwwkwwklgksk.',
+    'kkskglkwkrrkkrrkwklgkskk',
+    'kvskglkwwkwwwwkwwklgksvk',
+    'kpskgsggggggggggggsgkspk',
+    'kk.kkssddddddddddsskk.kk',
+    '.kffkssddpvvvvpddsskffk.',
+    'krrk.ksddpvmmvpddsk.krrk',
+    'krfk.ksddvmccmvddsk.kfrk',
+    'kfk..ksddpvmmvpddsk..kfk',
+    '.kk.kssddpvvvvpddssk.kk.',
+    '...kffkddkrrrrkddkffk...',
+    '..krrk.kdrrwwrrdk.krrk..',
+    '.krfk..kdrwkwrdk..kfrk..',
+    '.kfk...kddkkkkddk..kfk..',
+    '..k.....kk....kk....k...',
     '........................',
+  ],
+  // 몰살 루트 최종보스 [엄마 — 절망에 삼켜진 괴물] (뒤틀린 붉은 뿔 · 그림자 발톱 날개 · 공허한 검은 눈동자·붉은 눈물 · 깨진 붉은 심장 코어 · 부유 망령체!)
+  mom_boss: [
+    '.kk..................kk.',
+    'krrk................krrk',
+    'krfk....kkkkkkkk....kfrk',
+    '.krfk.kkhhhhhhhhkk.kfrk.',
+    '..kffkhhddddddddhhkffk..',
+    '.kkhhkhdssssssssdhkhhkk.',
+    'kbbkhhdsseeessseeshhkbbk',
+    'kbgkhhdsseressreshhkgbk.',
+    'kbdkhhdssccsssscshhkbdk.',
+    'kbdphhdssskkkkssshhpdbk.',
+    'kbfpkkhsskwrrwksshkkfbk.',
+    '.kbfpkhhsssssssshhkpfbk.',
+    '..kbfkkppppffppppkkfbk..',
+    '.kbbk.kppffrrffppk.kbbk.',
+    'kbrfk.kppfryyrfppk.kfrbk',
+    'krwk..kppffrrffppk..kwrk',
+    '.kk...kppddffddppk...kk.',
+    '.....kpppddddddpppk.....',
+    '....kppggppppppggppk....',
+    '....kpg.kppddppk.gpk....',
+    '...kpk..kpd..dpk..kpk...',
+    '...kk...kd.kk.dk...kk...',
+    '........k..kk..k........',
+    '........................',
+  ],
+  // 폭주한 반괴 류나 (각성 괴물 형태 — 거대한 쌍크리스탈 뿔 · 어둠의 날개 · 붉은 폭주 눈동자 · 별빛 마력 폭주!)
+  ryuna_monster: [
+    '..kk................kk..',
+    '.krrk..............krrk.',
+    '.krflk....kkkk....klfrk.',
+    '..krrvk.kkhhhhkk.kvrrk..',
+    '...kvppkhhmmmmhhkppvk...',
+    '...khhkhhmmmmmmhhkhhk...',
+    '.kk.khhmssssssssmhhk.kk.',
+    'kddkkhmssskssskssmhkkddk',
+    'kdpdkhmsswekkewssmhdkpdk',
+    'kdppkhmssfrssrfssmhkppdk',
+    'kdpvkhmmssssssssmmhkvpdk',
+    'kdvpkhhdkrrwwrrkdhhkpvdk',
+    '.kdpkhhkpppffpppkhhkpdk.',
+    '..kk.kkppvrrrrvppkk.kk..',
+    '....kpppvrvvvvrvpppk....',
+    '...kppppvrwwwwrvppppk...',
+    '..kpppddvrvvvvrvddpppk..',
+    '..kppdddppvyyvppdddppk..',
+    '.kppdpppppvvvvpppppdppk.',
+    '.kpd.kppvvvvvvvvppk.dpk.',
+    '..k..kllk.kvvk.kllk..k..',
+    '.....krrk..kk..krrk.....',
+    '......kk........kk......',
     '........................',
   ],
   // 류나 (여 · 인간과 괴물의 혼혈 마도사 — 긴 웨이브 보라머리 · 작은 크리스탈 뿔 · 오드아이 · 프릴 별빛 드레스 · 별 지팡이!)
@@ -1313,6 +1383,103 @@ export function drawEnemyBattleFx(ctx, spriteName, cx, cy, size, time, isPhase2 
       const ry = cy + Math.sin(a) * (size * 0.42);
       ctx.fillStyle = i % 2 === 0 ? '#e879f9' : '#f43f5e';
       ctx.fillRect(Math.round(rx - 5), Math.round(ry - 5), 10, 10);
+    }
+  } else if (spriteName === 'omega_villain') {
+    // ===== OMEGA FLOWEY-INSPIRED GROTESQUE BIOMECHANICAL HORROR RIG =====
+    const soulColors = ['#38bdf8', '#fb923c', '#3b82f6', '#c084fc', '#4ade80', '#fde047'];
+    // 1. Six writhing spiked thorny biomechanical vine-arms stretching left & right!
+    for (let side = -1; side <= 1; side += 2) {
+      for (let arm = 0; arm < 3; arm++) {
+        const yOff = (arm - 1) * (size * 0.24);
+        const reach = size * (0.95 + arm * 0.16);
+        const wave1 = Math.sin(time * (3.2 + arm * 0.7) + arm * 1.4 + side) * 24;
+        const wave2 = Math.cos(time * (4.1 + arm * 0.6) + arm * 2.1) * 30;
+        const sx = cx + side * (size * 0.34);
+        const sy = cy + yOff;
+        const cpx = cx + side * (reach * 0.56);
+        const cpy = sy + wave1;
+        const ex = cx + side * reach;
+        const ey = sy + wave2;
+        ctx.strokeStyle = '#1e0826';
+        ctx.lineWidth = 11;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+        ctx.stroke();
+        ctx.strokeStyle = arm === 1 ? '#e11d48' : '#7e22ce';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.quadraticCurveTo(cpx, cpy, ex, ey);
+        ctx.stroke();
+        // Jagged biomechanical pincer claw at tip!
+        ctx.fillStyle = '#cbd5e1';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 9, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#e11d48';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 4.5, 0, Math.PI * 2);
+        ctx.fill();
+        // Pulsing trapped-soul mana canister mounted on each pipe!
+        const canisterColor = soulColors[(side < 0 ? 0 : 3) + arm];
+        const canX = cx + side * (reach * 0.42);
+        const canY = sy + wave1 * 0.45;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(Math.round(canX - 8), Math.round(canY - 12), 16, 24);
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(canX - 8), Math.round(canY - 12), 16, 24);
+        ctx.fillStyle = canisterColor;
+        ctx.globalAlpha = 0.7 + Math.sin(time * 9 + arm) * 0.25;
+        ctx.fillRect(Math.round(canX - 5), Math.round(canY - 8), 10, 16);
+        ctx.globalAlpha = 1;
+      }
+    }
+    // 2. Eerie CRT glitch static bars flickering behind Omega Villain!
+    for (let s = 0; s < 5; s++) {
+      const sy = cy - size * 0.55 + ((time * 95 + s * 37) % (size * 1.1));
+      ctx.fillStyle = s % 2 === 0 ? 'rgba(34, 197, 94, 0.22)' : 'rgba(225, 29, 72, 0.24)';
+      ctx.fillRect(Math.round(cx - size * 0.72), Math.round(sy), Math.round(size * 1.44), 3);
+    }
+  } else if (spriteName === 'mana_entity') {
+    // ===== ASRIEL DREEMURR-INSPIRED MASSIVE RAINBOW ANGEL WINGS & COSMIC HALO =====
+    const wingCount = isPhase2 ? 7 : 5;
+    const wingSpread = isPhase2 ? 1.55 : 1.18;
+    // 1. Glowing celestial rainbow halo rings behind head
+    for (let r = 0; r < 2; r++) {
+      const hue = (time * 120 + r * 140) % 360;
+      ctx.strokeStyle = `hsla(${hue}, 95%, 68%, 0.7)`;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([12, 6]);
+      ctx.beginPath();
+      ctx.arc(cx, cy - size * 0.14, size * (0.58 + r * 0.16) + Math.sin(time * 4 + r) * 4, time * (r === 0 ? 1.6 : -1.2), time * (r === 0 ? 1.6 : -1.2) + Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    // 2. Sweeping iridescent rainbow angel wings on BOTH sides!
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < wingCount; i++) {
+        const ratio = i / Math.max(1, wingCount - 1);
+        const flap = Math.sin(time * 3.8 - ratio * 0.8) * 0.16;
+        const baseAng = -0.68 + ratio * 1.25 + flap;
+        const len = size * wingSpread * (1.05 - Math.abs(ratio - 0.35) * 0.42);
+        const hue = (time * 150 + i * 48 + (side > 0 ? 30 : 0)) % 360;
+        const tipX = cx + side * Math.cos(baseAng) * len;
+        const tipY = cy - size * 0.08 + Math.sin(baseAng) * len * 0.72;
+        const midX = cx + side * Math.cos(baseAng - 0.22) * (len * 0.58);
+        const midY = cy - size * 0.08 + Math.sin(baseAng - 0.22) * (len * 0.45);
+        ctx.fillStyle = `hsla(${hue}, 95%, 64%, 0.42)`;
+        ctx.strokeStyle = `hsla(${(hue + 40) % 360}, 100%, 78%, 0.9)`;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        ctx.moveTo(cx + side * (size * 0.22), cy - size * 0.05 + (i - 2) * 5);
+        ctx.quadraticCurveTo(midX, midY, tipX, tipY);
+        ctx.quadraticCurveTo(cx + side * (len * 0.45), tipY + 18, cx + side * (size * 0.2), cy + size * 0.12 + i * 3);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
     }
   }
   ctx.restore();
@@ -2082,13 +2249,101 @@ export function drawCharacterPortrait(ctx, who, expr = 'normal', size = 96, time
   }
 
   // Boss & Mini-Boss & Shopkeeper & Town NPC pixel sprite portraits inside dialogue box!
-  if (['vacuum', 'washer', 'vending', 'clockknight', 'tent', 'pylon', 'mirror', 'punchbag', 'shadow_self', 'lab_drone', 'lab_core', 'mana_entity', 'mom_boss', 'shopkeeper', 'npc_cat', 'npc_neighbor', 'npc_kid', 'npc_hiker', 'npc_spirit', 'npc_robot'].includes(who)) {
-    const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'mom_boss'].includes(who);
+  if (['vacuum', 'washer', 'vending', 'clockknight', 'tent', 'pylon', 'mirror', 'punchbag', 'shadow_self', 'lab_drone', 'lab_core', 'mana_entity', 'omega_villain', 'shopkeeper', 'npc_cat', 'npc_neighbor', 'npc_kid', 'npc_hiker', 'npc_spirit', 'npc_robot'].includes(who)) {
+    const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'omega_villain'].includes(who);
     const sc = isBig ? 3.4 : 4.6;
     const pxW = (isBig ? 24 : 16) * sc;
     const sx = (size - pxW) / 2;
     const sy = (size - pxW) / 2 + Math.sin(time * (isTalking ? 14 : 4)) * (isTalking ? 3 : 2);
     drawPixelSprite(ctx, who, who, sx, sy, sc, false);
+    ctx.restore();
+    return;
+  }
+
+  // ===== 몰살 루트 [엄마 — 절망에 삼켜진 괴물] 전용 24x24 공포 초상화! =====
+  if (who === 'mom_boss') {
+    ctx.fillStyle = '#0c030a';
+    ctx.fillRect(0, 0, size, size);
+    // Creeping dark crimson shadow wisps in background
+    px(1, 3 + (Math.floor(time * 7) % 4), 2, 4, '#881337');
+    px(21, 5 + (Math.floor(time * 7 + 2) % 4), 2, 4, '#be123c');
+    // Massive jagged obsidian-crimson horns
+    px(1, 0 + bobY, 3, 6, '#be123c');
+    px(2, 1 + bobY, 2, 3, '#ff1e42');
+    px(20, 0 + bobY, 3, 6, '#be123c');
+    px(20, 1 + bobY, 2, 3, '#ff1e42');
+    // Disheveled dark shadow hair & jagged eldritch tendrils
+    px(2, 4 + bobY, 20, 19, '#1c0a16');
+    px(4, 3 + bobY, 16, 4, '#3b0724');
+    px(0, 10 + bobY, 3, 12, '#2e1038');
+    px(21, 10 + bobY, 3, 12, '#2e1038');
+    // Ashen-pale weeping monster face
+    px(6, 7 + bobY, 12, 11, '#d8cce2');
+    px(6, 6 + bobY, 12, 2, '#1c0a16');
+    // Hollow pitch-black sockets with glowing crimson pupils & weeping tears!
+    px(7, 9 + bobY, 4, 4, '#07040a');
+    px(8, 10 + bobY, 2, 2, '#ff1e42');
+    px(13, 9 + bobY, 4, 4, '#07040a');
+    px(14, 10 + bobY, 2, 2, '#ff1e42');
+    // Streaming dark-crimson & icy nightmare tears
+    px(8, 13 + bobY, 2, 4, '#38bdf8');
+    px(14, 13 + bobY, 2, 4, '#ff1e42');
+    // Jagged fanged agonizing mouth
+    px(9, 15 + bobY, 6, 3, '#07040a');
+    px(10, 15 + bobY, 1, 1, '#ffffff');
+    px(12, 15 + bobY, 1, 1, '#ffffff');
+    px(14, 15 + bobY, 1, 1, '#ffffff');
+    px(11, 17 + bobY, 2, 1, '#ff1e42');
+    // Torn dark apron with cracked glowing crimson heart core!
+    px(5, 19 + bobY, 14, 5, '#581c4f');
+    px(10, 20 + bobY, 4, 3, '#ff1e42');
+    px(11, 21 + bobY, 2, 1, '#fde047');
+    ctx.restore();
+    return;
+  }
+
+  // ===== 폭주한 반괴 류나 (각성 괴물 형태) 전용 24x24 초상화! =====
+  if (who === 'ryuna_monster') {
+    ctx.fillStyle = '#140524';
+    ctx.fillRect(0, 0, size, size);
+    // Pulsing crimson-violet monster energy aura
+    px(1, 2 + (Math.floor(time * 8) % 4), 2, 2, '#f43f5e');
+    px(21, 4 + (Math.floor(time * 8 + 2) % 4), 2, 2, '#c084fc');
+    // Massive twin awakened crystal horns!
+    px(2, 0 + bobY, 3, 5, '#e11d48');
+    px(3, 1 + bobY, 2, 3, '#f5d0fe');
+    px(19, 0 + bobY, 3, 5, '#e11d48');
+    px(19, 1 + bobY, 2, 3, '#f5d0fe');
+    // Wild flaring dark-purple monster hair & wings
+    px(2, 5 + bobY, 20, 18, '#2e1065');
+    px(4, 3 + bobY, 16, 4, '#581c87');
+    px(0, 11 + bobY, 3, 10, '#4c1d95');
+    px(21, 11 + bobY, 3, 10, '#4c1d95');
+    // Pale-violet face with glowing monster rune scars
+    px(6, 7 + bobY, 12, 11, '#e9d5ff');
+    px(6, 6 + bobY, 12, 2, '#3b0764');
+    px(6, 13 + bobY, 2, 3, '#e11d48');
+    px(16, 13 + bobY, 2, 3, '#a855f7');
+    // Glowing berserk crimson-gold slit eyes!
+    px(8, 10 + bobY, 3, 3, '#090612');
+    px(8, 11 + bobY, 3, 2, '#ff1e56');
+    px(9, 10 + bobY, 1, 2, '#ffffff');
+    px(13, 10 + bobY, 3, 3, '#090612');
+    px(13, 11 + bobY, 3, 2, '#fde047');
+    px(14, 10 + bobY, 1, 2, '#ff1e56');
+    // Fanged mouth (or sorrowful trembling mouth)
+    if (expr === 'sad' || expr === 'scared') {
+      px(10, 15 + bobY, 4, 1, '#581c87');
+      px(8, 13 + bobY, 1, 2, '#38bdf8');
+    } else {
+      px(9, 15 + bobY, 6, 2, '#4c0519');
+      px(10, 15 + bobY, 1, 1, '#ffffff');
+      px(13, 15 + bobY, 1, 1, '#ffffff');
+    }
+    // Awakened crimson-violet collar & dark star gem
+    px(5, 18 + bobY, 14, 6, '#581c87');
+    px(9, 19 + bobY, 6, 3, '#e11d48');
+    px(11, 20 + bobY, 2, 2, '#fde047');
     ctx.restore();
     return;
   }
@@ -2261,7 +2516,7 @@ export function drawCharacterPortrait(ctx, who, expr = 'normal', size = 96, time
     return;
   }
 
-  // HERO (아들) — Full expressive 6-emotion pixel portrait + progressive hidden monsterization (Stage 0..3)!
+  // HERO (리키) — Full expressive 6-emotion pixel portrait + progressive hidden monsterization (Stage 0..3)!
   if (monsterStage >= 2) {
     // Swirling faint violet monster wisps in portrait background
     px(2, 4 + (Math.floor(time * 6) % 4), 2, 2, monsterStage >= 3 ? '#e879f9' : '#7e22ce');

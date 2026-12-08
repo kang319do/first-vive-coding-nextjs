@@ -1,6 +1,6 @@
 /**
  * UMRPG 3인 파티 시스템 (델타룬 스타일 전투 & 실시간 필드 캐릭터 교체!)
- * - hero   : 주인공(아들) — 인간 · 육탄전 스킬 + 🪝 그래플링 훅 스윙 + 🔨 오브제 타격 이동
+ * - hero   : 주인공(리키) — 인간 · 육탄전 스킬 + 🪝 그래플링 훅 스윙 + 🔨 오브제 타격 이동
  * - mage   : 류나(여 · 인간×괴물 혼혈족 · Ch.1 중반 합류) — 높은 마력 · 공격/회복 마법 + ✨ 짧은 순간이동
  * - archer : 카이(거울 세계에서 태어난 아이 · Ch.2 중반 합류) — 주인공과 닮은 활 콤보 궁수 + 🏹 활 사격으로 길 생성!
  */
@@ -8,7 +8,7 @@
 export const PARTY_MEMBERS = {
   hero: {
     id: 'hero',
-    name: '아들',
+    name: '리키',
     gender: '남',
     loreKey: 'hero_monster',
     speciesHidden: '인간',
@@ -67,7 +67,7 @@ export const PARTY_MEMBERS = {
     portrait: 'ally_archer',
     fieldSkillName: '🏹 마력 화살 사격',
     fieldSkillDesc: 'F키: 빛의 화살을 쏴 탑다운 과녁(🎯)을 맞추면 틈새 위로 빛의 다리가 열린다!',
-    bio: '차원의 틈 너머 [거울 세계]에서 빛과 기억이 모여 태어난 소년 궁수. 어쩐지 주인공과 머리 모양·열혈 반다나가 꼭 닮아 있으며, 주위를 맴도는 거울 조각을 활시위에 실어 5연발 콤보를 쏘아 올린다.',
+    bio: '차원의 틈 너머 [거울 세계]에서 빛과 기억이 모여 태어난 소년 궁수. 이 세상이 [게임]이라는 시스템 구조를 꿰뚫고 있으며, 거울 코드로 시스템을 직접 해킹해 공격할 수 있다. (리키에겐 비밀로 지켜주고 있다.)',
   },
 };
 
@@ -79,7 +79,7 @@ export const PARTY_ORDER = ['hero', 'mage', 'archer'];
  * - isSynergy + comboRecipes: 시너지 스킬은 같은 턴에 특정 스킬들을 함께 예약해 조합하면 발견 & 영구 해금!
  */
 export const BATTLE_SKILLS = [
-  // Ch.1 해금 (아들)
+  // Ch.1 해금 (리키)
   {
     id: 'hero_breaker',
     owner: 'hero',
@@ -131,7 +131,7 @@ export const BATTLE_SKILLS = [
     defTurns: 1,
     desc: '[Ch.4 습득] 파티 HP +34 회복 + 1턴 별빛 방어 강화',
   },
-  // Ch.5 해금 (아들)
+  // Ch.5 해금 (리키)
   {
     id: 'hero_guard_stance',
     owner: 'hero',
@@ -145,7 +145,7 @@ export const BATTLE_SKILLS = [
     shieldHits: 1,
     desc: '[Ch.5 습득] HP +16 회복 + 2턴 방어 강화 + 1회 반감 방어막',
   },
-  // Ch.6 해금 (아들)
+  // Ch.6 해금 (리키)
   {
     id: 'hero_cyclone',
     owner: 'hero',
@@ -189,6 +189,23 @@ export const BATTLE_SKILLS = [
     desc: '[Ch.8 습득] HP +24 회복 + 2턴 결계 방어 + 적 공격 약화',
   },
 
+  // 카이 고유 시스템 해킹 공격 (게임 시스템을 꿰뚫는 카이만의 특수 공격!)
+  {
+    id: 'archer_system_override',
+    owner: 'archer',
+    isSystemSkill: true,
+    requiredMembers: ['archer'],
+    name: '💻 코드 패치 사격 (카이)',
+    tpCost: 22,
+    anim: 'kai_system_hack',
+    hits: 3,
+    power: 1.42,
+    pierce: true,
+    defDown: 2,
+    counterHack: true,
+    desc: '[카이 고유 시스템 공격!] 적 코드를 직접 패치해 방어 무시 피해 + 보스 시스템 해킹 해제!!',
+  },
+
   // ===== 조합으로 발견하는 비밀 시너지 스킬 (발견 전엔 비공개!) =====
   {
     id: 'synergy_warp_strike',
@@ -199,7 +216,7 @@ export const BATTLE_SKILLS = [
       ['hero_breaker', 'mage_star_bolt'],
       ['hero_cyclone', 'mage_star_bolt'],
     ],
-    comboHint: '아들의 [육탄 강타 계열] + 류나의 [성운 마력탄]',
+    comboHint: '리키의 [육탄 강타 계열] + 류나의 [성운 마력탄]',
     name: '⚡ [시너지] 차원 워프 스매시!',
     tpCost: 42,
     anim: 'synergy_warp',
@@ -217,7 +234,7 @@ export const BATTLE_SKILLS = [
       ['hero_guard_stance', 'mage_heal_light'],
       ['hero_guard_stance', 'mage_astral_barrier'],
     ],
-    comboHint: '아들의 [철벽 기합] + 류나의 [치유/결계 마법]',
+    comboHint: '리키의 [철벽 기합] + 류나의 [치유/결계 마법]',
     name: '🛡️ [시너지] 성운 수호진!',
     tpCost: 40,
     anim: 'mage_heal',
@@ -237,7 +254,7 @@ export const BATTLE_SKILLS = [
       ['hero_breaker', 'mage_star_bolt', 'archer_mirror_shot'],
       ['hero_cyclone', 'mage_star_bolt', 'archer_mirror_shot'],
     ],
-    comboHint: '아들 [강타/회전격] + 류나 [성운 마력탄] + 카이 [활 사격]',
+    comboHint: '리키 [강타/회전격] + 류나 [성운 마력탄] + 카이 [활 사격]',
     name: '🌟 [3인 시너지] 워프 애로우 스매시!!',
     tpCost: 56,
     anim: 'synergy_triple',
@@ -249,7 +266,7 @@ export const BATTLE_SKILLS = [
   },
 ];
 
-export const CHAPTER_SKILL_MAP = BATTLE_SKILLS.filter((s) => !s.isSynergy && s.unlockChapter).reduce((acc, s) => {
+export const CHAPTER_SKILL_MAP = BATTLE_SKILLS.filter((s) => !s.isSynergy && !s.isSystemSkill && s.unlockChapter).reduce((acc, s) => {
   acc[s.unlockChapter] = s;
   return acc;
 }, {});
@@ -280,6 +297,7 @@ export function isSkillUnlockedForState(skill, playerState) {
   if (!skill) return false;
   const party = Array.isArray(playerState?.party) && playerState.party.length ? playerState.party : ['hero'];
   if (!skill.requiredMembers.every((m) => party.includes(m))) return false;
+  if (skill.isSystemSkill) return true;
   if (skill.isSynergy) {
     const disc = Array.isArray(playerState?.discoveredSynergies) ? playerState.discoveredSynergies : [];
     return disc.includes(skill.id);

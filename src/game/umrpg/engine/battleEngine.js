@@ -37,36 +37,322 @@ export function syncBattleBoxSize(w, h) {
 
 const FONT_8BIT = "'Galmuri11', 'DungGeunMo', monospace";
 
+const DUO_PARTNER_MAP = {
+  clock: 'toaster',
+  toaster: 'clock',
+  bench: 'bench',
+  lantern: 'lantern',
+  dummy: 'dumbbell',
+  dumbbell: 'dummy',
+  lab_syringe: 'lab_capsule',
+  lab_capsule: 'lab_syringe',
+};
+
+const DEFAULT_CMD_ORDER = ['fight', 'skill', 'act', 'item', 'relic', 'mercy'];
+
+const FINAL_BOSS_META_HACKS = [
+  {
+    id: 'box_hack',
+    title: '📦 전투 박스 좌표 조작!!',
+    codeLine: '> BATTLE_BOX.x += sin(time * 2.1) * 44; // HACKED',
+    desc: '최종보스가 게임의 [전투 박스]를 통째로 좌우로 흔든다!!',
+    color: '#e879f9',
+  },
+  {
+    id: 'lock_button',
+    title: '🔒 UI 커맨드 버튼 해킹 잠금!!',
+    codeLine: '> UI.disableButton("ITEM"); // 1턴간 사용 불가!',
+    desc: '최종보스가 화면 아래 버튼 하나를 강제로 꺼버렸다!!',
+    color: '#f43f5e',
+  },
+  {
+    id: 'fake_load',
+    title: '💾 세이브 파일 강제 되감기!!',
+    codeLine: '> SAVE_MANAGER.loadSlot(1); // boss.hp += 26',
+    desc: '최종보스가 세이브 데이터를 불러와 상처를 되감았다!! (+26 HP)',
+    color: '#38bdf8',
+  },
+  {
+    id: 'bar_glitch',
+    title: '🎯 공격 타이밍 바 코드 변조!!',
+    codeLine: '> ATTACK_BAR.injectGlitch({ midReverse: true });',
+    desc: '다음 턴 공격 게이지 커서가 중간에 반대로 튄다!!',
+    color: '#fde047',
+  },
+  {
+    id: 'tp_hack',
+    title: '🔋 HUD 변수 조작 (TP 강탈!!)',
+    codeLine: '> playerState.tp = Math.max(0, tp - 16); // OVERRIDE',
+    desc: '최종보스가 HUD의 TP 수치를 직접 16% 훔쳐갔다!!',
+    color: '#fb923c',
+  },
+  {
+    id: 'shuffle_ui',
+    title: '🔀 UI 커맨드 버튼 순서 뒤섞기!!',
+    codeLine: '> UI.commandButtons.shuffle(); // 4TH_WALL_BREACH',
+    desc: '최종보스가 아래 커맨드 버튼 순서를 마음대로 뒤섞어 버렸다!!',
+    color: '#c084fc',
+  },
+];
+
+function buildShuffledCmdOrder(seed = 1) {
+  const arr = [...DEFAULT_CMD_ORDER];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.abs((seed * 7 + i * 3 + 1) % (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  // Guarantee at least one visible move!
+  if (arr.every((v, idx) => v === DEFAULT_CMD_ORDER[idx])) {
+    [arr[0], arr[3]] = [arr[3], arr[0]];
+  }
+  return arr;
+}
+
+function triggerFinalBossMetaHack(battle, playerState, turnIndex) {
+  if (!battle?.metaSystem?.enabled) return;
+  const ms = battle.metaSystem;
+  const hack = FINAL_BOSS_META_HACKS[turnIndex % FINAL_BOSS_META_HACKS.length];
+  if (!hack) return;
+
+  // Reset transient per-turn flags cleanly before applying the new hack
+  ms.boxHackActive = false;
+  ms.lockedCmd = null;
+  ms.glitchFlash = 1.0;
+
+  let codeLine = hack.codeLine;
+  let desc = hack.desc;
+
+  if (hack.id === 'box_hack') {
+    ms.boxHackActive = true;
+  } else if (hack.id === 'lock_button') {
+    const lockPool = ['item', 'skill', 'relic'];
+    const targetCmd = lockPool[turnIndex % lockPool.length];
+    ms.lockedCmd = targetCmd;
+    const labelMap = { item: 'ITEM', skill: 'SKILL', relic: 'RELIC' };
+    codeLine = `> UI.disableButton("${labelMap[targetCmd]}"); // LOCKED 1 TURN`;
+    desc = `최종보스가 [${labelMap[targetCmd]}] 버튼을 강제로 꺼버렸다!!`;
+  } else if (hack.id === 'fake_load') {
+    const heal = Math.min(26, Math.max(0, battle.enemy.maxHp - battle.enemy.hp));
+    if (heal > 0) battle.enemy.hp += heal;
+    desc = `최종보스가 [SAVE SLOT 1]을 강제 로드해 HP를 +${heal} 되감았다!!`;
+  } else if (hack.id === 'bar_glitch') {
+    ms.barGlitchActive = true;
+  } else if (hack.id === 'tp_hack') {
+    const stolen = Math.min(16, playerState.tp || 0);
+    playerState.tp = Math.max(0, (playerState.tp || 0) - stolen);
+    codeLine = `> playerState.tp -= ${stolen}; // VARIABLE HACKED`;
+    desc = `최종보스가 게임 변수에 직접 접속해 TP를 ${stolen}% 탈취했다!!`;
+  } else if (hack.id === 'shuffle_ui') {
+    ms.cmdOrder = buildShuffledCmdOrder(turnIndex + 2);
+  }
+
+  ms.activeHack = {
+    id: hack.id,
+    title: hack.title,
+    codeLine,
+    desc,
+    color: hack.color,
+    life: 5.5,
+  };
+  battle.screenShake = 11;
+  addFloatingText(battle, `💻 ${hack.title}`, 560, 78, hack.color);
+  soundEngine.sfx('gravityFlip');
+}
+
+const BOSS_SIGNATURE_ACTIONS = [
+  {
+    id: 'charge',
+    label: '⚡ 마력 과충전!!',
+    color: '#fde047',
+    apply: (b) => {
+      b.enemy.curAtk += 1;
+      b.bossActionMsg = '보스가 마력을 응축해 공격력이 소폭 상승했다!';
+    },
+  },
+  {
+    id: 'barrier',
+    label: '🛡️ 마력 방벽 전개!!',
+    color: '#38bdf8',
+    apply: (b) => {
+      b.enemy.curDef += 2;
+      b.bossActionMsg = '마력 방벽이 둘러져 방어력이 올라갔다!';
+    },
+  },
+  {
+    id: 'repair',
+    label: '🔧 긴급 자가 수복!!',
+    color: '#4ade80',
+    apply: (b) => {
+      const healAmt = Math.min(18, Math.max(8, Math.round(b.enemy.maxHp * 0.03)));
+      b.enemy.hp = Math.min(b.enemy.maxHp, b.enemy.hp + healAmt);
+      b.bossActionMsg = `보스가 마력으로 체력을 +${healAmt} 회복했다!`;
+    },
+  },
+  {
+    id: 'pressure',
+    label: '🌪️ 공간 압박 포효!!',
+    color: '#e879f9',
+    apply: (b) => {
+      b.screenShake = 9;
+      b.bossSpeedBoost = 1.07;
+      b.bossActionMsg = '보스의 포효로 이번 턴 공격이 조금 빨라졌다!';
+    },
+  },
+  {
+    id: 'overheat',
+    label: '🔓 에너지 과열! 빈틈 노출!',
+    color: '#fb923c',
+    apply: (b) => {
+      b.enemy.curDef = Math.max(0, b.enemy.curDef - 3);
+      b.bossActionMsg = '과열로 방어가 크게 낮아졌다! 다음 턴에 집중 공격 찬스!';
+    },
+  },
+];
+
+export function getRyunaMercyHint(battle) {
+  if (!battle || !battle.enemy) return '✨ 류나: 상대를 잘 살피고 행동(ACT)을 써 보자!';
+  const e = battle.enemy;
+  if (e.isMirrorSelfForcedKill) {
+    return '✨ 류나: 거울 속 괴물화된 너는 자비를 듣지 않는 것 같아... 끝까지 맞서 이겨내야 해!';
+  }
+  if (e.isScriptedDefeat) {
+    return '✨ 류나: 지금 괴한의 마력은 너무 압도적이야... 끝까지 버텨서 기적을 기다리자!';
+  }
+  const sp = evaluateSpareStatus(battle);
+  if (sp.canSpare) {
+    return '✨ 류나: 지금이야!! 상대 마음이 완전히 열렸어! [💛 자비 → 정화]를 누르자!!';
+  }
+  const acts = Array.isArray(e.acts) ? e.acts : [];
+  const bestCalmActs = acts.filter((a) => (a.calm || 0) > 0 && a.id !== 'check');
+  if (e.spareConditions && Array.isArray(e.spareConditions.requiredActs) && e.spareConditions.requiredActs.length > 0) {
+    const nextNeed = e.spareConditions.requiredActs.find((reqId) => !(battle.actCounts?.[reqId] > 0));
+    const actObj = acts.find((a) => a.id === nextNeed);
+    if (actObj) {
+      return `✨ 류나: [💬 행동] 중 '${actObj.label}' 쪽을 시도해 보면 상대가 반응할 것 같아!`;
+    }
+    if ((e.spareConditions.minTurns || 0) > (battle.turn || 0)) {
+      return '✨ 류나: 공격을 침착하게 몇 턴 더 버티면서 마음을 열면 자비로 정화할 수 있어!';
+    }
+  }
+  if (bestCalmActs.length > 0) {
+    const pick = bestCalmActs[Math.min(bestCalmActs.length - 1, (battle.turn || 0) % bestCalmActs.length)];
+    return `✨ 류나: [💬 행동]에서 '${pick.label}' 처럼 상대를 진정시키는 행동을 반복하면 자비가 열릴 거야!`;
+  }
+  return '✨ 류나: 공격 대신 [💬 행동(ACT)]으로 대화하며 상대의 마음을 달래보자!';
+}
+
 export function createBattleState(enemyId, playerState, ambushId = null) {
   const baseTpl = ENEMIES[enemyId] || ENEMIES.clock;
   const route = getPlayerRoute(playerState);
   const isGenocide = route === 'genocide';
-  const isGenocideBoss = isGenocide && GENOCIDE_IMMUNE_BOSSES.includes(enemyId);
+  const isGenocideBoss = isGenocide && (GENOCIDE_IMMUNE_BOSSES.includes(enemyId) || Boolean(baseTpl.isHiddenBoss));
   const isOneShotGenocide = isGenocide && !isGenocideBoss;
 
   const tpl = { ...baseTpl };
-  // Upgrade the 2 Unyielding Genocide Bosses into extreme true boss battles!
+  const isBossTier = tpl.rank === 'boss' || tpl.rank === 'miniboss';
+  if (isBossTier) {
+    // Balanced, fair boss difficulty tuned to match the rebalanced party ATK!
+    tpl.maxHp = Math.max(180, Math.round(tpl.maxHp * 0.68));
+    tpl.atk = Math.max(5, Math.round(tpl.atk * 0.74));
+    tpl.def = Math.max(1, Math.round(tpl.def * 0.7));
+  }
+  // Upgrade the 2 Unyielding Genocide Bosses into challenging-but-fair true boss battles!
   if (isGenocideBoss && enemyId === 'clockknight_boss') {
     tpl.name = '불멸의 시계탑 톱니 기사';
     tpl.trait = '불멸의 타임스톱 · 🟪 중력 반전';
-    tpl.maxHp = 780;
-    tpl.atk = 21;
-    tpl.def = 8;
+    tpl.maxHp = 520;
+    tpl.atk = 15;
+    tpl.def = 5;
     tpl.spareThreshold = 999;
     tpl.spareConditions = null;
-    tpl.introText = '★ 불멸의 시계탑 기사가 모든 물건의 의지를 짊어지고 일어섰다!! (몰살 루트 1차 극악 보스!)';
+    tpl.introText = '★ 불멸의 시계탑 기사가 모든 물건의 의지를 짊어지고 일어섰다!! (몰살 루트 1차 보스!)';
   } else if (isGenocideBoss && enemyId === 'villain_ch4') {
     tpl.name = '최후의 심판자 마법 괴한';
     tpl.trait = '최후의 차원 심판 · 🟨 자유비행';
-    tpl.maxHp = 880;
-    tpl.atk = 25;
-    tpl.def = 10;
+    tpl.maxHp = 580;
+    tpl.atk = 18;
+    tpl.def = 7;
     tpl.isScriptedDefeat = false; // Truly defeatable in Genocide Route!
     tpl.spareThreshold = 999;
     tpl.spareConditions = null;
-    tpl.introText = '★ 최후의 심판자 마법 괴한이 전력을 다해 앞을 가로막는다!! (몰살 루트 2차 최종 극악 보스!)';
+    tpl.introText = '★ 최후의 심판자 마법 괴한이 전력을 다해 앞을 가로막는다!! (몰살 루트 최종 보스!)';
+  } else if (isGenocideBoss && enemyId === 'ryuna_monster_boss') {
+    tpl.name = '심판의 반괴 류나 (괴물 각성)';
+    tpl.trait = '몰살 심판 · 🟪 중력 반전';
+    tpl.maxHp = 640;
+    tpl.atk = 17;
+    tpl.def = 6;
+    tpl.spareThreshold = 999;
+    tpl.spareConditions = null;
+    tpl.introText = '😈 "네가 모두를 부수고 왔어...!! 반괴인 내가 진짜 [괴물]이 되어서라도 여기서 너를 심판하겠다!!"';
+    tpl.quotes = [
+      '더 이상 네 동료가 아니야!! 괴물의 힘으로 널 멈추겠어!!',
+      '네가 부순 모두의 분노가 내 뿔과 날개에 깃들어 있어!!',
+      '자비 따윈 없어!! 반괴의 진정한 힘을 받아라!!',
+      '크윽... 아직도 멈추지 않는 거냐...!!',
+    ];
   } else if (route === 'pacifist' && enemyId === 'villain_ch4') {
-    tpl.introText = '★ 납치범 마법 괴한이 차원 대마법을 쏟아붓는다! 16턴을 끝까지 버텨 모두의 마음이 닿게 하자!!';
+    tpl.introText = '★ 납치범 마법 괴한이 차원 대마법을 쏟아붓는다! 10턴을 끝까지 버텨 모두의 마음이 닿게 하자!!';
+  }
+
+  // Regular enemies ALWAYS fight in a 2-enemy DUO!
+  let partner = null;
+  if (tpl.rank === 'normal' && !tpl.isTutorial) {
+    const partnerId = DUO_PARTNER_MAP[enemyId] || enemyId;
+    const pTpl = ENEMIES[partnerId] || baseTpl;
+    const pMaxHp = Math.max(40, Math.round(pTpl.maxHp * 0.72));
+    partner = {
+      id: partnerId,
+      name: partnerId === enemyId ? `${pTpl.name} B` : pTpl.name,
+      sprite: pTpl.sprite,
+      hp: pMaxHp,
+      maxHp: pMaxHp,
+      displayHp: pMaxHp,
+      curDef: Math.max(0, (pTpl.def || 1) - 1),
+      hurtTimer: 0,
+      recoilY: 0,
+      shakeX: 0,
+      defeated: false,
+      fireTimer: 1.15,
+    };
+  }
+
+  const isSystemEnemy = Boolean(tpl.isFinalCh8Boss || tpl.metaSystemBoss);
+  const isRyunaBoss = Boolean(tpl.isRyunaMonsterBoss || enemyId === 'ryuna_monster_boss');
+  const rawParty = Array.isArray(playerState.party) && playerState.party.length ? [...playerState.party] : ['hero'];
+  let activePartyOrder = rawParty;
+  let heroExcludedBySystem = false;
+  let guestKaiJoined = false;
+  let introMessage = tpl.introText;
+
+  // When Ryuna transforms into a Full Monster Boss, remove Ryuna ('mage') from the player's battle party!
+  if (isRyunaBoss) {
+    const withoutRyuna = rawParty.filter((id) => id !== 'mage');
+    activePartyOrder = withoutRyuna.length > 0 ? withoutRyuna : ['hero'];
+  } else if (isSystemEnemy) {
+    // Game-System Enemies EXCLUDE Hero (리키)! Hero has NO idea this world is a game!
+    heroExcludedBySystem = true;
+    const nonHero = rawParty.filter((id) => id !== 'hero');
+    if (nonHero.length === 0) {
+      activePartyOrder = ['archer'];
+      guestKaiJoined = true;
+    } else {
+      activePartyOrder = nonHero;
+    }
+    const kaiLine = activePartyOrder.includes('archer')
+      ? '카이: "넌 몰라도 돼, 친구! 게임 시스템을 쓰는 적은 시스템을 아는 내가 패치해 줄게!"'
+      : '류나: "리키! 넌 여기 끼면 위험해! 내가 대신 맞설게!"';
+    introMessage = `${tpl.introText}\n🔒 [시스템 격리] 리키: "어?! 왜 나만 투명 벽에 갇혔어?! 게임이 뭔데?!"\n${kaiLine}`;
+  }
+
+  const isOmegaFlowey = Boolean(tpl.isOmegaFloweyStyle);
+  const initialDodge = createInitialDodge(playerState);
+  if (isOmegaFlowey) {
+    initialDodge.mode = 'flight';
+    initialDodge.patternId = 'omega_nightmare_wave';
+    initialDodge.patternName = '📺 WAVE 1/6 · 가시 덩굴 & 눈알 악몽!';
+    initialDodge.duration = 999;
+    initialDodge.introDelay = 1.2;
   }
 
   return {
@@ -75,11 +361,33 @@ export function createBattleState(enemyId, playerState, ambushId = null) {
     route,
     isGenocideBoss,
     isOneShotGenocide,
+    heroExcludedBySystem,
+    guestKaiJoined,
+    omega: isOmegaFlowey
+      ? {
+          active: true,
+          wave: 0,
+          totalWaves: 6,
+          waveTimer: 0,
+          waveDuration: 8.2,
+          soulsFreed: 0,
+          def: 999,
+          soulRescuesLeft: 3,
+          loadGlitchTimer: 0,
+          loadGlitchText: '',
+          beamTimer: 0,
+          beamColor: '#fde047',
+          soulHealTimer: 2.3,
+          soulStrikeTimer: 4.0,
+        }
+      : null,
+    asrielRefuseFlash: 0,
     enemy: {
       ...tpl,
+      name: partner && partner.id === enemyId ? `${tpl.name} A` : tpl.name,
       hp: tpl.maxHp,
       displayHp: tpl.maxHp,
-      curAtk: tpl.atk + 2, // Higher base challenge across all 3 routes!
+      curAtk: isBossTier ? tpl.atk : tpl.atk + 1,
       curDef: tpl.def,
       calm: 0,
       displayCalm: 0,
@@ -88,21 +396,56 @@ export function createBattleState(enemyId, playerState, ambushId = null) {
       recoilY: 0,
       shakeX: 0,
       mercyGlow: 0,
-      quote: tpl.quotes[0],
+      quote: isOmegaFlowey
+        ? '키히히!! 메뉴는 다 찢었다! 방향키로 피해 버텨봐라! 초록 영혼은 회복, 황금 영혼은 날 쏠 수 있을걸?!'
+        : tpl.quotes[0],
+    },
+    partner,
+    bossActionBanner: null,
+    bossActionMsg: '',
+    bossSpeedBoost: 1,
+    metaSystem: {
+      enabled: isSystemEnemy && !isOmegaFlowey,
+      cmdOrder: isSystemEnemy ? buildShuffledCmdOrder(1) : [...DEFAULT_CMD_ORDER],
+      lockedCmd: null,
+      boxHackActive: false,
+      boxOffsetX: 0,
+      barGlitchActive: false,
+      barGlitchedOnce: false,
+      glitchFlash: isSystemEnemy ? 0.9 : 0,
+      activeHack: isOmegaFlowey
+        ? {
+            id: 'omega_ui_destroyed',
+            title: '📺 UI 메뉴 파괴 · 회피 전용 악몽!!',
+            codeLine: '> UI.destroyMenus(); SAVE_FILE.hijack(); // Ω-MANA',
+            desc: '오메가 마력 괴한이 모든 커맨드 버튼을 찢어버렸다! 피하며 6영혼의 반란을 기다려라!!',
+            color: '#e11d48',
+            life: 999,
+          }
+        : isSystemEnemy
+        ? {
+            id: 'shuffle_ui',
+            title: '🔀 UI 해킹 & 리키 격리!!',
+            codeLine: '> party.exclude("hero"); UI.shuffle(); // 4TH_WALL',
+            desc: '시스템 적이 리키를 전투에서 제외하고 UI 버튼을 뒤섞었다!!',
+            color: '#e879f9',
+            life: 6.0,
+          }
+        : null,
     },
     turn: 0,
     actCounts: {},
     parryCount: 0,
     // Deltarune-Style Individual Party Member Command Queue!
-    partyOrder: Array.isArray(playerState.party) && playerState.party.length ? [...playerState.party] : ['hero'],
+    partyOrder: activePartyOrder,
     selectingIdx: 0,
-    currentActorId: (Array.isArray(playerState.party) && playerState.party[0]) || 'hero',
+    currentActorId: activePartyOrder[0] || 'hero',
     queuedActions: [],
     reservedTp: 0,
     execQueue: [],
-    phase: 'menu', // 'menu' | 'attackBar' | 'message' | 'enemyTurn' | 'victory' | 'defeat' | 'flee' | 'scriptedDefeat' | 'pacifistMiracle'
+    phase: isOmegaFlowey ? 'enemyTurn' : 'menu', // 'menu' | 'attackBar' | 'message' | 'enemyTurn' | 'victory' | 'defeat' | 'flee' | 'scriptedDefeat' | 'pacifistMiracle'
     subType: null, // 'act' | 'item' | 'relic' | 'mercy'
-    message: tpl.introText,
+    message: introMessage,
     nextPhaseAfterMsg: 'menu',
     msgTimer: 0,
     // Attack minigame state ('precision' | 'combo3' | 'charge')
@@ -119,7 +462,7 @@ export function createBattleState(enemyId, playerState, ambushId = null) {
     slowTurns: 0,
     shieldHits: 0,
     // Dodge state
-    dodge: createInitialDodge(playerState),
+    dodge: initialDodge,
     // Smooth FX & Deltarune Party Action Animation!
     slashes: [],
     particles: [],
@@ -221,6 +564,12 @@ function createInitialDodge(playerState) {
     gravityFlipTimer: 2.3,
     shieldDir: 0, // 0=right, 1=down, 2=left, 3=up
     shieldFlash: 0,
+    railIdx: 1, // 0=top, 1=mid, 2=bottom (Muffet-style 3-rail mode!)
+    railZipFlash: 0,
+    playerShots: [], // Yellow Soul Justice shots & Counter-deflected orbs!
+    shootCd: 0,
+    counterWindow: 0,
+    counterCd: 0,
     platforms: [],
     hazards: [],
     lasers: [],
@@ -281,25 +630,99 @@ function spawnHitParticles(battle, x, y, color, count = 14) {
   }
 }
 
+const ALL_ATTACK_STYLES = ['precision', 'combo3', 'charge', 'rhythm', 'mash', 'roulette'];
+const ALL_DODGE_MODES = ['jump', 'flight', 'shield', 'gravity', 'shoot', 'rail', 'counter'];
+
+function getMonsterVoicePrefix(battle) {
+  const e = battle?.enemy || {};
+  if (battle?.omega?.active || battle?.enemyId === 'omega_villain') return '키히히!!';
+  if (e.isSystemEnemy || e.isHiddenBoss || battle?.metaSystem?.enabled) return '크크크...';
+  if (e.rank === 'boss') return '하하하!';
+  if (e.rank === 'miniboss') return '흥!';
+  return '히히!';
+}
+
+function getMonsterDodgeExplanation(battle, mode) {
+  if (battle?.omega?.active || mode === 'omega') {
+    return '키히히!! 메뉴는 다 찢었다! 방향키로 피해 버텨봐라! 초록 영혼은 회복, 황금 영혼은 날 쏠 수 있을걸?!';
+  }
+  const p = getMonsterVoicePrefix(battle);
+  const byMode = {
+    jump: `${p} 바닥에 발을 붙이고 Space로 뛰어넘어 봐라! 공중에서 X로 대시도 해 보던가!!`,
+    flight: `${p} 방향키(WASD)로 사방팔방 자유롭게 날아다니며 내 공격을 피해 보거라!!`,
+    shield: `${p} 도망칠 순 없다! 방향키(WASD)로 4방향 방패를 돌려 날아오는 걸 전부 막아내 봐!!`,
+    gravity: `${p} 천장과 바닥으로 중력을 뒤집어 주마! Space로 중력을 거슬러 뛰어 보거라!!`,
+    shoot: `${p} 피하기만 할 거냐?! Space/Enter로 노란 빛을 쏴서 내 탄을 직접 격추해 봐!!`,
+    rail: `${p} 위·아래(↑↓) 3줄 레일 위로만 옮겨 다닐 수 있지! 좌우로 움직이며 줄을 갈아타 봐라!!`,
+    counter: `${p} 내 탄이 코앞에 올 때 타이밍 맞춰 Space/Enter로 튕겨내 봐라! 되받아칠 수 있을까?!`,
+  };
+  return byMode[mode] || `${p} 내 공격을 잘 보고 직접 알아서 버텨내 보거라!!`;
+}
+
+function getMonsterAttackExplanation(battle, attackStyle) {
+  const p = getMonsterVoicePrefix(battle);
+  const byStyle = {
+    precision: `${p} 움직이는 막대가 정중앙에 딱 왔을 때 Space/Enter를 눌러 날 때려보시지!!`,
+    combo3: `${p} 막대가 세 번 연달아 날아올 걸?! 가운데 올 때마다 Space로 3번 다 맞춰봐라!!`,
+    charge: `${p} 힘을 모으는 거냐?! 게이지가 오른쪽 끝 황금 칸에 닿을 때 Space를 눌러봐!!`,
+    rhythm: `${p} 화면에 뜨는 화살표 순서대로 방향키(WASD)를 딱딱 눌러야 내게 닿을 걸?!`,
+    mash: `${p} 힘겨루기냐?! 시간 안에 Space/Enter를 미친 듯이 연타해서 게이지를 채워봐!!`,
+    roulette: `${p} 빙글빙글 도는 바늘이 12시 황금 구역에 올 때 Space/Enter로 저격해 보거라!!`,
+  };
+  return byStyle[attackStyle] || `${p} 어디 한 번 날 제대로 맞춰 보시지!!`;
+}
+
 export function startAttackMinigame(battle, playerState, actorId = null) {
   const actor = actorId || battle.currentActorId || 'hero';
   battle.currentActorId = actor;
   const weapon = WEAPONS[playerState.weaponId] || WEAPONS.doldoli;
+  const pref = playerState.preferredAttackStyle || 'auto';
   battle.attackStyle =
-    actor === 'archer' ? 'combo3' : actor === 'mage' ? 'precision' : weapon.style || 'precision';
+    pref === 'mystery'
+      ? ALL_ATTACK_STYLES[Math.floor(Math.random() * ALL_ATTACK_STYLES.length)]
+      : pref && pref !== 'auto'
+      ? pref
+      : actor === 'archer'
+      ? 'combo3'
+      : actor === 'mage'
+      ? 'rhythm'
+      : weapon.style || 'precision';
+  battle.barReversed = actor === 'archer';
   battle.phase = 'attackBar';
   battle.subType = null;
-  battle.barPos = 0.04;
-  battle.barDir = 1;
+  battle.enemy.quote = getMonsterAttackExplanation(battle, battle.attackStyle);
+  battle.barPos = battle.barReversed ? 0.96 : 0.04;
+  battle.barDir = battle.barReversed ? -1 : 1;
+  if (battle.metaSystem) battle.metaSystem.barGlitchedOnce = false;
   battle.comboHits = 0;
   battle.comboScore = 0;
+  // Rhythm 4-Arrow Combo state
+  const dirPool = ['up', 'down', 'left', 'right'];
+  battle.rhythmSeq = Array.from({ length: 4 }, () => dirPool[Math.floor(Math.random() * dirPool.length)]);
+  battle.rhythmIdx = 0;
+  battle.rhythmTimer = 3.6;
+  battle.rhythmMistakes = 0;
+  battle.rhythmFlash = 0;
+  // Space Mash Rush state
+  battle.mashPower = 0;
+  battle.mashTimer = 2.25;
+  battle.mashHits = 0;
+  // Spinning Roulette Sniper state
+  battle.rouletteAngle = Math.random() * Math.PI * 2;
+  battle.rouletteDir = battle.barReversed ? -1 : 1;
   battle.comboCursors =
     battle.attackStyle === 'combo3'
-      ? [
-          { pos: 0.0, done: false, speed: 0.92 },
-          { pos: -0.26, done: false, speed: 0.92 },
-          { pos: -0.52, done: false, speed: 0.92 },
-        ]
+      ? battle.barReversed
+        ? [
+            { pos: 1.0, done: false, speed: -0.96 },
+            { pos: 1.26, done: false, speed: -0.96 },
+            { pos: 1.52, done: false, speed: -0.96 },
+          ]
+        : [
+            { pos: 0.0, done: false, speed: 0.92 },
+            { pos: -0.26, done: false, speed: 0.92 },
+            { pos: -0.52, done: false, speed: 0.92 },
+          ]
       : [];
 }
 
@@ -379,7 +802,7 @@ export function undoPartyAction(battle) {
   battle.selectingIdx = Math.max(0, battle.selectingIdx - 1);
   const order = battle.partyOrder?.length ? battle.partyOrder : ['hero'];
   battle.currentActorId = order[battle.selectingIdx] || order[0];
-  const curName = PARTY_MEMBERS[battle.currentActorId]?.name || '아들';
+  const curName = PARTY_MEMBERS[battle.currentActorId]?.name || '리키';
   battle.message = `[${curName}]의 행동을 다시 선택하자!`;
   soundEngine.sfx('menuMove');
   return true;
@@ -422,17 +845,39 @@ export function startEnemyTurn(battle, playerState) {
 
   const d = createInitialDodge(playerState);
   const isBossEnemy = battle.enemy.rank === 'boss' || battle.enemy.rank === 'miniboss';
-  d.patternId = pat.id;
-  d.patternName = pat.name;
-  d.duration = pat.duration;
-  d.introDelay = isBossEnemy ? 0.7 : 0;
-  d.mode = pat.mode;
+  const prefDodge = playerState.preferredDodgeMode || 'auto';
+  const resolvedPref =
+    prefDodge === 'mystery'
+      ? ALL_DODGE_MODES[Math.floor(Math.random() * ALL_DODGE_MODES.length)]
+      : prefDodge;
+  const useCustomDodge = !battle.omega?.active && resolvedPref && resolvedPref !== 'auto';
+  d.mode = useCustomDodge ? resolvedPref : pat.mode;
+  if (useCustomDodge && resolvedPref === 'shoot' && pat.mode !== 'shoot') {
+    d.patternId = 'yellow_soul_shootout';
+    d.patternName = '???';
+  } else if (useCustomDodge && resolvedPref === 'rail' && pat.mode !== 'rail') {
+    d.patternId = 'purple_rail_rush';
+    d.patternName = '???';
+  } else if (useCustomDodge && resolvedPref === 'counter' && pat.mode !== 'counter') {
+    d.patternId = 'counter_parry_duel';
+    d.patternName = '???';
+  } else {
+    d.patternId = pat.id;
+    d.patternName = pat.name;
+  }
+  d.duration = isBossEnemy ? Math.max(4.6, +(pat.duration * 0.85).toFixed(1)) : pat.duration;
+  d.introDelay = isBossEnemy ? 1.3 : 0.95;
   d.modeBannerTimer = 1.6;
-  d.platforms = buildBattlePlatforms(pat.id, d.mode);
+  d.platforms = buildBattlePlatforms(d.patternId, d.mode);
 
-  if (d.mode === 'flight' || d.mode === 'shield') {
+  if (d.mode === 'flight' || d.mode === 'shield' || d.mode === 'shoot' || d.mode === 'counter') {
     d.px = BATTLE_BOX.x + BATTLE_BOX.w / 2 - d.pw / 2;
     d.py = BATTLE_BOX.y + BATTLE_BOX.h / 2 - d.ph / 2;
+    d.grounded = false;
+  } else if (d.mode === 'rail') {
+    d.railIdx = 1;
+    d.px = BATTLE_BOX.x + BATTLE_BOX.w / 2 - d.pw / 2;
+    d.py = BATTLE_BOX.y + BATTLE_BOX.h * 0.5 - d.ph / 2;
     d.grounded = false;
   } else {
     d.px = BATTLE_BOX.x + BATTLE_BOX.w / 2 - d.pw / 2;
@@ -441,8 +886,27 @@ export function startEnemyTurn(battle, playerState) {
   }
 
   battle.dodge = d;
+  battle.bossSpeedBoost = 1;
   battle.phase = 'enemyTurn';
-  battle.enemy.quote = battle.enemy.quotes[battle.turn % battle.enemy.quotes.length] || '...';
+  battle.enemy.quote = getMonsterDodgeExplanation(battle, d.mode);
+
+  // Final Bosses know this world is a game & freely hack game systems every turn!
+  if (battle.metaSystem?.enabled) {
+    triggerFinalBossMetaHack(battle, playerState, battle.turn);
+  } else if (isBossEnemy && battle.turn >= 0) {
+    const actSpec = BOSS_SIGNATURE_ACTIONS[(battle.turn + (battle.enemyId?.length || 0)) % BOSS_SIGNATURE_ACTIONS.length];
+    if (actSpec) {
+      actSpec.apply(battle);
+      battle.bossActionBanner = {
+        label: actSpec.label,
+        sub: battle.bossActionMsg || '',
+        color: actSpec.color,
+        life: 3.1,
+      };
+      addFloatingText(battle, actSpec.label, 720, 74, actSpec.color);
+      spawnHitParticles(battle, 730, 150, actSpec.color, 18);
+    }
+  }
   soundEngine.sfx('modeShift');
 }
 
@@ -463,7 +927,7 @@ export function triggerAttackInput(battle, playerState) {
   const weapon = WEAPONS[playerState.weaponId] || WEAPONS.doldoli;
 
   if (battle.attackStyle === 'combo3') {
-    const active = battle.comboCursors.find((c) => !c.done && c.pos >= 0);
+    const active = battle.comboCursors.find((c) => !c.done && c.pos >= 0 && c.pos <= 1);
     if (!active) return;
     active.done = true;
     const dist = Math.abs(active.pos - 0.5) * 2;
@@ -484,6 +948,52 @@ export function triggerAttackInput(battle, playerState) {
       const avg = battle.comboScore / 3;
       applyFinalWeaponDamage(battle, playerState, weapon, avg, avg >= 1.05, `⚡ 3연타 콤보 완료!`);
     }
+    return;
+  }
+
+  if (battle.attackStyle === 'mash') {
+    battle.mashPower = Math.min(100, (battle.mashPower || 0) + 12);
+    battle.mashHits = (battle.mashHits || 0) + 1;
+    battle.slashes.push({
+      x: 520 + ((battle.mashHits % 5) - 2) * 28,
+      y: 118 + ((battle.mashHits % 3) - 1) * 18,
+      life: 0.2,
+      crit: battle.mashPower >= 85,
+    });
+    soundEngine.sfx(battle.mashPower >= 95 ? 'attackCrit' : 'attackHit');
+    spawnHitParticles(battle, 560, 120, battle.mashPower >= 85 ? '#fde047' : '#f97316', 6);
+    if (battle.mashPower >= 100) {
+      applyFinalWeaponDamage(
+        battle,
+        playerState,
+        weapon,
+        1.32,
+        true,
+        `🔥 MAX 오버드라이브 연타 러시!! (${battle.mashHits}연타!)`
+      );
+    }
+    return;
+  }
+
+  if (battle.attackStyle === 'roulette') {
+    const target = -Math.PI / 2;
+    let diff = Math.abs(Math.atan2(Math.sin(battle.rouletteAngle - target), Math.cos(battle.rouletteAngle - target)));
+    const isCrit = diff <= 0.28;
+    const isGood = diff <= 0.65;
+    const score = isCrit ? 1.36 : isGood ? 1.02 : Math.max(0.38, 1 - (diff / Math.PI) * 0.62);
+    applyFinalWeaponDamage(
+      battle,
+      playerState,
+      weapon,
+      score,
+      isCrit,
+      isCrit ? '🌀 황금 과녁 퍼펙트 저격!!' : isGood ? '🌀 룰렛 과녁 명중!' : '🌀 룰렛 사격!'
+    );
+    return;
+  }
+
+  if (battle.attackStyle === 'rhythm') {
+    // Allow confirm click/Enter as a fallback nudge if timer is near end, otherwise directional keys drive rhythm
     return;
   }
 
@@ -529,25 +1039,37 @@ function applyFinalWeaponDamage(battle, playerState, weapon, accuracy, isCrit, c
     return;
   }
 
-  const boost = battle.atkBoostTurns > 0 ? 1.28 : 1;
-  const critMult = isCrit ? weapon.critMult || 1.55 : 1;
+  const boost = battle.atkBoostTurns > 0 ? 1.2 : 1;
+  const critMult = isCrit ? Math.min(1.65, weapon.critMult || 1.4) : 1;
   const chapterAtk = playerState.chapterBonusAtk || 0;
   const mStage = getMonsterStage(playerState);
   const mirrorWeakMult = battle.enemy.isMirrorSelfForcedKill
     ? Math.max(0.55, 1 - (battle.mirrorPainStacks || 0) * 0.05)
     : 1;
   const actorId = battle.currentActorId || 'hero';
-  const actorName = PARTY_MEMBERS[actorId]?.name || '아들';
-  const raw = (weapon.atk + playerState.level * 2.2 + chapterAtk) * accuracy * critMult * boost * mirrorWeakMult;
-  const actorScale = actorId === 'mage' ? 0.96 : actorId === 'archer' ? 1.05 : 1.0;
+  const actorName = PARTY_MEMBERS[actorId]?.name || '리키';
+  const raw = (weapon.atk + playerState.level * 1.1 + chapterAtk) * accuracy * critMult * boost * mirrorWeakMult;
+  // Rebalanced damage: Hero/Ryuna moderated for real challenge; Kai hits HARD (1.55x) to reward reversed controls!
+  const actorScale = actorId === 'archer' ? 1.55 : actorId === 'mage' ? 0.78 : 0.85;
+  const hitPartnerDirectly = battle.enemy.hp <= 0 && battle.partner && !battle.partner.defeated;
+  const targetDef = hitPartnerDirectly ? battle.partner.curDef : battle.enemy.curDef;
   const dmg = battle.enemy.isScriptedDefeat
-    ? Math.max(1, Math.round(raw * 0.15))
-    : Math.max(5, Math.round(raw * actorScale - battle.enemy.curDef * 0.5));
+    ? Math.max(1, Math.round(raw * 0.14))
+    : Math.max(4, Math.round(raw * actorScale - targetDef * 0.55));
 
-  battle.enemy.hp = Math.max(0, battle.enemy.hp - dmg);
-  battle.enemy.hurtTimer = 0.55;
-  battle.enemy.recoilY = -16;
-  battle.screenShake = isCrit ? 12 : 6;
+  let targetNameLabel = battle.enemy.name;
+  if (hitPartnerDirectly) {
+    battle.partner.hp = Math.max(0, battle.partner.hp - dmg);
+    battle.partner.hurtTimer = 0.55;
+    battle.partner.recoilY = -14;
+    if (battle.partner.hp <= 0) battle.partner.defeated = true;
+    targetNameLabel = battle.partner.name;
+  } else {
+    battle.enemy.hp = Math.max(0, battle.enemy.hp - dmg);
+    battle.enemy.hurtTimer = 0.55;
+    battle.enemy.recoilY = -16;
+  }
+  battle.screenShake = isCrit ? 11 : 5;
   battle.partyAnim = {
     type: actorId === 'mage' ? 'mage_cast' : actorId === 'archer' ? 'archer_volley' : 'attack',
     timer: 0,
@@ -582,12 +1104,22 @@ function applyFinalWeaponDamage(battle, playerState, weapon, accuracy, isCrit, c
   }
 
   const attackLabel =
-    actorId === 'mage' ? '별빛 마력탄' : actorId === 'archer' ? '활 콤보 사격' : weapon.name;
+    actorId === 'mage'
+      ? '별빛 마력탄'
+      : actorId === 'archer'
+      ? battle.metaSystem?.enabled
+        ? '💻 거울 코드 사격'
+        : '활 콤보 사격'
+      : weapon.name;
+  const kaiMetaNote =
+    actorId === 'archer' && battle.metaSystem?.enabled
+      ? ` (> enemy.hp -= ${dmg} // 카이: "시스템? 내가 더 잘 알아!")`
+      : '';
   const prefix = customPrefix
-    ? `[${actorName}] ${customPrefix} [${attackLabel}] ${dmg} 피해!`
+    ? `[${actorName}] ${customPrefix} [${attackLabel}] ${dmg} 피해!${kaiMetaNote}`
     : isCrit
-    ? `💥 [${actorName}] 완벽한 타이밍!! [${attackLabel}] 치명타 ${dmg} 피해!`
-    : `[${actorName}]의 [${attackLabel}] 공격! ${dmg} 피해!`;
+    ? `💥 [${actorName}] 완벽한 타이밍!! [${attackLabel}] 치명타 ${dmg} 피해!${kaiMetaNote}`
+    : `[${actorName}]의 [${attackLabel}] 공격! ${dmg} 피해!${kaiMetaNote}`;
 
   const extra = battle.enemy.isScriptedDefeat
     ? '\n...하지만 괴한의 보라빛 마법 결계가 충격을 대부분 흡수해 버렸다!!'
@@ -607,6 +1139,7 @@ export function executeAct(battle, playerState, actIndex) {
   if (act.calm) battle.enemy.calm += act.calm;
   if (act.defDown) battle.enemy.curDef = Math.max(0, battle.enemy.curDef - act.defDown);
   if (act.atkDown) battle.enemy.curAtk = Math.max(4, battle.enemy.curAtk - act.atkDown);
+  if (act.defBoost) battle.defBoostTurns = Math.max(battle.defBoostTurns || 0, act.defBoost);
   if (act.heal) {
     playerState.hp = Math.min(playerState.maxHp, playerState.hp + act.heal);
     soundEngine.sfx('heal');
@@ -663,20 +1196,41 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
 
   playerState.tp -= sk.tpCost;
   const weapon = WEAPONS[playerState.weaponId] || WEAPONS.doldoli;
-  const baseAtk = weapon.atk + playerState.level * 2.1 + (playerState.chapterBonusAtk || 0);
-  const boost = battle.atkBoostTurns > 0 ? 1.2 : 1;
+  const baseAtk = weapon.atk + playerState.level * 1.1 + (playerState.chapterBonusAtk || 0);
+  const boost = battle.atkBoostTurns > 0 ? 1.18 : 1;
+  const kaiSkillBonus = sk.owner === 'archer' ? 1.38 : 1;
   let totalDmg = 0;
 
   if (sk.power) {
-    const defFactor = sk.pierce ? 0 : battle.enemy.curDef * 0.45;
+    const defFactor = sk.pierce ? 0 : battle.enemy.curDef * 0.5;
     if (battle.isOneShotGenocide) {
       totalDmg = 999999;
       battle.enemy.hp = 0;
+      if (battle.partner) {
+        battle.partner.hp = 0;
+        battle.partner.defeated = true;
+      }
     } else {
       totalDmg = battle.enemy.isScriptedDefeat
-        ? Math.max(3, Math.round(baseAtk * sk.power * 0.18))
-        : Math.max(8, Math.round(baseAtk * sk.power * boost - defFactor));
-      battle.enemy.hp = Math.max(0, battle.enemy.hp - totalDmg);
+        ? Math.max(2, Math.round(baseAtk * sk.power * 0.16))
+        : Math.max(6, Math.round(baseAtk * sk.power * boost * kaiSkillBonus - defFactor));
+      if (battle.enemy.hp > 0) {
+        battle.enemy.hp = Math.max(0, battle.enemy.hp - totalDmg);
+        // Skills also splash 45% damage to the duo partner if alive!
+        if (battle.partner && !battle.partner.defeated) {
+          const splash = Math.max(3, Math.round(totalDmg * 0.45));
+          battle.partner.hp = Math.max(0, battle.partner.hp - splash);
+          battle.partner.hurtTimer = 0.5;
+          battle.partner.recoilY = -12;
+          if (battle.partner.hp <= 0) battle.partner.defeated = true;
+          addFloatingText(battle, `-${splash}`, 835, 138, '#facc15');
+        }
+      } else if (battle.partner && !battle.partner.defeated) {
+        battle.partner.hp = Math.max(0, battle.partner.hp - totalDmg);
+        battle.partner.hurtTimer = 0.55;
+        battle.partner.recoilY = -16;
+        if (battle.partner.hp <= 0) battle.partner.defeated = true;
+      }
     }
     battle.enemy.hurtTimer = 0.65;
     battle.enemy.recoilY = -18;
@@ -709,6 +1263,27 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
   if (sk.defTurns) battle.defBoostTurns = Math.max(battle.defBoostTurns, sk.defTurns);
   if (sk.shieldHits) battle.shieldHits += sk.shieldHits;
 
+  // Kai's System Counter-Hack: purges active Final Boss system hacks (unshuffles UI, unlocks buttons, stops box glitch)!
+  let counterHackedBoss = false;
+  if (sk.counterHack && battle.metaSystem?.enabled) {
+    counterHackedBoss = true;
+    battle.metaSystem.cmdOrder = [...DEFAULT_CMD_ORDER];
+    battle.metaSystem.lockedCmd = null;
+    battle.metaSystem.boxHackActive = false;
+    battle.metaSystem.barGlitchActive = false;
+    battle.metaSystem.glitchFlash = 1.0;
+    battle.metaSystem.activeHack = {
+      id: 'kai_patch',
+      title: '💚 카이 역해킹 패치 완료!!',
+      codeLine: '> boss.systemHack.purge(); enemy.def -= 2; // BY KAI',
+      desc: '카이가 거울 코드로 적의 시스템 해킹을 해제하고 직접 코드 공격을 꽂아넣었다!!',
+      color: '#34d399',
+      life: 5.0,
+    };
+    addFloatingText(battle, '💻 CODE PATCH!!', 560, 74, '#34d399');
+    spawnHitParticles(battle, 730, 155, '#34d399', 26);
+  }
+
   battle.partyAnim = {
     type: sk.anim || 'melee_smash',
     timer: 0,
@@ -731,6 +1306,10 @@ export function executePartySkill(battle, playerState, skillId, actMeta = null) 
     msg = `🌙 류나의 [별빛 성운 결계]! HP +${sk.heal} 회복 + 결계 보호막 + 적 공격 약화!`;
   } else if (sk.id === 'mage_star_bolt') {
     msg = `✨ 류나의 [성운 마력탄]! 방어를 꿰뚫고 ${totalDmg} 마법 피해!`;
+  } else if (sk.id === 'archer_system_override') {
+    msg = counterHackedBoss
+      ? `💻 [카이 · 코드 패치 사격!!] > enemy.hp -= ${totalDmg}; boss.hack.purge()!!\n"흥, 게임 시스템 조작? 내가 바로 패치해 줬어!" (UI·잠금·박스 해킹 즉시 해제 & 방어 무시 ${totalDmg} 피해!!)`
+      : `💻 [카이 · 코드 패치 사격!!] > enemy.def -= 2; enemy.hp -= ${totalDmg}!\n카이가 게임 코드 화살을 꽂아 넣어 방어 무시 ${totalDmg} 피해 & 방어 약화!!`;
   } else if (sk.id === 'archer_combo_volley') {
     msg = `🏹 카이의 [3연발 활 콤보]! 화살 3발이 연달아 명중하며 ${totalDmg} 피해!`;
   } else if (sk.id === 'archer_mirror_shot') {
@@ -810,9 +1389,13 @@ export function executeMercySpare(battle, playerState) {
   soundEngine.sfx('mercy');
   spawnHitParticles(battle, 560, 120, '#fde047', 36);
   battle.enemy.mercyGlow = 1;
+  if (battle.partner) battle.partner.defeated = true;
   battle.resultKind = 'spare';
   battle.phase = 'victory';
-  battle.message = `💛 자비의 빛이 감싸며 [${battle.enemy.name}]의 마력이 완전히 정화되었다!\n원래의 평범한 물건으로 돌아왔다! (EXP +${battle.enemy.exp}, GOLD +${battle.enemy.gold})`;
+  const duoText = battle.partner ? `${battle.enemy.name} & ${battle.partner.name}` : battle.enemy.name;
+  battle.message = battle.enemy.isRyunaMonsterBoss
+    ? `💛 따뜻한 별빛이 감싸며 류나의 괴물화가 풀렸다!!\n류나가 눈물을 닦으며 다시 우리 일행 곁으로 돌아왔다!! (EXP +${battle.enemy.exp}, GOLD +${battle.enemy.gold})`
+    : `💛 자비의 빛이 감싸며 [${duoText}]의 마력이 완전히 정화되었다!\n원래의 평범한 물건으로 돌아왔다! (EXP +${battle.enemy.exp}, GOLD +${battle.enemy.gold})`;
   soundEngine.playBgm('victory');
 }
 
@@ -833,11 +1416,13 @@ export function executeMercyFlee(battle) {
 }
 
 function finishPlayerAction(battle, playerState, msg) {
-  if (battle.enemy.hp <= 0) {
+  const partnerAlive = battle.partner && !battle.partner.defeated && battle.partner.hp > 0;
+  if (battle.enemy.hp <= 0 && !partnerAlive) {
     battle.execQueue = [];
     battle.resultKind = 'win';
     battle.phase = 'victory';
-    battle.message = `${msg}\n🎉 [${battle.enemy.name}]의 마력을 완전히 깨뜨렸다! (EXP +${battle.enemy.exp}, GOLD +${battle.enemy.gold})`;
+    const duoLabel = battle.partner ? `${battle.enemy.name} & ${battle.partner.name}` : battle.enemy.name;
+    battle.message = `${msg}\n🎉 [${duoLabel}]의 마력을 완전히 깨뜨렸다! (EXP +${battle.enemy.exp}, GOLD +${battle.enemy.gold})`;
     soundEngine.playBgm('victory');
     return;
   }
@@ -864,11 +1449,35 @@ function finishPlayerAction(battle, playerState, msg) {
 export function updateBattle(battle, playerState, keys, justPressed, dt) {
   if (battle.fadeIn > 0) battle.fadeIn = Math.max(0, battle.fadeIn - dt * 2.8);
   if (battle.screenShake > 0) battle.screenShake = Math.max(0, battle.screenShake - dt * 28);
+  if (battle.asrielRefuseFlash > 0) battle.asrielRefuseFlash = Math.max(0, battle.asrielRefuseFlash - dt);
 
   // Smooth HP & Calm bar interpolation!
   battle.enemy.displayHp += (battle.enemy.hp - battle.enemy.displayHp) * Math.min(1, dt * 10);
   battle.enemy.displayCalm += (battle.enemy.calm - battle.enemy.displayCalm) * Math.min(1, dt * 8);
   battle.enemy.recoilY += (0 - battle.enemy.recoilY) * Math.min(1, dt * 12);
+
+  if (battle.partner) {
+    battle.partner.displayHp += (battle.partner.hp - battle.partner.displayHp) * Math.min(1, dt * 10);
+    battle.partner.recoilY += (0 - battle.partner.recoilY) * Math.min(1, dt * 12);
+    if (battle.partner.hurtTimer > 0) {
+      battle.partner.hurtTimer = Math.max(0, battle.partner.hurtTimer - dt);
+      battle.partner.shakeX = Math.sin(battle.partner.hurtTimer * 65) * 9;
+    } else {
+      battle.partner.shakeX = 0;
+    }
+  }
+  if (battle.bossActionBanner) {
+    battle.bossActionBanner.life -= dt;
+    if (battle.bossActionBanner.life <= 0) battle.bossActionBanner = null;
+  }
+  if (battle.metaSystem) {
+    if (battle.metaSystem.glitchFlash > 0) {
+      battle.metaSystem.glitchFlash = Math.max(0, battle.metaSystem.glitchFlash - dt * 1.4);
+    }
+    if (battle.metaSystem.activeHack && battle.phase !== 'menu') {
+      battle.metaSystem.activeHack.life = Math.max(0.8, battle.metaSystem.activeHack.life - dt);
+    }
+  }
 
   if (battle.enemy.hurtTimer > 0) {
     battle.enemy.hurtTimer = Math.max(0, battle.enemy.hurtTimer - dt);
@@ -911,7 +1520,7 @@ export function updateBattle(battle, playerState, keys, justPressed, dt) {
       for (const c of battle.comboCursors) {
         if (!c.done) {
           c.pos += c.speed * dt;
-          if (c.pos > 1.05) {
+          if ((c.speed > 0 && c.pos > 1.05) || (c.speed < 0 && c.pos < -0.05)) {
             c.done = true;
             battle.comboHits += 1;
             battle.comboScore += 0.25;
@@ -923,6 +1532,72 @@ export function updateBattle(battle, playerState, keys, justPressed, dt) {
       } else if (battle.comboCursors.every((c) => c.done)) {
         const avg = battle.comboScore / 3;
         applyFinalWeaponDamage(battle, playerState, weapon, avg, avg >= 1.05, '⚡ 3연타 콤보!');
+      }
+    } else if (battle.attackStyle === 'rhythm') {
+      battle.rhythmTimer = Math.max(0, (battle.rhythmTimer || 0) - dt);
+      if (battle.rhythmFlash > 0) battle.rhythmFlash = Math.max(0, battle.rhythmFlash - dt);
+      const pressedDir = justPressed.up
+        ? 'up'
+        : justPressed.down
+        ? 'down'
+        : justPressed.left
+        ? 'left'
+        : justPressed.right
+        ? 'right'
+        : null;
+      if (pressedDir) {
+        const expected = battle.rhythmSeq?.[battle.rhythmIdx];
+        if (pressedDir === expected) {
+          battle.rhythmIdx += 1;
+          battle.slashes.push({
+            x: 500 + battle.rhythmIdx * 28,
+            y: 120,
+            life: 0.24,
+            crit: battle.rhythmIdx >= 4,
+          });
+          soundEngine.sfx(battle.rhythmIdx >= 4 ? 'attackCrit' : 'attackHit');
+          spawnHitParticles(battle, 560, 120, '#c084fc', 8);
+          if (battle.rhythmIdx >= (battle.rhythmSeq?.length || 4)) {
+            const isPerfect = (battle.rhythmMistakes || 0) === 0;
+            const acc = Math.max(0.75, 1.32 - (battle.rhythmMistakes || 0) * 0.14);
+            applyFinalWeaponDamage(
+              battle,
+              playerState,
+              weapon,
+              acc,
+              isPerfect,
+              isPerfect ? '🎵 퍼펙트 4방향 리듬 콤보!!' : '🎵 리듬 콤보 완료!'
+            );
+          }
+        } else {
+          battle.rhythmMistakes = (battle.rhythmMistakes || 0) + 1;
+          battle.rhythmFlash = 0.24;
+          soundEngine.sfx('menuMove');
+        }
+      } else if (battle.rhythmTimer <= 0) {
+        const ratio = (battle.rhythmIdx || 0) / Math.max(1, battle.rhythmSeq?.length || 4);
+        applyFinalWeaponDamage(battle, playerState, weapon, Math.max(0.36, ratio * 1.1), false, '🎵 리듬 콤보!');
+      }
+    } else if (battle.attackStyle === 'mash') {
+      battle.mashTimer = Math.max(0, (battle.mashTimer || 0) - dt);
+      if (justPressed.confirm || justPressed.jump) {
+        triggerAttackInput(battle, playerState);
+      } else if (battle.mashTimer <= 0) {
+        const ratio = Math.min(1, (battle.mashPower || 0) / 100);
+        const isCrit = (battle.mashPower || 0) >= 92;
+        applyFinalWeaponDamage(
+          battle,
+          playerState,
+          weapon,
+          0.4 + ratio * 0.9,
+          isCrit,
+          `🔥 연타 러시 완료! (${battle.mashHits || 0}연타)`
+        );
+      }
+    } else if (battle.attackStyle === 'roulette') {
+      battle.rouletteAngle = (battle.rouletteAngle || 0) + (battle.rouletteDir || 1) * 4.5 * dt;
+      if (justPressed.confirm || justPressed.jump) {
+        triggerAttackInput(battle, playerState);
       }
     } else if (battle.attackStyle === 'charge') {
       battle.barPos += battle.barDir * 1.15 * dt;
@@ -939,6 +1614,18 @@ export function updateBattle(battle, playerState, keys, justPressed, dt) {
     } else {
       const speed = 1.18 * (weapon.barSpeed || 1);
       battle.barPos += battle.barDir * speed * dt;
+      // Final Boss Bar Glitch Hack: reverses cursor direction once right near 0.36!
+      if (
+        battle.metaSystem?.barGlitchActive &&
+        !battle.metaSystem.barGlitchedOnce &&
+        ((battle.barDir > 0 && battle.barPos >= 0.38) || (battle.barDir < 0 && battle.barPos <= 0.62))
+      ) {
+        battle.metaSystem.barGlitchedOnce = true;
+        battle.metaSystem.barGlitchActive = false;
+        battle.metaSystem.glitchFlash = 0.85;
+        battle.barDir = -battle.barDir;
+        soundEngine.sfx('gravityFlip');
+      }
       if (battle.barPos >= 1) {
         battle.barPos = 1;
         battle.barDir = -1;
@@ -974,6 +1661,19 @@ export function updateBattle(battle, playerState, keys, justPressed, dt) {
 
 function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
   const d = battle.dodge;
+  // Final Boss Box Coordinate Hack: shifts BATTLE_BOX.x smoothly left/right while keeping player safely inside!
+  if (battle.metaSystem?.boxHackActive) {
+    const prevOff = battle.metaSystem.boxOffsetX || 0;
+    const nextOff = Math.round(Math.sin(d.time * 2.1) * 44);
+    const deltaX = nextOff - prevOff;
+    BATTLE_BOX.x += deltaX;
+    d.px += deltaX;
+    for (const p of d.platforms || []) p.x += deltaX;
+    battle.metaSystem.boxOffsetX = nextOff;
+  } else if (battle.metaSystem?.boxOffsetX) {
+    BATTLE_BOX.x -= battle.metaSystem.boxOffsetX;
+    battle.metaSystem.boxOffsetX = 0;
+  }
   const bx = BATTLE_BOX.x;
   const by = BATTLE_BOX.y;
   const bw = BATTLE_BOX.w;
@@ -993,6 +1693,10 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
   if (d.invuln > 0) d.invuln = Math.max(0, d.invuln - dt);
   if (d.dashCd > 0) d.dashCd = Math.max(0, d.dashCd - dt);
   if (d.shieldFlash > 0) d.shieldFlash = Math.max(0, d.shieldFlash - dt);
+  if (d.railZipFlash > 0) d.railZipFlash = Math.max(0, d.railZipFlash - dt);
+  if (d.shootCd > 0) d.shootCd = Math.max(0, d.shootCd - dt);
+  if (d.counterWindow > 0) d.counterWindow = Math.max(0, d.counterWindow - dt);
+  if (d.counterCd > 0) d.counterCd = Math.max(0, d.counterCd - dt);
 
   // Gravity flip mode! (Starts after 0.7s boss intro delay!)
   if (d.mode === 'gravity' && !isPreparing) {
@@ -1049,10 +1753,52 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
       d.vx = d.dashDirX * 580;
       d.vy = d.dashDirY * 580;
       d.afterimages.push({ x: d.px, y: d.py, facing: d.facing, life: 0.22 });
-    } else if (d.mode === 'flight') {
+    } else if (d.mode === 'rail') {
+      // Muffet-Style 3-Rail Snap Movement!
+      const railYs = [by + bh * 0.22, by + bh * 0.5, by + bh * 0.78];
+      if (justPressed.up && d.railIdx > 0) {
+        d.railIdx -= 1;
+        d.railZipFlash = 0.16;
+        d.squashX = 0.78;
+        d.squashY = 1.24;
+        soundEngine.sfx('menuMove');
+      } else if (justPressed.down && d.railIdx < 2) {
+        d.railIdx += 1;
+        d.railZipFlash = 0.16;
+        d.squashX = 0.78;
+        d.squashY = 1.24;
+        soundEngine.sfx('menuMove');
+      }
+      d.vx = moveX * baseSpeed * 1.12;
+      d.vy = 0;
+      const targetRailY = railYs[d.railIdx] - d.ph / 2;
+      d.py += (targetRailY - d.py) * Math.min(1, dt * 26);
+    } else if (d.mode === 'flight' || d.mode === 'shoot' || d.mode === 'counter') {
       const len = Math.hypot(moveX, moveY) || 1;
       d.vx = moveX !== 0 ? (moveX / len) * baseSpeed : 0;
       d.vy = moveY !== 0 ? (moveY / len) * baseSpeed : 0;
+      // 💛 Yellow Soul Shooting Mode: Space/Enter fires golden Justice bolts upward!
+      if (d.mode === 'shoot' && justPressed.confirm && d.shootCd <= 0) {
+        d.shootCd = 0.17;
+        d.playerShots = d.playerShots || [];
+        d.playerShots.push({
+          x: d.px + d.pw / 2,
+          y: d.py - 2,
+          vx: 0,
+          vy: -560,
+          life: 0.9,
+          isCounter: false,
+        });
+        soundEngine.sfx('dash');
+      }
+      // ⚔️ Counter Parry Mode: Space/Enter activates 0.28s Cyan-Gold Parry Ring!
+      if (d.mode === 'counter' && justPressed.confirm && d.counterCd <= 0) {
+        d.counterWindow = 0.28;
+        d.counterCd = 0.54;
+        d.squashX = 1.22;
+        d.squashY = 0.82;
+        soundEngine.sfx('shieldBlock');
+      }
     } else {
       const gDir = d.mode === 'gravity' ? d.gravityDir : 1;
       d.vx = moveX * baseSpeed + d.windForceX;
@@ -1121,8 +1867,8 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
     return;
   }
 
-  // Difficulty speed scaling: challenging on all 3 routes, brutal on the 2 Genocide Bosses!
-  const diffSpeedMult = battle.isGenocideBoss ? 1.38 : battle.enemy.rank === 'boss' ? 1.18 : 1.12;
+  // Balanced difficulty speed scaling: fair & readable on all bosses!
+  const diffSpeedMult = battle.isGenocideBoss ? 1.12 : battle.enemy.rank === 'boss' ? 0.92 : 0.95;
   const g = d.gimmick;
   if (g.reverseFlash > 0) g.reverseFlash = Math.max(0, g.reverseFlash - dt);
 
@@ -1204,11 +1950,34 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
     g.magnetOrb = null;
   }
 
-  spawnPatternHazards(battle, dt * slowMult * diffSpeedMult);
+  spawnPatternHazards(battle, dt * slowMult * diffSpeedMult * (battle.bossSpeedBoost || 1));
+
+  // Duo Partner Coordinated Attacks (while partner is alive!)
+  if (battle.partner && !battle.partner.defeated && battle.partner.hp > 0 && d.introDelay <= 0) {
+    battle.partner.fireTimer = (battle.partner.fireTimer ?? 1.2) - dt * slowMult;
+    if (battle.partner.fireTimer <= 0) {
+      battle.partner.fireTimer = 1.35;
+      const fromRight = Math.random() > 0.5;
+      const sx = fromRight ? bx + bw - 8 : bx + 8;
+      const sy = by + 26 + Math.random() * Math.max(40, bh - 52);
+      const aim = Math.atan2(d.py + d.ph / 2 - sy, d.px + d.pw / 2 - sx);
+      const spd = 175 * slowMult;
+      d.hazards.push({
+        x: sx,
+        y: sy,
+        vx: Math.cos(aim) * spd,
+        vy: Math.sin(aim) * spd,
+        r: 9,
+        color: '#facc15',
+        shape: 'diamond',
+        sourceEnemyId: battle.partner.id,
+      });
+    }
+  }
 
   const pcx = d.px + d.pw / 2;
   const pcy = d.py + d.ph / 2;
-  const hitR = 9;
+  const hitR = 7.5;
   const grazeR = 27;
   const cxBox = bx + bw / 2;
   const cyBox = by + bh / 2;
@@ -1238,6 +2007,72 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
       }
     }
     g.stakes = g.stakes.filter((st) => st.timer < st.warnTime + st.activeTime);
+  }
+
+  // Update Yellow Soul Justice Shots & Counter-Deflected Orbs!
+  if (d.playerShots && d.playerShots.length > 0) {
+    for (const s of d.playerShots) {
+      s.x += s.vx * dt;
+      s.y += s.vy * dt;
+      s.life -= dt;
+      if (!s.isCounter) {
+        for (const h of d.hazards) {
+          if (h.dead || h.kind === 'heal' || h.kind === 'soul_strike' || h.kind === 'mirage') continue;
+          if (Math.hypot(s.x - h.x, s.y - h.y) < h.r + 14) {
+            h.dead = true;
+            s.life = 0;
+            playerState.tp = Math.min(100, (playerState.tp || 0) + 4);
+            const chip = battle.enemy.isScriptedDefeat ? 2 : 8;
+            battle.enemy.hp = Math.max(1, battle.enemy.hp - chip);
+            battle.enemy.hurtTimer = 0.2;
+            soundEngine.sfx('attackHit');
+            spawnHitParticles(battle, h.x, h.y, '#fde047', 8);
+            addFloatingText(battle, `💛 격추! -${chip}`, h.x, h.y - 12, '#fde047');
+            break;
+          }
+        }
+      }
+      if (s.life > 0 && s.y <= by - 6) {
+        if (s.isCounter) {
+          const counterDmg = battle.enemy.isScriptedDefeat ? 6 : 28;
+          battle.enemy.hp = Math.max(1, battle.enemy.hp - counterDmg);
+          battle.enemy.hurtTimer = 0.36;
+          battle.enemy.recoilY = -12;
+          battle.screenShake = 8;
+          soundEngine.sfx('attackCrit');
+          addFloatingText(battle, `⚔️ 카운터 역공!! -${counterDmg}`, 560, 118, '#38bdf8');
+          spawnHitParticles(battle, 560, 145, '#38bdf8', 14);
+        }
+        s.life = 0;
+      }
+    }
+    d.playerShots = d.playerShots.filter((s) => s.life > 0);
+  }
+
+  // ⚔️ Counter Parry Mode: Deflect nearby enemy projectiles right back at the boss!
+  if (d.mode === 'counter' && d.counterWindow > 0) {
+    for (const h of d.hazards) {
+      if (h.dead || h.kind === 'heal' || h.kind === 'soul_strike' || h.kind === 'mirage') continue;
+      if (Math.hypot(h.x - pcx, h.y - pcy) < h.r + 44) {
+        h.dead = true;
+        d.playerShots = d.playerShots || [];
+        d.playerShots.push({
+          x: h.x,
+          y: h.y,
+          vx: 0,
+          vy: -540,
+          life: 1.0,
+          isCounter: true,
+        });
+        playerState.hp = Math.min(playerState.maxHp, playerState.hp + 4);
+        playerState.tp = Math.min(100, (playerState.tp || 0) + 12);
+        battle.parryCount = (battle.parryCount || 0) + 1;
+        d.invuln = Math.max(d.invuln, 0.36);
+        soundEngine.sfx('attackCrit');
+        addFloatingText(battle, '⚡ 패링 반격!! (+4 HP)', pcx, pcy - 24, '#22d3ee');
+        spawnHitParticles(battle, h.x, h.y, '#22d3ee', 12);
+      }
+    }
   }
 
   const newBursts = [];
@@ -1325,9 +2160,35 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
 
     const dist = Math.hypot(h.x - pcx, h.y - pcy);
     if (dist < h.r + hitR) {
+      if (h.kind === 'heal') {
+        playerState.hp = Math.min(playerState.maxHp, playerState.hp + 15);
+        playerState.tp = Math.min(100, (playerState.tp || 0) + 10);
+        soundEngine.sfx('heal');
+        addFloatingText(battle, '+15 HP 💚 영혼 치유!', pcx, pcy - 22, '#4ade80');
+        spawnHitParticles(battle, h.x, h.y, '#4ade80', 10);
+        h.dead = true;
+        continue;
+      }
+      if (h.kind === 'soul_strike') {
+        const bonusDmg = Math.max(42, Math.round(battle.enemy.maxHp * 0.05));
+        battle.enemy.hp = Math.max(1, battle.enemy.hp - bonusDmg);
+        battle.enemy.hurtTimer = 0.32;
+        battle.enemy.recoilY = -10;
+        playerState.hp = Math.min(playerState.maxHp, playerState.hp + 6);
+        if (battle.omega) {
+          battle.omega.beamTimer = 0.65;
+          battle.omega.beamColor = '#fde047';
+        }
+        battle.screenShake = 8;
+        soundEngine.sfx('attackCrit');
+        addFloatingText(battle, `⚔ 영혼 반격!! -${bonusDmg}`, cxBox, by - 28, '#fde047');
+        spawnHitParticles(battle, h.x, h.y, '#fde047', 14);
+        h.dead = true;
+        continue;
+      }
       damagePlayerInBattle(battle, playerState);
       h.dead = true;
-    } else if (d.mode !== 'shield' && !h.grazed && dist < h.r + grazeR) {
+    } else if (d.mode !== 'shield' && h.kind !== 'heal' && h.kind !== 'soul_strike' && !h.grazed && dist < h.r + grazeR) {
       h.grazed = true;
       playerState.tp = Math.min(100, playerState.tp + 3);
       soundEngine.sfx('graze');
@@ -1364,29 +2225,153 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
     .filter((p) => p.life > 0);
 
   if (playerState.hp <= 0) {
-    if (battle.enemy.isScriptedDefeat) {
+    if (battle.enemy.isAsrielStyle) {
+      // Asriel Dreemurr — Unbreakable Determination: "But it refused."
+      playerState.hp = playerState.maxHp;
+      d.invuln = 2.0;
+      battle.asrielRefuseFlash = 2.2;
+      battle.screenShake = 14;
+      soundEngine.sfx('mercy');
+      addFloatingText(battle, '💛 하지만, 영혼은 부서지기를 거부했다!! (HP FULL)', cxBox, cyBox - 24, '#fde047');
+      spawnHitParticles(battle, pcx, pcy, '#fde047', 24);
+    } else if (battle.omega?.active && battle.omega.soulRescuesLeft > 0) {
+      battle.omega.soulRescuesLeft -= 1;
+      playerState.hp = Math.max(25, Math.round(playerState.maxHp * 0.72));
+      d.invuln = 2.0;
+      battle.screenShake = 10;
+      soundEngine.sfx('heal');
+      addFloatingText(battle, '💚 갇힌 영혼이 너를 붙잡았다!! (HP 회복!)', cxBox, cyBox - 20, '#4ade80');
+      spawnHitParticles(battle, pcx, pcy, '#4ade80', 18);
+    } else if (battle.enemy.isScriptedDefeat) {
       playerState.hp = 1;
       battle.phase = 'scriptedDefeat';
       battle.resultKind = 'scriptedDefeat';
       battle.message = '💥 압도적인 보라빛 대마법에 쓰러지고 말았다... 그 순간, 소중한 물건들이 눈부시게 빛난다!!';
       soundEngine.sfx('mercy');
       return;
+    } else {
+      battle.phase = 'defeat';
+      battle.resultKind = 'lose';
+      battle.message = '으윽... 눈앞이 흐려진다... 마지막 세이브 별에서 다시 일어나자!';
+      return;
     }
-    battle.phase = 'defeat';
-    battle.resultKind = 'lose';
-    battle.message = '으윽... 눈앞이 흐려진다... 마지막 세이브 별에서 다시 일어나자!';
+  }
+
+  // ===== OMEGA FLOWEY-STYLE DODGE-ONLY 6-SOUL REBELLION LOOP =====
+  if (battle.omega?.active && d.introDelay <= 0) {
+    const om = battle.omega;
+    const soulColors = ['#38bdf8', '#fb923c', '#3b82f6', '#c084fc', '#4ade80', '#fde047'];
+    const waveTitles = [
+      '📺 WAVE 1/6 · 가시 덩굴 & 눈알 악몽!',
+      '📺 WAVE 2/6 · CRT 노이즈 폭탄 & 송곳니!',
+      '💾 WAVE 3/6 · [FILE 1 LOADED] 세이브 되감기!',
+      '👁️ WAVE 4/6 · 감시자 레이저 스캔!',
+      '💾 WAVE 5/6 · [FILE 2 LOADED] 차원 균열 폭풍!',
+      '🌈 WAVE 6/6 · [LOAD FAILED!!] 6영혼 대반란!!',
+    ];
+    om.waveTimer += dt;
+    if (om.loadGlitchTimer > 0) om.loadGlitchTimer = Math.max(0, om.loadGlitchTimer - dt);
+    if (om.beamTimer > 0) om.beamTimer = Math.max(0, om.beamTimer - dt);
+
+    // Friendly Soul Aid drops: Emerald Healing Hearts & Golden Soul Counter-Strike Orbs!
+    om.soulHealTimer -= dt;
+    if (om.soulHealTimer <= 0) {
+      om.soulHealTimer = om.wave >= 4 ? 2.1 : 2.8;
+      d.hazards.push({
+        x: bx + 48 + Math.random() * Math.max(40, bw - 96),
+        y: by - 10,
+        vx: (Math.random() - 0.5) * 40,
+        vy: 96,
+        r: 11,
+        kind: 'heal',
+        color: '#4ade80',
+        shape: 'heart',
+      });
+    }
+    om.soulStrikeTimer -= dt;
+    if (om.soulStrikeTimer <= 0) {
+      om.soulStrikeTimer = 4.2;
+      d.hazards.push({
+        x: bx + 56 + Math.random() * Math.max(40, bw - 112),
+        y: by - 10,
+        vx: (Math.random() - 0.5) * 30,
+        vy: 82,
+        r: 12,
+        kind: 'soul_strike',
+        color: '#fde047',
+        shape: 'star',
+      });
+    }
+
+    if (om.waveTimer >= om.waveDuration) {
+      om.wave += 1;
+      om.waveTimer = 0;
+      om.soulsFreed = Math.min(6, om.wave);
+      const defSteps = [999, 666, 333, 120, 40, 0, 0];
+      om.def = defSteps[Math.min(defSteps.length - 1, om.wave)];
+      battle.enemy.curDef = om.def;
+      const soulCol = soulColors[(om.wave - 1) % soulColors.length];
+      om.beamTimer = 1.0;
+      om.beamColor = soulCol;
+      battle.enemy.hurtTimer = 0.48;
+      battle.enemy.recoilY = -16;
+      battle.screenShake = 13;
+      soundEngine.sfx('attackCrit');
+
+      if (om.wave >= om.totalWaves) {
+        // ALL 6 SOULS REBELLED -> FINAL RAINBOW OBLITERATION VICTORY!!
+        battle.enemy.hp = 0;
+        battle.phase = 'victory';
+        battle.resultKind = 'omega_win';
+        battle.message =
+          '🌈 6개의 마력 영혼이 완전히 반란을 일으켰다!! [FILE LOAD FAILED] 오메가 마력 괴한의 기괴한 몸체가 산산조각 났다!! (Enter로 엔딩 보기!)';
+        soundEngine.sfx('victory');
+        return;
+      }
+
+      const waveDmg = Math.max(110, Math.round(battle.enemy.maxHp * 0.165));
+      battle.enemy.hp = Math.max(1, battle.enemy.hp - waveDmg);
+      d.hazards = d.hazards.filter((h) => h.kind === 'heal' || h.kind === 'soul_strike');
+      d.lasers = [];
+      d.patternName = waveTitles[om.wave] || waveTitles[waveTitles.length - 1];
+      battle.enemy.quote = battle.enemy.quotes[om.wave % battle.enemy.quotes.length];
+
+      if (om.wave === 2) {
+        om.loadGlitchTimer = 2.0;
+        om.loadGlitchText = '💾 FILE 1 LOADED... 키히히! 끝나지 않아!!';
+        battle.metaSystem.glitchFlash = 1.0;
+      } else if (om.wave === 4) {
+        om.loadGlitchTimer = 2.0;
+        om.loadGlitchText = '💾 FILE 2 LOADED... 세이브를 되감았다!!';
+        battle.metaSystem.glitchFlash = 1.0;
+      } else if (om.wave === 5) {
+        om.loadGlitchTimer = 2.6;
+        om.loadGlitchText = '❌ ERROR: FILE LOAD FAILED!! 6영혼 대반란 · DEF → 0!!';
+        battle.metaSystem.glitchFlash = 1.0;
+        battle.enemy.phase2Triggered = true;
+      }
+
+      addFloatingText(
+        battle,
+        `✨ 영혼 ${om.soulsFreed}/6 해방!! -${waveDmg} (DEF ${om.def})`,
+        cxBox,
+        by - 26,
+        soulCol
+      );
+      spawnHitParticles(battle, cxBox, by - 95, soulCol, 24);
+    }
     return;
   }
 
   if (d.time >= d.duration) {
     battle.turn += 1;
-    const villainTargetTurns = battle.route === 'pacifist' ? 16 : 12;
+    const villainTargetTurns = battle.route === 'pacifist' ? 10 : 8;
     if (battle.enemy.isScriptedDefeat && battle.turn >= villainTargetTurns) {
       if (battle.route === 'pacifist') {
         battle.phase = 'pacifistMiracle';
         battle.resultKind = 'pacifistMiracle';
         battle.message =
-          '✨ 16턴의 차원 대마법을 끝까지 버텨냈다!! 그때, 그동안 자비로 정화한 모든 수호자들과 8유물이 알현실로 쏟아져 들어온다!!';
+          '✨ 10턴의 차원 대마법을 끝까지 버텨냈다!! 그때, 그동안 자비로 정화한 모든 수호자들과 8유물이 알현실로 쏟아져 들어온다!!';
       } else {
         battle.phase = 'scriptedDefeat';
         battle.resultKind = 'scriptedDefeat';
@@ -1404,8 +2389,8 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
       battle.turn >= battle.enemy.phase2Turn
     ) {
       battle.enemy.phase2Triggered = true;
-      battle.enemy.curAtk += 2;
-      battle.screenShake = 14;
+      battle.enemy.curAtk += 1;
+      battle.screenShake = 12;
       soundEngine.sfx('modeShift');
       phase2Msg = `⚠️ ${battle.enemy.phase2Text}\n`;
     }
@@ -1425,6 +2410,7 @@ function updateDodgePhase(battle, playerState, keys, justPressed, dt) {
     battle.execQueue = [];
     battle.currentActorId = (battle.partyOrder && battle.partyOrder[0]) || 'hero';
     battle.phase = 'menu';
+    battle.enemy.quote = battle.enemy.quotes[battle.turn % battle.enemy.quotes.length] || '...';
 
     const sp = evaluateSpareStatus(battle);
     if (sp.canSpare) {
@@ -1449,8 +2435,8 @@ function damagePlayerInBattle(battle, playerState) {
     dmg = Math.max(1, Math.round(dmg * 0.5));
   }
   playerState.hp = Math.max(0, playerState.hp - dmg);
-  d.invuln = 0.95;
-  battle.screenShake = 9;
+  d.invuln = 1.2;
+  battle.screenShake = 8;
   soundEngine.sfx('playerHurt');
   addFloatingText(battle, `-${dmg}`, d.px + 12, d.py - 8, '#fb7185');
 }
@@ -2065,6 +3051,338 @@ function spawnPatternHazards(battle, dt) {
       }
       break;
     }
+    // ===== OMEGA FLOWEY-STYLE 6-WAVE NIGHTMARE PATTERNS (DODGE-ONLY!) =====
+    case 'omega_nightmare_wave': {
+      const wIdx = battle.omega ? battle.omega.wave : 0;
+      if (wIdx === 0) {
+        // Wave 1: Thorny Vine whips + Bloodshot Staring Eyeballs!
+        d.spawnTimer = 0.44;
+        const fromLeft = d.subTick % 2 === 0;
+        const yPos = by + 24 + ((d.subTick * 43) % Math.max(40, bh - 48));
+        d.hazards.push({
+          x: fromLeft ? bx - 14 : bx + bw + 14,
+          y: yPos,
+          vx: fromLeft ? 205 : -205,
+          vy: Math.sin(d.subTick) * 35,
+          r: 10,
+          omegaKind: d.subTick % 3 === 0 ? 'eye' : 'vine',
+          color: '#e11d48',
+        });
+      } else if (wIdx === 1) {
+        // Wave 2: CRT Static Bombs bursting into 4-way X + Chomping Fangs!
+        d.spawnTimer = 0.62;
+        if (d.subTick % 2 === 0) {
+          d.hazards.push({
+            x: bx + 65 + Math.random() * Math.max(60, bw - 130),
+            y: by - 10,
+            vx: (Math.random() - 0.5) * 45,
+            vy: 92,
+            r: 12,
+            omegaKind: 'glitch',
+            kind: 'bomb',
+            explodeAt: 0.95,
+            burstCount: 4,
+            burstOffset: (d.subTick % 2) * (Math.PI / 4),
+            burstSpeed: 165,
+            burstColor: '#e879f9',
+          });
+        } else {
+          const fromTop = d.subTick % 4 === 1;
+          d.hazards.push({
+            x: bx + 35 + ((d.subTick * 79) % Math.max(50, bw - 70)),
+            y: fromTop ? by - 10 : by + bh + 10,
+            vx: 0,
+            vy: fromTop ? 180 : -180,
+            r: 11,
+            omegaKind: 'teeth',
+            color: '#f8fafc',
+          });
+        }
+      } else if (wIdx === 2) {
+        // Wave 3: Spiral Finger-Gun Glitch Stars + Periodic Laser!
+        d.spawnTimer = 0.42;
+        const a = d.subTick * 0.62;
+        for (let arm = 0; arm < 2; arm++) {
+          const ang = a + arm * Math.PI;
+          d.hazards.push({
+            x: bx + bw / 2 + Math.cos(ang) * 18,
+            y: by + 16,
+            vx: Math.cos(ang) * 165,
+            vy: Math.abs(Math.sin(ang)) * 135 + 55,
+            r: 9,
+            omegaKind: arm === 0 ? 'glitch' : 'eye',
+            color: '#22c55e',
+          });
+        }
+        if (d.subTick % 4 === 0) {
+          d.lasers.push({
+            axis: 'h',
+            pos: by + 32 + Math.random() * Math.max(40, bh - 64),
+            thickness: 22,
+            warnTime: 0.78,
+            activeTime: 0.32,
+            timer: 0,
+            fired: false,
+          });
+        }
+      } else if (wIdx === 3) {
+        // Wave 4: Watcher Crosshair Lasers + Thorny Vine Volley!
+        d.spawnTimer = 0.56;
+        if (d.subTick % 2 === 0) {
+          const horiz = d.subTick % 4 === 0;
+          d.lasers.push({
+            axis: horiz ? 'h' : 'v',
+            pos: horiz
+              ? by + 28 + Math.random() * Math.max(40, bh - 56)
+              : bx + 54 + Math.random() * Math.max(60, bw - 108),
+            thickness: 22,
+            warnTime: 0.76,
+            activeTime: 0.32,
+            timer: 0,
+            fired: false,
+          });
+        } else {
+          const fromRight = d.subTick % 3 === 0;
+          d.hazards.push({
+            x: fromRight ? bx + bw + 12 : bx - 12,
+            y: d.py + d.ph / 2 + (Math.random() - 0.5) * 65,
+            vx: fromRight ? -210 : 210,
+            vy: 0,
+            r: 10,
+            omegaKind: 'vine',
+            color: '#4ade80',
+          });
+        }
+      } else if (wIdx === 4) {
+        // Wave 5: Chaotic Eyeball Rain + Glitch Bombs!
+        d.spawnTimer = 0.45;
+        d.hazards.push({
+          x: bx + 32 + Math.random() * Math.max(50, bw - 64),
+          y: by - 10,
+          vx: (Math.random() - 0.5) * 90,
+          vy: 155 + Math.random() * 45,
+          r: 10,
+          omegaKind: d.subTick % 2 === 0 ? 'eye' : 'teeth',
+          color: '#e11d48',
+        });
+        if (d.subTick % 3 === 0) {
+          d.hazards.push({
+            x: bx + bw / 2 + (Math.random() - 0.5) * 180,
+            y: by + bh + 10,
+            vx: 0,
+            vy: -110,
+            r: 12,
+            omegaKind: 'glitch',
+            kind: 'bomb',
+            explodeAt: 0.88,
+            burstCount: 4,
+            burstOffset: Math.PI / 4,
+            burstSpeed: 155,
+            burstColor: '#fde047',
+          });
+        }
+      } else {
+        // Wave 6: Final 6-Soul Rebellion Climax!
+        d.spawnTimer = 0.42;
+        const fromLeft = d.subTick % 2 === 0;
+        d.hazards.push({
+          x: fromLeft ? bx - 12 : bx + bw + 12,
+          y: by + 22 + Math.random() * Math.max(40, bh - 44),
+          vx: fromLeft ? 205 : -205,
+          vy: (Math.random() - 0.5) * 55,
+          r: 10,
+          omegaKind: ['eye', 'vine', 'teeth', 'glitch'][d.subTick % 4],
+          color: '#e11d48',
+        });
+      }
+      break;
+    }
+
+    // ===== ASRIEL DREEMURR-STYLE RAINBOW COSMIC PATTERNS (PACIFIST FINAL BOSS!) =====
+    case 'asriel_star_blazing': {
+      // Giant diagonal falling rainbow stars bursting into 6 mini-stars!
+      d.spawnTimer = 0.64;
+      const fromRight = d.subTick % 2 === 0;
+      d.hazards.push({
+        x: fromRight ? bx + bw - 30 - Math.random() * 160 : bx + 30 + Math.random() * 160,
+        y: by - 12,
+        vx: fromRight ? -85 : 85,
+        vy: 135,
+        r: 13,
+        color: '#fde047',
+        shape: 'star',
+        kind: 'bomb',
+        explodeAt: 0.85,
+        burstCount: 6,
+        burstOffset: (d.subTick % 2) * (Math.PI / 6),
+        burstSpeed: 155,
+        burstColor: '#f472b6',
+        burstShape: 'star',
+      });
+      break;
+    }
+    case 'asriel_shocker_breaker': {
+      // Rhythmic sweeping vertical rainbow lightning columns + drifting star sparks!
+      d.spawnTimer = 0.52;
+      const colCount = 6;
+      const colIdx = (d.subTick - 1) % colCount;
+      const sweepRight = Math.floor((d.subTick - 1) / colCount) % 2 === 0;
+      const posIdx = sweepRight ? colIdx : colCount - 1 - colIdx;
+      const lx = bx + 48 + posIdx * ((bw - 96) / (colCount - 1));
+      d.lasers.push({
+        axis: 'v',
+        pos: lx,
+        thickness: 26,
+        warnTime: 0.72,
+        activeTime: 0.34,
+        timer: 0,
+        fired: false,
+      });
+      if (d.subTick % 2 === 0) {
+        d.hazards.push({
+          x: lx,
+          y: by + bh - 14,
+          vx: (Math.random() - 0.5) * 140,
+          vy: -135,
+          r: 8,
+          color: '#38bdf8',
+          shape: 'star',
+        });
+      }
+      break;
+    }
+    case 'asriel_chaos_saber': {
+      // Twin sweeping Chaos Sabers slashing alternating left & right + star sparks!
+      d.spawnTimer = 0.48;
+      const fromLeft = d.subTick % 2 === 0;
+      const laneY = by + 30 + ((d.subTick * 47) % Math.max(40, bh - 60));
+      d.hazards.push({
+        x: fromLeft ? bx - 16 : bx + bw + 16,
+        y: laneY,
+        vx: fromLeft ? 245 : -245,
+        vy: 0,
+        r: 12,
+        asrielKind: 'saber',
+        color: '#e879f9',
+      });
+      if (d.subTick % 2 === 0) {
+        d.hazards.push({
+          x: bx + bw / 2 + (Math.random() - 0.5) * (bw * 0.7),
+          y: by - 10,
+          vx: (Math.random() - 0.5) * 60,
+          vy: 120,
+          r: 8,
+          color: '#fde047',
+          shape: 'star',
+        });
+      }
+      break;
+    }
+    case 'asriel_hyper_goner': {
+      // Swirling rainbow star vortex orbiting around the arena + periodic emerald Dream-Heart!
+      d.spawnTimer = 0.36;
+      const ang = d.subTick * 0.58;
+      for (let k = 0; k < 2; k++) {
+        const a = ang + k * Math.PI;
+        const edgeX = bx + bw / 2 + Math.cos(a) * (bw * 0.54);
+        const edgeY = by + bh / 2 + Math.sin(a) * (bh * 0.56);
+        d.hazards.push({
+          x: edgeX,
+          y: edgeY,
+          vx: -Math.cos(a) * 145,
+          vy: -Math.sin(a) * 115,
+          r: 9,
+          color: k === 0 ? '#fde047' : '#38bdf8',
+          shape: 'star',
+        });
+      }
+      if (d.subTick % 7 === 0) {
+        d.hazards.push({
+          x: bx + 60 + Math.random() * Math.max(40, bw - 120),
+          y: by - 10,
+          vx: 0,
+          vy: 90,
+          r: 11,
+          kind: 'heal',
+          color: '#4ade80',
+        });
+      }
+      break;
+    }
+
+    // ===== NEW FIGHTING MODES: 💛 YELLOW SHOOTOUT / 🕸️ 3-RAIL RUSH / ⚔️ COUNTER PARRY DUEL =====
+    case 'yellow_soul_shootout': {
+      d.spawnTimer = 0.46;
+      const sx = bx + 42 + ((d.subTick * 89) % Math.max(60, bw - 84));
+      d.hazards.push({
+        x: sx,
+        y: by - 10,
+        vx: Math.sin(d.subTick * 1.4) * 52,
+        vy: 120 + (d.subTick % 3) * 24,
+        r: 12,
+        color: d.subTick % 3 === 0 ? '#fde047' : '#f43f5e',
+        shape: 'star',
+        destructible: true,
+      });
+      if (d.subTick % 4 === 0) {
+        const fromLeft = d.subTick % 8 === 0;
+        d.hazards.push({
+          x: fromLeft ? bx - 10 : bx + bw + 10,
+          y: by + bh * 0.35 + Math.random() * (bh * 0.45),
+          vx: fromLeft ? 165 : -165,
+          vy: 0,
+          r: 10,
+          color: '#fb923c',
+          shape: 'diamond',
+          destructible: true,
+        });
+      }
+      break;
+    }
+    case 'purple_rail_rush': {
+      d.spawnTimer = 0.56;
+      const railYs = [by + bh * 0.22, by + bh * 0.5, by + bh * 0.78];
+      const safeLane = (d.subTick * 2 + Math.floor(d.time)) % 3;
+      const fromRight = d.subTick % 2 === 0;
+      for (let lane = 0; lane < 3; lane++) {
+        if (lane === safeLane) continue;
+        // Occasionally leave 2 open lanes so rhythm feels breezy & readable
+        if (d.subTick % 3 === 1 && lane === (safeLane + 1) % 3) continue;
+        d.hazards.push({
+          x: fromRight ? bx + bw + 14 : bx - 14,
+          y: railYs[lane],
+          vx: fromRight ? -235 : 235,
+          vy: 0,
+          r: 11,
+          color: lane === 1 ? '#e879f9' : '#c084fc',
+          shape: 'diamond',
+        });
+      }
+      break;
+    }
+    case 'counter_parry_duel': {
+      d.spawnTimer = 0.62;
+      const side = d.subTick % 4;
+      const spawnPts = [
+        { x: bx - 12, y: by + bh * 0.35 },
+        { x: bx + bw + 12, y: by + bh * 0.35 },
+        { x: bx + bw / 2 + (Math.random() - 0.5) * 180, y: by - 12 },
+        { x: bx + (d.subTick % 2 === 0 ? 18 : bw - 18), y: by + bh * 0.72 },
+      ];
+      const pt = spawnPts[side];
+      const aim = Math.atan2(d.py + d.ph / 2 - pt.y, d.px + d.pw / 2 - pt.x);
+      d.hazards.push({
+        x: pt.x,
+        y: pt.y,
+        vx: Math.cos(aim) * 195,
+        vy: Math.sin(aim) * 195,
+        r: 12,
+        color: '#22d3ee',
+        shape: 'ring',
+      });
+      break;
+    }
+
     default:
       d.spawnTimer = 0.6;
   }
@@ -2073,6 +3391,9 @@ function spawnPatternHazards(battle, dt) {
 export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
   if (!battle || !battle.enemy) return;
   syncBattleBoxSize(w, h);
+  if (battle.metaSystem?.boxHackActive && battle.phase === 'enemyTurn') {
+    BATTLE_BOX.x += battle.metaSystem.boxOffsetX || 0;
+  }
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
@@ -2082,49 +3403,133 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
 
   const isBoss = battle.enemy.rank === 'boss';
   const isPhase2 = battle.enemy.phase2Triggered || battle.enemy.isScriptedDefeat;
-  ctx.fillStyle = isPhase2 ? '#130524' : '#070812';
-  ctx.fillRect(0, 0, w, h);
+  const isOmegaBattle = Boolean(battle.omega?.active);
+  const isAsrielBattle = Boolean(battle.enemy.isAsrielStyle);
 
-  // Retro synth perspective grid
-  ctx.strokeStyle = isPhase2 ? 'rgba(232, 121, 249, 0.25)' : isBoss ? 'rgba(168, 85, 247, 0.22)' : 'rgba(56, 189, 248, 0.16)';
-  ctx.lineWidth = 1;
-  const gridOff = (time * 36) % 40;
-  for (let gx = -gridOff; gx < w; gx += 40) {
-    ctx.beginPath();
-    ctx.moveTo(gx, 0);
-    ctx.lineTo(gx, BATTLE_BOX.y);
-    ctx.stroke();
-  }
-  for (let gy = 0; gy < BATTLE_BOX.y; gy += 30) {
-    ctx.beginPath();
-    ctx.moveTo(0, gy);
-    ctx.lineTo(w, gy);
-    ctx.stroke();
+  if (isAsrielBattle) {
+    // ===== ASRIEL DREEMURR HYPNOTIC SCROLLING RAINBOW HYPERSPACE BACKGROUND!! =====
+    ctx.fillStyle = '#070514';
+    ctx.fillRect(0, 0, w, h);
+    const bandCount = 12;
+    const bandH = Math.ceil(BATTLE_BOX.y / bandCount) + 4;
+    for (let i = 0; i < bandCount; i++) {
+      const hue = (time * 85 + i * 28) % 360;
+      const waveOff = Math.sin(time * 2.6 + i * 0.65) * 34;
+      ctx.fillStyle = `hsla(${hue}, 88%, 42%, ${isPhase2 ? 0.24 : 0.16})`;
+      ctx.fillRect(0, Math.round(i * bandH + waveOff * 0.25), w, bandH);
+    }
+    // Twinkling prismatic shooting stars across hyperspace sky
+    for (let s = 0; s < 26; s++) {
+      const sx = (((s * 137 + time * (45 + (s % 4) * 18)) % (w + 40)) + (w + 40)) % (w + 40) - 20;
+      const sy = (s * 67) % Math.max(80, BATTLE_BOX.y - 10);
+      const shue = (time * 160 + s * 42) % 360;
+      ctx.fillStyle = `hsla(${shue}, 100%, 82%, ${0.5 + Math.sin(time * 6 + s) * 0.35})`;
+      ctx.fillRect(Math.round(sx), Math.round(sy), s % 3 === 0 ? 5 : 3, s % 3 === 0 ? 5 : 3);
+    }
+  } else if (isOmegaBattle) {
+    // ===== OMEGA FLOWEY-STYLE DARK EERIE CRT STATIC VOID BACKGROUND!! =====
+    ctx.fillStyle = '#050208';
+    ctx.fillRect(0, 0, w, h);
+    // Faint creepy CRT scanlines + pulsing red-green noise bars
+    ctx.fillStyle = 'rgba(225, 29, 72, 0.06)';
+    for (let gy = 0; gy < h; gy += 6) {
+      ctx.fillRect(0, gy, w, 2);
+    }
+    for (let s = 0; s < 5; s++) {
+      const sy = ((time * 120 + s * 97) % Math.max(120, BATTLE_BOX.y));
+      ctx.fillStyle = s % 2 === 0 ? 'rgba(34, 197, 94, 0.12)' : 'rgba(225, 29, 72, 0.14)';
+      ctx.fillRect(0, Math.round(sy), w, 4);
+    }
+  } else {
+    ctx.fillStyle = isPhase2 ? '#130524' : '#070812';
+    ctx.fillRect(0, 0, w, h);
+
+    // Retro synth perspective grid
+    ctx.strokeStyle = isPhase2 ? 'rgba(232, 121, 249, 0.25)' : isBoss ? 'rgba(168, 85, 247, 0.22)' : 'rgba(56, 189, 248, 0.16)';
+    ctx.lineWidth = 1;
+    const gridOff = (time * 36) % 40;
+    for (let gx = -gridOff; gx < w; gx += 40) {
+      ctx.beginPath();
+      ctx.moveTo(gx, 0);
+      ctx.lineTo(gx, BATTLE_BOX.y);
+      ctx.stroke();
+    }
+    for (let gy = 0; gy < BATTLE_BOX.y; gy += 30) {
+      ctx.beginPath();
+      ctx.moveTo(0, gy);
+      ctx.lineTo(w, gy);
+      ctx.stroke();
+    }
   }
 
   // Responsive Deltarune-Style Arena: Party stands on the LEFT, Enemy faces them on the RIGHT!
+  // (In Omega Flowey mode, Omega Villain looms MASSIVELY centered right above the Battle Box!)
   const hudClearY = w < 980 ? 136 : 98;
-  const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'mom_boss'].includes(battle.enemy.sprite);
+  const isBossOrMini = battle.enemy.rank === 'boss' || battle.enemy.rank === 'miniboss';
+  const isBig = ['washer', 'clockknight', 'pylon', 'shadow_self', 'lab_core', 'mana_entity', 'omega_villain', 'mom_boss', 'ryuna_monster'].includes(battle.enemy.sprite);
   const baseGrid = isBig ? 24 : 16;
   const arenaTop = hudClearY + 44;
   const arenaBottom = BATTLE_BOX.y - 26;
   const availH = Math.max(120, arenaBottom - arenaTop);
-  const maxPx = isBig ? 204 : 172;
-  const targetPx = Math.min(maxPx, Math.max(114, availH * 0.88));
-  const enemyScale = Math.max(4.5, Math.round((targetPx / baseGrid) * 2) / 2);
+  const maxPx = isOmegaBattle ? 228 : isBossOrMini ? (isBig ? 204 : 172) : 88;
+  const targetPx = isBossOrMini
+    ? Math.min(maxPx, Math.max(114, availH * (isOmegaBattle ? 0.96 : 0.88)))
+    : Math.min(maxPx, Math.max(60, availH * 0.44));
+  const enemyScale = isBossOrMini
+    ? Math.max(4.5, Math.round((targetPx / baseGrid) * 2) / 2)
+    : Math.max(3.0, Math.min(5.0, Math.round((targetPx / baseGrid) * 2) / 2));
   const spritePx = baseGrid * enemyScale;
   const breatheX = 1 + Math.sin(time * 3.8) * 0.04;
   const breatheY = 1 - Math.sin(time * 3.8) * 0.04;
   const bob = Math.sin(time * 3.2) * 5;
-  const enemyCenterX = Math.round(w * 0.68);
+  const enemyCenterX = isOmegaBattle ? Math.round(w * 0.5) : Math.round(w * 0.68);
   const ex = enemyCenterX - spritePx / 2 + battle.enemy.shakeX;
   const ey = arenaTop + Math.max(0, (availH - spritePx) / 2) + bob + battle.enemy.recoilY;
   const enemyCenterY = ey + spritePx / 2;
 
   // ===== DELTARUNE-STYLE PARTY FORMATION ON THE LEFT! =====
-  const partyIds = Array.isArray(playerState.party) && playerState.party.length ? playerState.party : ['hero'];
+  // When fighting a Game-System Enemy, Hero (리키) is excluded into a stasis dome (he doesn't know this world is a game!)
+  const partyIds =
+    Array.isArray(battle.partyOrder) && battle.partyOrder.length
+      ? battle.partyOrder
+      : Array.isArray(playerState.party) && playerState.party.length
+      ? playerState.party
+      : ['hero'];
   const partyBaseX = Math.round(Math.max(92, w * 0.21));
   const partyMidY = arenaTop + availH * 0.5;
+
+  if (battle.heroExcludedBySystem) {
+    // Draw oblivious Hero (리키) isolated inside a glowing translucent System Exclusion Dome on far left!
+    const hx = Math.max(18, partyBaseX - 102);
+    const hy = partyMidY - 22;
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    ctx.arc(hx + 24, hy + 26, 36, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(232, 121, 249, 0.72)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 4]);
+    ctx.beginPath();
+    ctx.arc(hx + 24, hy + 26, 36 + Math.sin(time * 5) * 2, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    drawPartyMemberSprite(ctx, 'hero', hx, hy, 2.7, false, {
+      pose: 'shock',
+      time,
+      expr: 'shock',
+      monsterStage: getMonsterStage(playerState),
+    });
+    const obliviousLines = ['게임이 뭐야?! ❓', '왜 나만 못 나가?!', '카이! 류나! 힘내!'];
+    const oLine = obliviousLines[Math.floor(time / 3.2) % obliviousLines.length];
+    ctx.font = `10px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(oLine, hx + 24, hy - 14);
+    ctx.fillStyle = '#f0abfc';
+    ctx.fillText('🔒 리키 (제외됨)', hx + 24, hy + 68);
+    ctx.restore();
+  }
   const partySlots =
     partyIds.length === 1
       ? [{ id: partyIds[0], x: partyBaseX, y: partyMidY - 22 }]
@@ -2523,9 +3928,10 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
       }
     }
     ctx.restore();
-  } else if (pa && (pa.type === 'archer_volley' || pa.type === 'synergy_triple' || pa.type === 'attack_with_archer')) {
+  } else if (pa && (pa.type === 'archer_volley' || pa.type === 'kai_system_hack' || pa.type === 'synergy_triple' || pa.type === 'attack_with_archer')) {
     const archSlot = partySlots.find((s) => s.id === 'archer') || partySlots[0];
-    const arrowCount = pa.type === 'attack_with_archer' ? 2 : 5;
+    const isCodeHack = pa.type === 'kai_system_hack';
+    const arrowCount = pa.type === 'attack_with_archer' ? 2 : isCodeHack ? 4 : 5;
     ctx.save();
     for (let i = 0; i < arrowCount; i++) {
       const localT = easeOutCubic(Math.max(0, Math.min(1, paRatio * 1.7 - i * 0.11)));
@@ -2535,26 +3941,31 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
       const spreadY = (i - (arrowCount - 1) / 2) * 16;
       const ax = startX + (enemyCenterX - startX) * localT;
       const ay = startY + (enemyCenterY + spreadY - startY) * localT - Math.sin(localT * Math.PI) * 18;
-      // Luminous mirror-emerald contrail
-      ctx.strokeStyle = 'rgba(110, 231, 183, 0.45)';
-      ctx.lineWidth = 6;
+      // Luminous mirror-emerald contrail (or glowing digital Matrix Code beam for Kai System Hack!)
+      ctx.strokeStyle = isCodeHack ? 'rgba(56, 189, 248, 0.7)' : 'rgba(110, 231, 183, 0.45)';
+      ctx.lineWidth = isCodeHack ? 8 : 6;
       ctx.beginPath();
       ctx.moveTo(ax - 44, ay);
       ctx.lineTo(ax + 6, ay);
       ctx.stroke();
-      ctx.strokeStyle = '#ffffff';
+      ctx.strokeStyle = isCodeHack ? '#34d399' : '#ffffff';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.moveTo(ax - 24, ay);
       ctx.lineTo(ax + 8, ay);
       ctx.stroke();
-      ctx.fillStyle = '#fef08a';
+      ctx.fillStyle = isCodeHack ? '#34d399' : '#fef08a';
       ctx.beginPath();
       ctx.moveTo(ax + 14, ay);
       ctx.lineTo(ax + 3, ay - 6);
       ctx.lineTo(ax + 3, ay + 6);
       ctx.closePath();
       ctx.fill();
+      if (isCodeHack) {
+        ctx.font = `10px ${FONT_8BIT}`;
+        ctx.fillStyle = '#a7f3d0';
+        ctx.fillText(i % 2 === 0 ? '0101' : 'PATCH', ax - 26, ay - 8);
+      }
     }
     ctx.restore();
   }
@@ -2593,24 +4004,103 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
       ? Math.sin(time * swaySpeed) * 0.09
       : Math.sin(time * 2.4) * 0.03;
 
-  if (battle.phase === 'dodge') {
+  if (battle.phase === 'enemyTurn') {
     drawEnemyCastingAura(ctx, enemyCenterX + battle.enemy.shakeX, enemyCenterY, spritePx * 0.64, battle.enemyId || battle.enemy.id, time);
   }
 
-  drawPixelSprite(ctx, battle.enemy.sprite, battle.enemy.sprite, ex, ey, enemyScale, false, {
-    scaleX: enemyExpr === 'hurt' ? 1.14 : breatheX,
-    scaleY: enemyExpr === 'hurt' ? 0.86 : breatheY,
-    rotation: enemyTilt,
-    tintWhite: battle.enemy.hurtTimer > 0.25,
-  });
+  if (battle.enemy.hp > 0 || !battle.partner) {
+    drawPixelSprite(ctx, battle.enemy.sprite, battle.enemy.sprite, ex, ey, enemyScale, false, {
+      scaleX: enemyExpr === 'hurt' ? 1.14 : breatheX,
+      scaleY: enemyExpr === 'hurt' ? 0.86 : breatheY,
+      rotation: enemyTilt,
+      tintWhite: battle.enemy.hurtTimer > 0.25,
+    });
+    drawEnemyExpressionOverlay(ctx, enemyCenterX + battle.enemy.shakeX, enemyCenterY, spritePx, enemyExpr, time);
+  }
 
-  drawEnemyExpressionOverlay(ctx, enemyCenterX + battle.enemy.shakeX, enemyCenterY, spritePx, enemyExpr, time);
+  // Duo Partner Sprite & Mini HP Bar (Compact Regular Mob 2-Enemy Fight!)
+  if (battle.partner && !battle.partner.defeated && battle.partner.hp > 0) {
+    const pScale = Math.max(2.8, enemyScale * 0.92);
+    const pSize = 16 * pScale;
+    const px = Math.min(w - pSize - 24, ex + spritePx + 22) + battle.partner.shakeX;
+    const py = ey + 18 + Math.sin(time * 3.8 + 1.2) * 4 + battle.partner.recoilY;
+    drawPixelSprite(ctx, battle.partner.sprite, battle.partner.sprite, px, py, pScale, false, {
+      scaleX: battle.partner.hurtTimer > 0 ? 1.14 : breatheX,
+      scaleY: battle.partner.hurtTimer > 0 ? 0.86 : breatheY,
+      tintWhite: battle.partner.hurtTimer > 0.25,
+    });
+    // Partner Mini HP Bar
+    const pBarW = 86;
+    const pRatio = Math.max(0, battle.partner.displayHp / battle.partner.maxHp);
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), pBarW, 9);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), Math.round(pBarW * pRatio), 9);
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(Math.round(px + pSize / 2 - pBarW / 2), Math.round(py - 18), pBarW, 9);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `10px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`2인조 · ${battle.partner.name}`, Math.round(px + pSize / 2), Math.round(py - 23));
+  }
 
-  // Top Enemy Name & Smooth HP Bar (aligned above enemy!)
+  // Final Boss 4th-Wall Game-System Hack Terminal Overlay & Glitch Scanlines!
+  if (battle.metaSystem?.enabled && battle.metaSystem.activeHack) {
+    const mh = battle.metaSystem.activeHack;
+    const mW = Math.min(480, w - 48);
+    const mY = hudClearY + 46;
+    ctx.save();
+    // Subtle RGB glitch scanlines when hacking!
+    if (battle.metaSystem.glitchFlash > 0.05 || battle.metaSystem.boxHackActive) {
+      for (let g = 0; g < 6; g++) {
+        const gy = ((Math.floor(time * 90) * 37 + g * 83) % Math.max(200, h - 100));
+        ctx.fillStyle = g % 2 === 0 ? 'rgba(232, 121, 249, 0.16)' : 'rgba(56, 189, 248, 0.14)';
+        ctx.fillRect(0, gy, w, 4 + (g % 3) * 3);
+      }
+    }
+    ctx.fillStyle = 'rgba(10, 4, 24, 0.94)';
+    ctx.fillRect(Math.round(w / 2 - mW / 2), mY, mW, 48);
+    ctx.strokeStyle = mh.color || '#e879f9';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(Math.round(w / 2 - mW / 2), mY, mW, 48);
+    ctx.fillStyle = mh.color || '#f0abfc';
+    ctx.font = `12px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`💻 [SYSTEM OVERRIDE] ${mh.title}`, Math.round(w / 2), mY + 18);
+    ctx.fillStyle = '#38bdf8';
+    ctx.font = `11px ${FONT_8BIT}`;
+    ctx.fillText(mh.codeLine, Math.round(w / 2), mY + 37);
+    ctx.restore();
+  }
+
+  // Boss Signature Action Callout Banner on Stage!
+  if (battle.bossActionBanner) {
+    const ba = battle.bossActionBanner;
+    const bW = Math.min(420, w - 60);
+    const bY = hudClearY + 46;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, ba.life * 1.4);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    ctx.fillRect(Math.round(w / 2 - bW / 2), bY, bW, 42);
+    ctx.strokeStyle = ba.color;
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(Math.round(w / 2 - bW / 2), bY, bW, 42);
+    ctx.fillStyle = ba.color;
+    ctx.font = `13px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`🔥 [보스 특수 행동] ${ba.label}`, Math.round(w / 2), bY + 17);
+    ctx.fillStyle = '#f8fafc';
+    ctx.font = `11px ${FONT_8BIT}`;
+    ctx.fillText(ba.sub, Math.round(w / 2), bY + 34);
+    ctx.restore();
+  }
+
+  // Top Enemy Name & Smooth HP Bar (aligned above enemy — no mode spoilers!)
   ctx.fillStyle = canSpare ? '#fde047' : '#f8fafc';
   ctx.font = `17px ${FONT_8BIT}`;
   ctx.textAlign = 'center';
-  ctx.fillText(`${battle.enemy.name}  [${battle.enemy.trait}]`, w / 2, hudClearY);
+  ctx.fillText(`${battle.enemy.name}`, w / 2, hudClearY);
 
   const hpBarW = Math.min(260, w - 220);
   const hpRatio = Math.max(0, battle.enemy.displayHp / battle.enemy.maxHp);
@@ -2665,21 +4155,62 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
     ctx.fillText(tip, w / 2, BATTLE_BOX.y - 16);
   }
 
-  // Enemy Speech Bubble during enemyTurn (positioned neatly beside sprite, BELOW HP bar!)
-  if (battle.phase === 'enemyTurn' && battle.enemy.quote) {
-    const bwBubble = 225;
-    const qx = Math.min(w - bwBubble - 14, w / 2 + spritePx * 0.58 + 10);
-    const qy = ey + 14;
+  // Expressive Monster Comic Speech Bubble — the MONSTER explains the battle style in its own voice!
+  const showMonsterBubble =
+    battle.enemy.quote &&
+    (battle.phase === 'enemyTurn' || battle.phase === 'attackBar' || battle.phase === 'menu');
+  if (showMonsterBubble) {
+    const qLines = wrapKoreanText(battle.enemy.quote, 17).slice(0, 4);
+    const bwBubble = Math.min(266, Math.max(210, w * 0.3));
+    const bhBubble = Math.max(52, qLines.length * 18 + 20);
+    const preferRightX = enemyCenterX + spritePx * 0.56 + 14;
+    const fitsRight = preferRightX + bwBubble <= w - 12;
+    const qx = fitsRight
+      ? Math.round(preferRightX)
+      : Math.max(12, Math.round(enemyCenterX - spritePx * 0.56 - bwBubble - 14));
+    const minQy = hudClearY + 46;
+    const maxQy = Math.max(minQy, BATTLE_BOX.y - bhBubble - 14);
+    const qy = Math.round(Math.max(minQy, Math.min(maxQy, ey + 6)));
+
+    ctx.save();
+    // Comic drop shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.45)';
+    ctx.fillRect(qx + 4, qy + 4, bwBubble, bhBubble);
+    // Crisp white speech bubble box
     ctx.fillStyle = '#ffffff';
-    ctx.fillRect(qx, qy, bwBubble, 46);
-    ctx.strokeStyle = '#0f172a';
+    ctx.fillRect(qx, qy, bwBubble, bhBubble);
+    ctx.strokeStyle = battle.phase === 'enemyTurn' || battle.phase === 'attackBar' ? '#fde047' : '#0f172a';
     ctx.lineWidth = 3;
-    ctx.strokeRect(qx, qy, bwBubble, 46);
+    ctx.strokeRect(qx, qy, bwBubble, bhBubble);
+    // Speech pointer tail toward the monster!
+    const tailY = Math.round(qy + Math.min(bhBubble - 16, 24));
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    if (fitsRight) {
+      ctx.moveTo(qx, tailY - 7);
+      ctx.lineTo(qx - 13, tailY);
+      ctx.lineTo(qx, tailY + 7);
+    } else {
+      ctx.moveTo(qx + bwBubble, tailY - 7);
+      ctx.lineTo(qx + bwBubble + 13, tailY);
+      ctx.lineTo(qx + bwBubble, tailY + 7);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = battle.phase === 'enemyTurn' || battle.phase === 'attackBar' ? '#fde047' : '#0f172a';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // Clean interior seam cover
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(fitsRight ? qx - 1 : qx + bwBubble - 2, tailY - 5, 4, 10);
+
     ctx.fillStyle = '#0f172a';
     ctx.font = `12px ${FONT_8BIT}`;
     ctx.textAlign = 'left';
-    ctx.fillText(battle.enemy.quote.slice(0, 18), qx + 10, qy + 20);
-    if (battle.enemy.quote.length > 18) ctx.fillText(battle.enemy.quote.slice(18, 36), qx + 10, qy + 37);
+    qLines.forEach((line, idx) => {
+      ctx.fillText(line, qx + 11, qy + 20 + idx * 18);
+    });
+    ctx.restore();
   }
 
   // Battle Box Frame (Authentic Undertale pitch-black & crisp 5px white border!)
@@ -2687,12 +4218,33 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
   const by = BATTLE_BOX.y;
   const bw = BATTLE_BOX.w;
   const bh = BATTLE_BOX.h;
-  const modeColors = { jump: '#38bdf8', flight: '#ffff00', shield: '#00ff00', gravity: '#e879f9' };
+  const modeColors = {
+    jump: '#38bdf8',
+    flight: '#ffff00',
+    shield: '#00ff00',
+    gravity: '#e879f9',
+    shoot: '#fde047',
+    rail: '#d946ef',
+    counter: '#22d3ee',
+  };
+  const isBoxHacked = Boolean(battle.metaSystem?.boxHackActive && battle.phase === 'enemyTurn');
   ctx.fillStyle = '#000000';
   ctx.fillRect(bx, by, bw, bh);
-  ctx.strokeStyle = battle.phase === 'enemyTurn' ? modeColors[battle.dodge.mode] || '#ffffff' : '#ffffff';
+  ctx.strokeStyle = isBoxHacked
+    ? Math.floor(time * 12) % 2 === 0
+      ? '#e879f9'
+      : '#38bdf8'
+    : battle.phase === 'enemyTurn'
+    ? modeColors[battle.dodge.mode] || '#ffffff'
+    : '#ffffff';
   ctx.lineWidth = 5;
   ctx.strokeRect(bx, by, bw, bh);
+  if (isBoxHacked) {
+    ctx.fillStyle = '#f0abfc';
+    ctx.font = `11px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`⚠️ BOX_COORD HACKED (X:${Math.round(bx)}, Y:${Math.round(by)})`, bx + bw / 2, by + bh + 16);
+  }
 
   if (battle.phase === 'enemyTurn') {
     renderDodgeInsideBox(ctx, battle, playerState, time);
@@ -2737,6 +4289,76 @@ export function renderBattleCanvas(ctx, w, h, battle, playerState, time) {
     ctx.fillText(f.text, f.x, f.y);
   }
 
+  // ===== OMEGA FLOWEY 6-SOUL ORBIT, REBELLION BEAM & SAVE/LOAD GLITCH OVERLAY =====
+  if (battle.omega?.active) {
+    const om = battle.omega;
+    const soulCols = ['#38bdf8', '#fb923c', '#3b82f6', '#c084fc', '#4ade80', '#fde047'];
+    for (let i = 0; i < 6; i++) {
+      const freed = i < om.soulsFreed;
+      const sx = bx + 44 + i * ((bw - 88) / 5);
+      const sy = by - 28 + Math.sin(time * 5 + i * 1.1) * 4;
+      ctx.save();
+      ctx.fillStyle = freed ? soulCols[i] : 'rgba(100, 116, 139, 0.35)';
+      ctx.beginPath();
+      ctx.arc(sx, sy, freed ? 8 : 5, 0, Math.PI * 2);
+      ctx.fill();
+      if (freed) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (om.beamTimer > 0) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, om.beamTimer * 1.4);
+      ctx.strokeStyle = om.beamColor || '#fde047';
+      ctx.lineWidth = 18;
+      ctx.beginPath();
+      ctx.moveTo(bx + bw / 2, by);
+      ctx.lineTo(enemyCenterX, enemyCenterY);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.moveTo(bx + bw / 2, by);
+      ctx.lineTo(enemyCenterX, enemyCenterY);
+      ctx.stroke();
+      ctx.restore();
+    }
+    if (om.loadGlitchTimer > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(15, 2, 18, 0.88)';
+      ctx.fillRect(Math.round(w / 2 - 265), Math.round(by - 86), 530, 42);
+      ctx.strokeStyle = om.wave >= 5 ? '#fde047' : '#e11d48';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(Math.round(w / 2 - 265), Math.round(by - 86), 530, 42);
+      ctx.fillStyle = om.wave >= 5 ? '#fef08a' : '#fda4af';
+      ctx.font = `bold 15px ${FONT_8BIT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(om.loadGlitchText || '💾 FILE LOADED!!', Math.round(w / 2), Math.round(by - 59));
+      ctx.restore();
+    }
+  }
+
+  // ===== ASRIEL DREEMURR "BUT IT REFUSED." UNBREAKABLE DETERMINATION FLASH! =====
+  if (battle.asrielRefuseFlash > 0) {
+    ctx.save();
+    const alpha = Math.min(1, battle.asrielRefuseFlash * 0.9);
+    ctx.fillStyle = `rgba(250, 204, 21, ${0.18 * alpha})`;
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = `rgba(10, 6, 26, ${0.92 * alpha})`;
+    ctx.fillRect(Math.round(w / 2 - 270), Math.round(by + bh / 2 - 28), 540, 56);
+    ctx.strokeStyle = `hsla(${(time * 220) % 360}, 95%, 68%, ${alpha})`;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(Math.round(w / 2 - 270), Math.round(by + bh / 2 - 28), 540, 56);
+    ctx.fillStyle = '#fef08a';
+    ctx.font = `bold 17px ${FONT_8BIT}`;
+    ctx.textAlign = 'center';
+    ctx.fillText('💛 하지만, 영혼은 끝내 부서지기를 거부했다!!', Math.round(w / 2), Math.round(by + bh / 2 + 6));
+    ctx.restore();
+  }
+
   // Smooth fade-in flash when entering battle
   if (battle.fadeIn > 0) {
     ctx.fillStyle = `rgba(255, 255, 255, ${battle.fadeIn})`;
@@ -2752,7 +4374,7 @@ function renderAttackMinigameInsideBox(ctx, battle, playerState) {
   const bw = BATTLE_BOX.w;
   const weapon = WEAPONS[playerState.weaponId] || WEAPONS.doldoli;
   const actorId = battle.currentActorId || 'hero';
-  const actorName = PARTY_MEMBERS[actorId]?.name || '아들';
+  const actorName = PARTY_MEMBERS[actorId]?.name || '리키';
   const barTitle = actorId === 'archer' ? '카이 활 3연타' : actorId === 'mage' ? '류나 별빛 마력탄' : weapon.name;
 
   ctx.fillStyle = '#f8fafc';
@@ -2764,8 +4386,111 @@ function renderAttackMinigameInsideBox(ctx, battle, playerState) {
   const barW = bw - 104;
   const barH = 56;
 
+  if (battle.attackStyle === 'rhythm') {
+    const dirIcons = { up: '⬆️', down: '⬇️', left: '⬅️', right: '➡️' };
+    ctx.fillStyle = battle.rhythmFlash > 0 ? '#fda4af' : '#f5d0fe';
+    ctx.fillText(
+      `⚔️ [${actorName}]  ⏱ ${(battle.rhythmTimer || 0).toFixed(1)}s`,
+      bx + bw / 2,
+      by + 40
+    );
+    const seq = battle.rhythmSeq || ['up', 'right', 'down', 'left'];
+    const gap = 82;
+    const startX = bx + bw / 2 - ((seq.length - 1) * gap) / 2;
+    const midY = by + 108;
+    seq.forEach((dir, idx) => {
+      const done = idx < (battle.rhythmIdx || 0);
+      const isCur = idx === (battle.rhythmIdx || 0);
+      const cx = startX + idx * gap;
+      ctx.fillStyle = done ? '#16a34a' : isCur ? '#7e22ce' : '#1e293b';
+      ctx.fillRect(Math.round(cx - 28), Math.round(midY - 28), 56, 56);
+      ctx.strokeStyle = done ? '#86efac' : isCur ? '#fde047' : '#475569';
+      ctx.lineWidth = isCur ? 4 : 2;
+      ctx.strokeRect(Math.round(cx - 28), Math.round(midY - 28), 56, 56);
+      ctx.font = `26px ${FONT_8BIT}`;
+      ctx.fillStyle = done ? '#ffffff' : isCur ? '#fef08a' : '#cbd5e1';
+      ctx.fillText(dirIcons[dir] || '⬆', cx, midY + 10);
+    });
+    // Countdown bar
+    ctx.fillStyle = '#334155';
+    ctx.fillRect(barX, by + 158, barW, 12);
+    ctx.fillStyle = '#c084fc';
+    ctx.fillRect(barX, by + 158, Math.round(barW * Math.max(0, (battle.rhythmTimer || 0) / 3.6)), 12);
+    return;
+  }
+
+  if (battle.attackStyle === 'mash') {
+    const pwr = Math.min(100, battle.mashPower || 0);
+    ctx.fillStyle = '#fed7aa';
+    ctx.fillText(
+      `⚔️ [${actorName}]  ${pwr}% · ⏱ ${(battle.mashTimer || 0).toFixed(1)}s`,
+      bx + bw / 2,
+      by + 48
+    );
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(barX, barY, barW, barH);
+    const mGrad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
+    mGrad.addColorStop(0, '#f97316');
+    mGrad.addColorStop(0.6, '#ef4444');
+    mGrad.addColorStop(1, '#fde047');
+    ctx.fillStyle = mGrad;
+    ctx.fillRect(barX, barY, Math.round(barW * (pwr / 100)), barH);
+    ctx.strokeStyle = pwr >= 85 ? '#fde047' : '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(barX, barY, barW, barH);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = `18px ${FONT_8BIT}`;
+    ctx.fillText(`${battle.mashHits || 0}`, bx + bw / 2, barY + 35);
+    return;
+  }
+
+  if (battle.attackStyle === 'roulette') {
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(`⚔️ [${actorName}]`, bx + bw / 2, by + 36);
+    const cx = bx + bw / 2;
+    const cy = by + 122;
+    const rad = 60;
+    // Outer ring
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.fill();
+    // Good emerald arc around top (-PI/2)
+    ctx.fillStyle = 'rgba(34, 197, 94, 0.55)';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, rad, -Math.PI / 2 - 0.65, -Math.PI / 2 + 0.65);
+    ctx.closePath();
+    ctx.fill();
+    // Golden CRIT wedge around top (-PI/2)
+    ctx.fillStyle = '#facc15';
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, rad, -Math.PI / 2 - 0.28, -Math.PI / 2 + 0.28);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    // Spinning sniper needle
+    const ang = battle.rouletteAngle || 0;
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(ang) * (rad + 8), cy + Math.sin(ang) * (rad + 8));
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+
   if (battle.attackStyle === 'combo3') {
-    ctx.fillText(`⚡ [${actorName} · ${barTitle}] 3연타 콤보! 중앙에 맞춰 3번 눌러라! (${battle.comboHits}/3)`, bx + bw / 2, by + 48);
+    ctx.fillText(`⚔️ [${actorName} · ${barTitle}]  (${battle.comboHits}/3)`, bx + bw / 2, by + 48);
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(barX, barY, barW, barH);
     ctx.fillStyle = 'rgba(34, 197, 94, 0.55)';
@@ -2781,7 +4506,7 @@ function renderAttackMinigameInsideBox(ctx, battle, playerState) {
       ctx.strokeRect(cx - 5, barY - 10, 10, barH + 20);
     }
   } else if (battle.attackStyle === 'charge') {
-    ctx.fillText(`🔥 [${actorName} · ${barTitle}] 파워 차지! 오른쪽 황금 MAX 존에서 눌러라!`, bx + bw / 2, by + 48);
+    ctx.fillText(`⚔️ [${actorName} · ${barTitle}]`, bx + bw / 2, by + 48);
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(barX, barY, barW, barH);
     ctx.fillStyle = '#facc15';
@@ -2792,7 +4517,7 @@ function renderAttackMinigameInsideBox(ctx, battle, playerState) {
     ctx.lineWidth = 3;
     ctx.strokeRect(barX, barY, barW, barH);
   } else {
-    ctx.fillText(`🔨 [${actorName} · ${barTitle}] 정중앙에 맞춰 [Space / Enter] 타격!`, bx + bw / 2, by + 48);
+    ctx.fillText(`⚔️ [${actorName} · ${barTitle}]`, bx + bw / 2, by + 48);
     const grad = ctx.createLinearGradient(barX, 0, barX + barW, 0);
     grad.addColorStop(0, '#dc2626');
     grad.addColorStop(0.35, '#f59e0b');
@@ -3019,9 +4744,62 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
     ctx.fillStyle = 'rgba(232, 121, 249, 0.07)';
     ctx.fillRect(bx, by, bw, bh);
     ctx.fillStyle = '#e879f9';
-    ctx.font = `12px ${FONT_8BIT}`;
+    ctx.font = `14px ${FONT_8BIT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(d.gravityDir > 0 ? '▼ 중력: 바닥' : '▲ 중력: 천장 반전!!', bx + bw / 2, by + 22);
+    ctx.fillText(d.gravityDir > 0 ? '▼' : '▲', bx + bw / 2, by + 20);
+  } else if (d.mode === 'rail') {
+    // 🕸️ Muffet-Style 3 Glowing Horizontal Neon Rails!
+    ctx.fillStyle = 'rgba(217, 70, 239, 0.06)';
+    ctx.fillRect(bx, by, bw, bh);
+    const railYs = [by + bh * 0.22, by + bh * 0.5, by + bh * 0.78];
+    railYs.forEach((ry, idx) => {
+      const isCur = idx === (d.railIdx ?? 1);
+      ctx.strokeStyle = isCur ? '#f0abfc' : 'rgba(192, 132, 252, 0.45)';
+      ctx.lineWidth = isCur ? 3.5 : 2;
+      ctx.beginPath();
+      ctx.moveTo(bx + 8, ry);
+      ctx.lineTo(bx + bw - 8, ry);
+      ctx.stroke();
+    });
+  } else if (d.mode === 'shoot') {
+    // 💛 Yellow Soul Aiming Aura + Shooting Guide!
+    ctx.fillStyle = 'rgba(250, 204, 21, 0.05)';
+    ctx.fillRect(bx, by, bw, bh);
+    const px = d.px + d.pw / 2;
+    const py = d.py;
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([5, 5]);
+    ctx.beginPath();
+    ctx.moveTo(px, py - 4);
+    ctx.lineTo(px, by + 6);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  } else if (d.mode === 'counter') {
+    // ⚔️ Counter Parry Ring Indicator!
+    ctx.fillStyle = 'rgba(34, 211, 238, 0.05)';
+    ctx.fillRect(bx, by, bw, bh);
+    const cx = d.px + d.pw / 2;
+    const cy = d.py + d.ph / 2;
+    if (d.counterWindow > 0) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.22)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 44, 0, Math.PI * 2);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = d.counterCd <= 0 ? 'rgba(34, 211, 238, 0.55)' : 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 34, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
   } else if (d.mode === 'jump') {
     for (const p of d.platforms) {
       ctx.fillStyle = '#0284c7';
@@ -3061,11 +4839,16 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
     const flipVert = d.mode === 'gravity' && d.gravityDir < 0;
     const speedRatio = Math.min(1, Math.hypot(d.vx, d.vy) / 260);
     const lean = pose === 'hurt' ? -d.facing * 0.14 : d.vx !== 0 ? Math.sign(d.vx) * 0.08 : 0;
-    drawHeroWithExpression(ctx, d.px - 4, d.py - 2, 2.3, d.facing < 0, {
+    const dodgeCharId = battle.heroExcludedBySystem
+      ? battle.partyOrder?.includes('archer')
+        ? 'archer'
+        : battle.partyOrder?.[0] || 'archer'
+      : 'hero';
+    drawPartyMemberSprite(ctx, dodgeCharId, d.px - 4, d.py - 2, 2.3, d.facing < 0, {
       pose,
       scaleX: d.squashX,
       scaleY: flipVert ? -d.squashY : d.squashY,
-      lean,
+      lean: dodgeCharId === 'hero' ? lean : undefined,
       time,
       speedRatio,
       expr: heroExpr,
@@ -3073,9 +4856,33 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
     });
   }
 
-  // Enemy-Specific Bespoke Attack Artwork (All 24 Enemies & Bosses!)
+  // Render Yellow Soul Justice Bolts & Counter-Deflected Orbs!
+  for (const s of d.playerShots || []) {
+    ctx.save();
+    if (s.isCounter) {
+      ctx.fillStyle = 'rgba(34, 211, 238, 0.35)';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 7, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(Math.round(s.x - 3), Math.round(s.y - 12), 6, 18);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(s.x - 1), Math.round(s.y - 10), 2, 12);
+    }
+    ctx.restore();
+  }
+
+  // Enemy-Specific Bespoke Attack Artwork (All 24 Enemies & Bosses + Duo Partner!)
   for (const h of d.hazards) {
-    drawEnemyAttackHazard(ctx, h, activeEnemyId, battle.enemy.sprite, time);
+    drawEnemyAttackHazard(ctx, h, h.sourceEnemyId || activeEnemyId, battle.enemy.sprite, time);
   }
 
   for (const p of d.particles) {
@@ -3086,36 +4893,32 @@ function renderDodgeInsideBox(ctx, battle, playerState, time) {
     ctx.stroke();
   }
 
-  // Boss 0.7s preparation banner!
+  // Short preparation pause so the player can read the monster's speech bubble!
   if (d.introDelay > 0) {
     ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-    ctx.fillRect(cxBox - 140, by + 10, 280, 30);
+    ctx.fillRect(cxBox - 165, by + 10, 330, 30);
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 2;
-    ctx.strokeRect(cxBox - 140, by + 10, 280, 30);
+    ctx.strokeRect(cxBox - 165, by + 10, 330, 30);
     ctx.fillStyle = '#fef08a';
     ctx.font = `13px ${FONT_8BIT}`;
     ctx.textAlign = 'center';
-    ctx.fillText(`⚠️ 패턴 준비! 자리 잡기 (${d.introDelay.toFixed(1)}s)`, cxBox, by + 30);
+    ctx.fillText(`💬 몬스터의 말을 잘 들어라! (${d.introDelay.toFixed(1)}s)`, cxBox, by + 30);
   }
 
   ctx.restore();
 
-  const labels = {
-    jump: '🟦 점프맵 회피 (이동 + Space/Enter 점프 + X/C 대시)',
-    flight: '🟨 자유비행 회피 (WASD/화살표 360° 비행)',
-    shield: '🟩 4방향 돌돌이 방어 (화살표/WASD로 날아오는 탄 막기!)',
-    gravity: '🟪 중력 반전 회피 (천장↔바닥 전환! Space/Enter 점프)',
-  };
-  const colors = { jump: '#38bdf8', flight: '#facc15', shield: '#4ade80', gravity: '#e879f9' };
-  ctx.fillStyle = colors[d.mode] || '#38bdf8';
+  // No system mode labels! Only the monster explains its own style — show clean countdown timer only.
   ctx.font = `13px ${FONT_8BIT}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(labels[d.mode] || '', bx, by - 10);
-
   ctx.textAlign = 'right';
-  ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(`${d.patternName} · ${Math.max(0, d.duration - d.time).toFixed(1)}s`, bx + bw, by - 10);
+  ctx.fillStyle = battle.omega?.active ? '#fde047' : '#e2e8f0';
+  ctx.fillText(
+    battle.omega?.active
+      ? `WAVE ${Math.min(6, (battle.omega.wave || 0) + 1)}/6 · ⏱ ${Math.max(0, battle.omega.waveDuration - battle.omega.waveTimer).toFixed(1)}s`
+      : `⏱ ${Math.max(0, d.duration - d.time).toFixed(1)}s`,
+    bx + bw,
+    by - 10
+  );
 }
 
 function wrapKoreanText(text, maxChars) {

@@ -1,12 +1,12 @@
 export const SAVE_KEY = 'umrpg-save-v6';
 export const META_KEY = 'umrpg-meta-v1';
 
-// Genocide 1-hit immunity: Clockknight (Ch.2), Mirror Monster Self (Ch.7 forced duel), and Mom (Ch.8 Genocide Final Boss!)
-export const GENOCIDE_IMMUNE_BOSSES = ['clockknight_boss', 'mirror_monster_self', 'mom_boss_genocide'];
+// Genocide 1-hit immunity: Clockknight (Ch.2), Mirror Monster Self (Ch.7 forced duel), Monster Ryuna (Ch.8/Genocide), and Mom (Ch.8 Genocide Final Boss!)
+export const GENOCIDE_IMMUNE_BOSSES = ['clockknight_boss', 'mirror_monster_self', 'ryuna_monster_boss', 'mom_boss_genocide'];
 
-export function createInitialPlayerState(playerName = '아들') {
+export function createInitialPlayerState(playerName = '리키') {
   return {
-    name: playerName || '아들',
+    name: playerName || '리키',
     chapter: 1,
     roomId: 'ch1_home',
     lastSaveRoom: 'ch1_home',
@@ -45,6 +45,8 @@ export function createInitialPlayerState(playerName = '아들') {
     activeChar: 'hero',
     defeatedAmbushes: [],
     visitedRooms: ['ch1_home'],
+    error404Count: 0,
+    hasHoverboard: false,
     tutorialStep: 0,
     playTimeSec: 0,
     endingReached: null, // 'pacifist' | 'neutral' | 'genocide'
@@ -80,10 +82,10 @@ export function applyChapterGrowth(state, newChapter) {
   if (state.clearedChapters.includes(clearedCh)) return null;
 
   state.clearedChapters.push(clearedCh);
-  const atkGains = { 1: 6, 2: 8, 3: 10, 4: 12, 5: 14 };
-  const hpGains = { 1: 25, 2: 30, 3: 35, 4: 45, 5: 55 };
-  const gainedAtk = atkGains[clearedCh] || 6;
-  const gainedHp = hpGains[clearedCh] || 25;
+  const atkGains = { 1: 2, 2: 3, 3: 3, 4: 4, 5: 4 };
+  const hpGains = { 1: 20, 2: 24, 3: 28, 4: 34, 5: 40 };
+  const gainedAtk = atkGains[clearedCh] || 2;
+  const gainedHp = hpGains[clearedCh] || 20;
 
   state.chapterBonusAtk = (state.chapterBonusAtk || 0) + gainedAtk;
   state.maxHp += gainedHp;

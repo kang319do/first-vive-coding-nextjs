@@ -23,6 +23,7 @@ import { RELICS, RELIC_BY_ID } from '@/game/umrpg/data/relics';
 import { drawItemIllustration, getItemArtDataUrl } from '@/game/umrpg/sprites/itemArt';
 import { JUMP3D_COURSES, createJump3DState, renderJump3DCanvas, updateJump3D } from '@/game/umrpg/engine/jumpMap3d';
 import TvShowModal from '@/game/umrpg/ui/TvShowModal';
+import MobileControls from '@/game/umrpg/ui/MobileControls';
 import {
   createBattleState,
   evaluateSpareStatus,
@@ -264,6 +265,9 @@ export default function UmrpgPage({ playerName = '' }) {
   const [tvShowOpen, setTvShowOpen] = useState(false);
   const tvShowOpenRef = useRef(false);
   const [chosenHeroName, setChosenHeroName] = useState('리키');
+  const [mobilePadMode, setMobilePadMode] = useState('auto'); // 'auto' | 'on' | 'off'
+  const [isTouchOrNarrow, setIsTouchOrNarrow] = useState(false);
+  const [secretCodeInput, setSecretCodeInput] = useState('');
   const [jukeboxTrack, setJukeboxTrack] = useState('title');
   const [bgmVol, setBgmVol] = useState(0.28);
 
@@ -1669,6 +1673,95 @@ export default function UmrpgPage({ playerName = '' }) {
       window.removeEventListener('keyup', onKeyUp);
     };
   }, [advanceBossIntro, advanceCutscene, executeSelectedSubOption, getUnlockedBattleSkills, handleBattleCommand, handleFinishBattle, switchActiveCharacter, syncBattleUi, toggleHoverboard, triggerError404Write]);
+
+  // Mobile/Touch viewport auto-detection & first-touch WebAudio unlock (iOS/Android)
+  useEffect(() => {
+    const checkTouchOrNarrow = () => {
+      const coarse = typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+      const narrow = typeof window !== 'undefined' && window.innerWidth <= 900;
+      setIsTouchOrNarrow(Boolean(coarse || narrow));
+    };
+    checkTouchOrNarrow();
+    window.addEventListener('resize', checkTouchOrNarrow);
+    const unlockAudio = () => {
+      soundEngine.ensureContext();
+    };
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('touchstart', unlockAudio, { passive: true });
+    return () => {
+      window.removeEventListener('resize', checkTouchOrNarrow);
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('touchstart', unlockAudio);
+    };
+  }, []);
+
+  const handleSecretCodeSubmit = useCallback(
+    (rawCode) => {
+      const code = String(rawCode || '').trim().toUpperCase();
+      setSecretCodeInput('');
+      if (!code) return;
+      const pState = playerStateRef.current;
+      if (code === 'ITEM') {
+        setMenuOpen(false);
+        setTransportOpen(false);
+        if (!pState.hasHoverboard) {
+          pState.hasHoverboard = true;
+          setRidingBoard(true);
+          soundEngine.sfx('relic');
+          saveGame(pState);
+          syncHud();
+          setModalDialog({
+            speaker: '🛹 [이스터에그 아이템 발견!!] 마력 호버보드',
+            portrait: 'hero',
+            expr: 'happy',
+            text: '비밀 코드 [item]을 입력해 숨겨진 이스터에그 아이템 [🛹 마력 호버보드]를 손에 넣었다!!\n이제 상단/터치패드의 [🛹 보드] 버튼이나 [V] 키로 타고 내리며 빠르게 날아다닐 수 있어!!',
+          });
+          showToast('🛹 [이스터에그 해금!!] 마력 호버보드 획득 & 탑승!!', 4000);
+        } else {
+          soundEngine.sfx('menuSelect');
+          showToast('🛹 마력 호버보드는 이미 보유 중! [🛹 보드] 버튼으로 타고 내려보자!', 2400);
+        }
+        return;
+      }
+      if (code === 'GLITCH' || code === 'ERROR') {
+        pState.party = Array.isArray(pState.party) ? pState.party : ['hero'];
+        if (!pState.party.includes('glitch')) {
+          setMenuOpen(false);
+          pState.party.push('glitch');
+          soundEngine.sfx('gravityFlip');
+          roomSimRef.current.screenShake = 14;
+          saveGame(pState);
+          syncHud();
+          setModalDialog({
+            speaker: '⚠️ [CRITICAL_ERROR: 0x00FF] 비밀 동료 강제 합류!!',
+            portrait: 'ally_glitch',
+            expr: 'evil',
+            text: '⚠️ WARNING: PARTY_LIMIT_EXCEEDED (4/3)!!\n정체불명의 오류 개체 [👾 ERR-00]이(가) 주인공 일행에 강제로 끼어들었다!!\n\n💥 효과:\n• 곳곳에 시스템 에러 & 글리치 현상 발생!\n• 난이도 극한 폭주 (적 HP·공격력·탄막 속도 대폭 상승!)\n• 하지만 아군 전체 공격력 +40% & ERR-00 본인은 2.15배 초화력!!',
+          });
+          showToast('⚠️ [ERR-00 합류!!] 난이도 극한 상승 + 초화력 각성!!', 4500);
+        } else {
+          soundEngine.sfx('menuSelect');
+          showToast('⚠️ [ERR-00]은 이미 파티에 합류해 있어!', 2400);
+        }
+        return;
+      }
+      soundEngine.sfx('menuMove');
+      showToast('❓ 일치하는 비밀 코드가 없어! 모험 속 숨겨진 단어를 입력해 보자!', 2600);
+    },
+    [showToast, syncHud]
+  );
+
+  const handleCanvasPointerDown = useCallback(() => {
+    soundEngine.ensureContext();
+    if (screenRef.current === 'battle' && battleRef.current) {
+      const b = battleRef.current;
+      if (b.phase === 'attack' && b.attackStyle !== 'rhythm') {
+        triggerAttackInput(b, playerStateRef.current);
+      } else if (b.phase === 'message') {
+        justPressedRef.current.confirm = true;
+      }
+    }
+  }, []);
 
   // Main 60fps Loop
   useEffect(() => {
@@ -5223,8 +5316,8 @@ export default function UmrpgPage({ playerName = '' }) {
       const stageEl = stageRef.current;
       if (canvas && stageEl) {
         const rect = stageEl.getBoundingClientRect();
-        const rw = Math.max(480, Math.round(rect.width));
-        const rh = Math.max(360, Math.round(rect.height));
+        const rw = Math.max(320, Math.round(rect.width));
+        const rh = Math.max(240, Math.round(rect.height));
         if (canvas.width !== rw || canvas.height !== rh) {
           canvas.width = rw;
           canvas.height = rh;
@@ -5724,7 +5817,13 @@ export default function UmrpgPage({ playerName = '' }) {
   return (
     <div className={styles.page}>
       <div className={styles.stageWrap} ref={stageRef}>
-        <canvas ref={canvasRef} width={1120} height={640} className={styles.canvas} />
+        <canvas
+          ref={canvasRef}
+          width={1120}
+          height={640}
+          className={styles.canvas}
+          onPointerDown={handleCanvasPointerDown}
+        />
 
         {/* Fullscreen Floating 8-Bit Top HUD */}
         <div className={styles.topHud}>
@@ -5933,6 +6032,24 @@ export default function UmrpgPage({ playerName = '' }) {
               title="UMRPG 고급 OST 27곡 주크박스 열기"
             >
               🎵 OST
+            </button>
+            <button
+              type="button"
+              className={styles.pixelBtn}
+              style={{
+                borderColor: (mobilePadMode === 'on' || (mobilePadMode === 'auto' && isTouchOrNarrow)) ? '#38bdf8' : '#475569',
+                color: (mobilePadMode === 'on' || (mobilePadMode === 'auto' && isTouchOrNarrow)) ? '#bae6fd' : '#94a3b8',
+              }}
+              onClick={() => {
+                setMobilePadMode((prev) => {
+                  const currentlyOn = prev === 'on' || (prev === 'auto' && isTouchOrNarrow);
+                  return currentlyOn ? 'off' : 'on';
+                });
+                soundEngine.sfx('menuMove');
+              }}
+              title="모바일 가상 터치패드 켜기/끄기"
+            >
+              📱 패드
             </button>
             <button type="button" className={styles.pixelBtn} onClick={toggleMute}>
               {muted ? '🔇 음소거' : '🔊 BGM'}
@@ -7560,6 +7677,43 @@ export default function UmrpgPage({ playerName = '' }) {
                   </button>
                 ))}
               </div>
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  handleSecretCodeSubmit(secretCodeInput);
+                }}
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  flexWrap: 'wrap',
+                  padding: '6px 10px',
+                  background: 'rgba(15, 23, 42, 0.9)',
+                  border: '1.5px solid #475569',
+                }}
+              >
+                <span style={{ fontSize: 12, color: '#fde047', fontWeight: 700 }}>⌨️ 비밀 코드:</span>
+                <input
+                  id="umrpg-secret-code"
+                  type="text"
+                  maxLength={16}
+                  value={secretCodeInput}
+                  onChange={(e) => setSecretCodeInput(e.target.value)}
+                  placeholder="모바일용 비밀 코드 입력..."
+                  style={{
+                    flex: '1 1 140px',
+                    padding: '4px 8px',
+                    background: '#020617',
+                    border: '1.5px solid #38bdf8',
+                    color: '#f8fafc',
+                    fontFamily: 'inherit',
+                    fontSize: 12,
+                  }}
+                />
+                <button type="submit" className={`${styles.pixelBtn} ${styles.pixelBtnPrimary}`}>
+                  입력
+                </button>
+              </form>
               {menuTab === 'party' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                   {['hero', 'mage', 'archer'].map((mId) => {
@@ -8102,6 +8256,38 @@ export default function UmrpgPage({ playerName = '' }) {
             </div>
           );
         })()}
+
+        {/* Mobile / Touch Virtual Gamepad (auto-enabled on touch or narrow screens, or toggled via 📱 패드) */}
+        <MobileControls
+          visible={
+            (mobilePadMode === 'on' || (mobilePadMode === 'auto' && isTouchOrNarrow)) &&
+            !menuOpen &&
+            !shopOpen &&
+            !adminWarpOpen &&
+            !transportOpen &&
+            !jukeboxOpen &&
+            !tvShowOpen &&
+            !modalDialog &&
+            !bossIntro &&
+            !jump3dCleared
+          }
+          screen={screen}
+          viewMode={viewMode}
+          battlePhase={battleUi?.phase || null}
+          activeCharColor={(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).color}
+          activeSkillLabel={(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).fieldSkillName}
+          hasHoverboard={Boolean(hud.hasHoverboard)}
+          ridingBoard={ridingBoard}
+          partyCount={(hud.party || ['hero']).length}
+          keysRef={keysRef}
+          justPressedRef={justPressedRef}
+          onSwitchChar={() => switchActiveCharacter()}
+          onToggleBoard={toggleHoverboard}
+          onOpenMenu={() => {
+            setMenuOpen(true);
+            soundEngine.sfx('menuMove');
+          }}
+        />
       </div>
     </div>
   );

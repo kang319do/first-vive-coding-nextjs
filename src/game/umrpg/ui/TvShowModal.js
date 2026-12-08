@@ -275,10 +275,12 @@ export default function TvShowModal({ heroName = '리키', onClose, onReward, on
           background: '#0f071f',
           border: '4px solid #f43f5e',
           boxShadow: '0 0 32px rgba(244, 63, 94, 0.35)',
-          padding: 16,
+          padding: 14,
+          maxHeight: '94dvh',
+          overflowY: 'auto',
           display: 'flex',
           flexDirection: 'column',
-          gap: 12,
+          gap: 10,
         }}
       >
         {/* Top Broadcast ON-AIR Bar */}
@@ -405,20 +407,71 @@ export default function TvShowModal({ heroName = '리키', onClose, onReward, on
 
             {round === 2 && (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: 12, color: '#fde047' }}>
-                  <span>🍳 A/D(←/→)로 🌟·🍙 캐치! (💣 회피)</span>
+                <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', fontSize: 12, color: '#fde047', flexWrap: 'wrap', gap: 4 }}>
+                  <span>🍳 터치·드래그 / A·D로 🌟·🍙 캐치! (💣 회피)</span>
                   <span>성공 {cookHits}회 · ⏱ {cookTime.toFixed(1)}s</span>
                 </div>
                 <canvas
                   ref={cookCanvasRef}
                   width={440}
                   height={220}
-                  onMouseMove={(e) => {
+                  onPointerDown={(e) => {
                     const rect = e.currentTarget.getBoundingClientRect();
                     cookStateRef.current.panX = Math.max(42, Math.min(398, ((e.clientX - rect.left) / rect.width) * 440));
+                    try { e.currentTarget.setPointerCapture(e.pointerId); } catch {}
                   }}
-                  style={{ width: '100%', maxWidth: 440, border: '2px solid #facc15', background: '#090d1f' }}
+                  onPointerMove={(e) => {
+                    if (e.pointerType === 'touch' || e.buttons > 0 || e.pointerType === 'mouse') {
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      cookStateRef.current.panX = Math.max(42, Math.min(398, ((e.clientX - rect.left) / rect.width) * 440));
+                    }
+                  }}
+                  style={{ width: '100%', maxWidth: 440, border: '2px solid #facc15', background: '#090d1f', touchAction: 'none' }}
                 />
+                <div style={{ display: 'flex', gap: 10, width: '100%', maxWidth: 440 }}>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => { e.preventDefault(); cookStateRef.current.keys.left = true; }}
+                    onPointerUp={() => { cookStateRef.current.keys.left = false; }}
+                    onPointerLeave={() => { cookStateRef.current.keys.left = false; }}
+                    onPointerCancel={() => { cookStateRef.current.keys.left = false; }}
+                    style={{
+                      flex: 1,
+                      padding: '8px 0',
+                      background: '#1e293b',
+                      border: '2px solid #38bdf8',
+                      color: '#e0f2fe',
+                      fontFamily: FONT_8BIT,
+                      fontSize: 13,
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ⬅️ 왼쪽 이동
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => { e.preventDefault(); cookStateRef.current.keys.right = true; }}
+                    onPointerUp={() => { cookStateRef.current.keys.right = false; }}
+                    onPointerLeave={() => { cookStateRef.current.keys.right = false; }}
+                    onPointerCancel={() => { cookStateRef.current.keys.right = false; }}
+                    style={{
+                      flex: 1,
+                      padding: '8px 0',
+                      background: '#1e293b',
+                      border: '2px solid #38bdf8',
+                      color: '#e0f2fe',
+                      fontFamily: FONT_8BIT,
+                      fontSize: 13,
+                      touchAction: 'none',
+                      userSelect: 'none',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    ➡️ 오른쪽 이동
+                  </button>
+                </div>
               </div>
             )}
 

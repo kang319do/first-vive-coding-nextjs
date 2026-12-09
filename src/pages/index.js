@@ -35,6 +35,11 @@ const pages = [
     title: 'UMRPG',
     description: '돌돌이를 들고 엄마를 구하러 떠나는 8비트 도트 액션 × 탄막 회피 스토리 RPG',
   },
+  {
+    href: '/au-sans',
+    title: '💀 AU 샌즈 보스전',
+    description: '불신 파피루스·라스트 브레스·배드 타임 트리오·잉크·에러·나이트메어 등 12종 AU 보스와 고유 테마 BGM & 패턴 대결',
+  },
 ];
 
 export default function Home({ playerName = '', openNameModal }) {

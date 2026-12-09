@@ -12,6 +12,7 @@ export const navigationMenus = [
       { href: '/rpg', label: 'RPG 게임' },
       { href: '/tangtang', label: '탕탕 서바이벌' },
       { href: '/umrpg', label: 'UMRPG' },
+      { href: '/au-sans', label: 'AU 샌즈 보스전' },
     ],
   },
   {

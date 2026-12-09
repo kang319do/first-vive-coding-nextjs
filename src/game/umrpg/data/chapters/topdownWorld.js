@@ -1255,15 +1255,14 @@ export const TOPDOWN_ROOMS = {
         targetSpawn: { x: 9740, y: 380 },
       },
       {
-        id: 'to_ch4_hideout',
+        id: 'to_ch4_tv_studio',
         x: 10385,
         y: 330,
         w: 56,
         h: 140,
-        label: '★ Ch.4 아지트로 ▶',
-        targetRoom: 'ch4_hideout',
-        targetSpawn: { x: 140, y: 380 },
-        cutsceneBefore: 'ch3_to_ch4',
+        label: '★ Ch.4 TV 스튜디오로 ▶',
+        targetRoom: 'ch9_tv_studio',
+        targetSpawn: { x: 150, y: 340 },
         requiredDefeated: ['ambush_pylon'],
       },
     ],
@@ -1295,11 +1294,11 @@ export const TOPDOWN_ROOMS = {
     },
   },
 
-  // ================= CHAPTER 4: 괴한의 아지트 (총 10,250px — 2.5x expanded!) =================
+  // ================= CHAPTER 5: 괴한의 아지트 (총 10,250px — 2.5x expanded!) =================
   ch4_hideout: {
     id: 'ch4_hideout',
-    chapter: 4,
-    code: '4-1',
+    chapter: 5,
+    code: '5-1',
     name: '괴한의 아지트 대성채 (10,250px)',
     theme: 'hideout',
     sideTheme: 'hideout_hall',
@@ -1511,14 +1510,14 @@ export const TOPDOWN_ROOMS = {
     ],
     portals: [
       {
-        id: 'back_ch3',
+        id: 'back_ch4_tv',
         x: 52,
         y: 330,
         w: 44,
         h: 120,
-        label: '◀ Ch.3 산 정상',
-        targetRoom: 'ch3_mountain',
-        targetSpawn: { x: 10220, y: 380 },
+        label: '◀ Ch.4 TV 스튜디오',
+        targetRoom: 'ch9_tv_studio',
+        targetSpawn: { x: 2380, y: 340 },
       },
     ],
     sideView: {
@@ -1626,11 +1625,11 @@ export const TOPDOWN_ROOMS = {
     sideView: null,
   },
 
-  // ================= CHAPTER 5: 숨겨진 수련장 (10,400px — 정식 2.5배 풀 스케일 챕터!) =================
+  // ================= CHAPTER 6: 숨겨진 수련장 (10,400px — 정식 2.5배 풀 스케일 챕터!) =================
   ch5_training: {
     id: 'ch5_training',
-    chapter: 5,
-    code: '5-1',
+    chapter: 6,
+    code: '6-1',
     name: '숨겨진 수련장 대성역 (10,400px)',
     theme: 'mountain',
     sideTheme: 'mountain_trail',
@@ -1831,7 +1830,7 @@ export const TOPDOWN_ROOMS = {
         y: 330,
         w: 44,
         h: 120,
-        label: '◀ Ch.4 아지트',
+        label: '◀ Ch.5 아지트',
         targetRoom: 'ch4_hideout',
         targetSpawn: { x: 9380, y: 380 },
       },
@@ -1841,7 +1840,7 @@ export const TOPDOWN_ROOMS = {
         y: 330,
         w: 58,
         h: 140,
-        label: '★ 수련장 끝 비밀 통로 (Ch.6 실험실) ▶',
+        label: '★ 수련장 끝 비밀 통로 (Ch.7 실험실) ▶',
         targetRoom: 'ch6_lab',
         targetSpawn: { x: 160, y: 380 },
         cutsceneBefore: 'ch5_to_ch6_abduct',
@@ -1883,11 +1882,11 @@ export const TOPDOWN_ROOMS = {
     },
   },
 
-  // ================= CHAPTER 6: 비밀 마력 실험실 (8,600px — 강제 실험 & 괴물화!) =================
+  // ================= CHAPTER 7: 비밀 마력 실험실 (8,600px — 강제 실험 & 괴물화!) =================
   ch6_lab: {
     id: 'ch6_lab',
-    chapter: 6,
-    code: '6-1',
+    chapter: 7,
+    code: '7-1',
     name: '비밀 마력 실험실 (8,600px)',
     theme: 'hideout',
     sideTheme: 'hideout_hall',
@@ -1967,14 +1966,14 @@ export const TOPDOWN_ROOMS = {
       },
     ],
     portals: [
-      { id: 'back_ch5', x: 52, y: 330, w: 44, h: 120, label: '◀ Ch.5 수련장', targetRoom: 'ch5_training', targetSpawn: { x: 10120, y: 380 } },
+      { id: 'back_ch5', x: 52, y: 330, w: 44, h: 120, label: '◀ Ch.6 수련장', targetRoom: 'ch5_training', targetSpawn: { x: 10120, y: 380 } },
       {
         id: 'to_ch7_mirror',
         x: 8485,
         y: 330,
         w: 58,
         h: 140,
-        label: '★ 깨진 거울 벽 (Ch.7 거울 세계로) ▶',
+        label: '★ 깨진 거울 벽 (Ch.8 거울 세계로) ▶',
         targetRoom: 'ch7_mirror',
         targetSpawn: { x: 160, y: 380 },
         cutsceneBefore: 'ch6_to_ch7_mirror',
@@ -1995,11 +1994,11 @@ export const TOPDOWN_ROOMS = {
     },
   },
 
-  // ================= CHAPTER 7: 거울 세계 (7,800px — 거울 속 괴물화된 나와 사투!) =================
+  // ================= CHAPTER 8: 거울 세계 (7,800px — 거울 속 괴물화된 나와 사투!) =================
   ch7_mirror: {
     id: 'ch7_mirror',
-    chapter: 7,
-    code: '7-1',
+    chapter: 8,
+    code: '8-1',
     name: '거울 세계 · 괴물화된 나 (7,800px)',
     theme: 'hideout',
     sideTheme: 'hideout_hall',
@@ -2049,7 +2048,7 @@ export const TOPDOWN_ROOMS = {
         bossSprite: 'shadow_self',
         isChapterBoss: true,
         sightRange: 280,
-        warningText: '🪞 [Ch.7 보스] 거울에 비친 [괴물화된 내 모습]이 눈앞에 서 있다...!',
+        warningText: '🪞 [Ch.8 보스] 거울에 비친 [괴물화된 내 모습]이 눈앞에 서 있다...!',
         isBoss: true,
         preBattleDialog: [
           { speaker: '리키 (주인공)', portrait: 'hero', expr: 'shock', text: '거울에 비친 저 뿔과 붉은 눈... 설마... 진짜 내 모습이 이렇게 괴물이 되어버린 거야...?!' },
@@ -2059,14 +2058,14 @@ export const TOPDOWN_ROOMS = {
       },
     ],
     portals: [
-      { id: 'back_ch6', x: 52, y: 330, w: 44, h: 120, label: '◀ Ch.6 실험실', targetRoom: 'ch6_lab', targetSpawn: { x: 8320, y: 380 } },
+      { id: 'back_ch6', x: 52, y: 330, w: 44, h: 120, label: '◀ Ch.7 실험실', targetRoom: 'ch6_lab', targetSpawn: { x: 8320, y: 380 } },
       {
         id: 'to_ch8_finale',
         x: 7685,
         y: 330,
         w: 58,
         h: 140,
-        label: '★ 최후의 문 (Ch.8 최종 결전장) ▶',
+        label: '★ 최후의 문 (Ch.9 최종 결전장) ▶',
         targetRoom: 'ch8_finale',
         targetSpawn: { x: 180, y: 380 },
         cutsceneBefore: 'ch7_to_ch8',
@@ -2086,11 +2085,11 @@ export const TOPDOWN_ROOMS = {
     },
   },
 
-  // ================= CHAPTER 8: 최후의 결전장 (2,600px — 루트별 최종 보스전!) =================
+  // ================= CHAPTER 9: 최후의 결전장 (2,600px — 루트별 최종 보스전!) =================
   ch8_finale: {
     id: 'ch8_finale',
-    chapter: 8,
-    code: '8-FINAL',
+    chapter: 9,
+    code: '9-FINAL',
     name: '최후의 심판장 · 최종 보스전',
     theme: 'hideout',
     sideTheme: 'hideout_hall',
@@ -2100,7 +2099,7 @@ export const TOPDOWN_ROOMS = {
     defaultSpawn: { x: 180, y: 390 },
     rugs: [
       { x: 90, y: 210, w: 860, h: 360, color: '#1e1b4b', border: '#facc15', label: '최후의 심판 회랑' },
-      { x: 1080, y: 140, w: 1380, h: 500, color: '#4c0519', border: '#f43f5e', label: '운명의 최종 결전장 (Ch.8)' },
+      { x: 1080, y: 140, w: 1380, h: 500, color: '#4c0519', border: '#f43f5e', label: '운명의 최종 결전장 (Ch.9)' },
     ],
     walls: [
       { x: 0, y: 0, w: 2600, h: 48, kind: 'wall' },
@@ -2162,7 +2161,7 @@ export const TOPDOWN_ROOMS = {
         bossSprite: 'villain',
         isChapterBoss: true,
         sightRange: 290,
-        warningText: '👑 [Ch.8 최종 보스] 운명의 최종 결전이 시작된다!!',
+        warningText: '👑 [Ch.9 최종 보스] 운명의 최종 결전이 시작된다!!',
         isBoss: true,
         preBattleDialog: [
           { speaker: '진·수수께끼의 마법 괴한', portrait: 'villain', expr: 'smug', text: '크하하하!! 실험실의 괴물화도 버리고 약해진 몸으로 끝까지 기어 올라왔구나!!' },
@@ -2514,11 +2513,11 @@ export const TOPDOWN_ROOMS = {
     ],
     sideView: null,
   },
-  // ===== 📺 Ch.9 생방송 TV 스튜디오: 쇼타임 호스트 [비전(VISION-TV)]의 미니게임 TV 방송국!! =====
+  // ===== 📺 Ch.4 생방송 TV 스튜디오: 쇼타임 호스트 [비전(VISION-TV)]의 미니게임 TV 방송국!! =====
   ch9_tv_studio: {
     id: 'ch9_tv_studio',
-    chapter: 9,
-    code: '9-1',
+    chapter: 4,
+    code: '4-1',
     name: '생방송 TV 스튜디오 · 쇼타임 무대!',
     bgm: 'ch4_hideout',
     topTheme: 'hideout',
@@ -2596,16 +2595,27 @@ export const TOPDOWN_ROOMS = {
         y: 280,
         w: 44,
         h: 110,
-        label: '◀ Ch.1 집으로 돌아가기 [Enter]',
-        targetRoom: 'ch1_home',
-        targetSpawn: { x: 180, y: 270 },
+        label: '◀ Ch.3 산 정상으로 [Enter]',
+        targetRoom: 'ch3_mountain',
+        targetSpawn: { x: 10220, y: 380 },
+      },
+      {
+        id: 'ch4_tv_to_hideout',
+        x: 2475,
+        y: 280,
+        w: 56,
+        h: 140,
+        label: '★ Ch.5 괴한의 아지트로 ▶',
+        targetRoom: 'ch4_hideout',
+        targetSpawn: { x: 140, y: 380 },
+        cutsceneBefore: 'ch3_to_ch4',
       },
     ],
     sideView: null,
   },
 };
 
-export const TOPDOWN_ORDER = ['ch0_epilogue', 'ch1_home', 'ch1_laundry', 'ch2_park', 'ch3_mountain', 'ch4_hideout', 'ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale', 'ch9_tv_studio', 'ch_void'];
+export const TOPDOWN_ORDER = ['ch0_epilogue', 'ch1_home', 'ch1_laundry', 'ch2_park', 'ch3_mountain', 'ch9_tv_studio', 'ch4_hideout', 'ch5_training', 'ch6_lab', 'ch7_mirror', 'ch8_finale', 'ch_void'];
 
 // =====================================================================
 // MASSIVE MAP LENGTH EXPANSION + 22 INTERACTIVE PUZZLE CHAMBERS (Ch.1 ~ Ch.8)
@@ -3860,12 +3870,12 @@ export const TRANSPORT_STOPS = [
   { roomId: 'ch2_park', chapter: 2, icon: '🌃', name: 'Ch.2 밤의 공원 역', subtitle: '분수대 · 시계탑 대탐험' },
   { roomId: 'kai_mirror_grove', chapter: 'side_kai', icon: '💎', name: '거울 호수 역 (카이)', subtitle: '활잡이 카이의 비밀 사격장' },
   { roomId: 'ch3_mountain', chapter: 3, icon: '⛰️', name: 'Ch.3 험준한 산 역', subtitle: '산악 절벽 · 송전탑 정상' },
-  { roomId: 'ch4_hideout', chapter: 4, icon: '🏰', name: 'Ch.4 괴한의 아지트 역', subtitle: '마법 성채 대성채' },
-  { roomId: 'ch5_training', chapter: 5, icon: '🥋', name: 'Ch.5 숨겨진 수련장 역', subtitle: '한계 돌파 수련 도장' },
-  { roomId: 'ch6_lab', chapter: 6, icon: '🧪', name: 'Ch.6 비밀 마력 실험실 역', subtitle: '지하 마력 실험 구역' },
-  { roomId: 'ch7_mirror', chapter: 7, icon: '🪞', name: 'Ch.7 거울 세계 역', subtitle: '진실의 거울 회랑' },
-  { roomId: 'ch8_finale', chapter: 8, icon: '👑', name: 'Ch.8 최후의 결전장 역', subtitle: '최후의 심판장' },
-  { roomId: 'ch9_tv_studio', chapter: 9, icon: '📺', name: 'Ch.9 생방송 TV 스튜디오 역', subtitle: '비전(VISION-TV) 미니게임 쇼타임!!', alwaysOpen: true },
+  { roomId: 'ch9_tv_studio', chapter: 4, icon: '📺', name: 'Ch.4 생방송 TV 스튜디오 역', subtitle: '비전(VISION-TV) 미니게임 쇼타임!!', alwaysOpen: true },
+  { roomId: 'ch4_hideout', chapter: 5, icon: '🏰', name: 'Ch.5 괴한의 아지트 역', subtitle: '마법 성채 대성채' },
+  { roomId: 'ch5_training', chapter: 6, icon: '🥋', name: 'Ch.6 숨겨진 수련장 역', subtitle: '한계 돌파 수련 도장' },
+  { roomId: 'ch6_lab', chapter: 7, icon: '🧪', name: 'Ch.7 비밀 마력 실험실 역', subtitle: '지하 마력 실험 구역' },
+  { roomId: 'ch7_mirror', chapter: 8, icon: '🪞', name: 'Ch.8 거울 세계 역', subtitle: '진실의 거울 회랑' },
+  { roomId: 'ch8_finale', chapter: 9, icon: '👑', name: 'Ch.9 최후의 결전장 역', subtitle: '최후의 심판장' },
   { roomId: 'shop_room', chapter: 'shop', icon: '🏪', name: '신비한 차원 상점 역', subtitle: '무기·방어구·회복 아이템 구매', alwaysOpen: true },
   { roomId: 'ch0_epilogue', chapter: 0, icon: '🌅', name: 'Ch.0 평화로운 아침 역', subtitle: '불살 에필로그 마을' },
 ];

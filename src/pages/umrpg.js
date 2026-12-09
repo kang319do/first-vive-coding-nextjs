@@ -1309,8 +1309,8 @@ export default function UmrpgPage({ playerName = '' }) {
           expr: 'determined',
           text:
             metaRef.current?.lastEnding === 'pacifist'
-              ? '송전탑 뇌전 거인을 돌파했다!\n불살 엔딩의 기적으로 Ch.4 괴한의 아지트는 이미 사라졌다! 오른쪽 문 너머 평화로운 집으로 가자!'
-              : '송전탑 뇌전 거인을 돌파했다!\n오른쪽 출구 너머 Ch.4 괴한의 아지트로 돌입하자!',
+              ? '송전탑 뇌전 거인을 돌파했다!\n오른쪽 출구 너머 Ch.4 생방송 TV 스튜디오로 가자!'
+              : '송전탑 뇌전 거인을 돌파했다!\n오른쪽 출구 너머 Ch.4 생방송 TV 스튜디오로 돌입하자!',
         });
       } else if (b.ambushId === 'ambush_shadow_self') {
         startCutscene('ch5_clear', () => {
@@ -7153,17 +7153,17 @@ export default function UmrpgPage({ playerName = '' }) {
                   { label: 'Ch.2 시계탑 보스 앞', roomId: 'ch2_park', spawn: { bossId: 'ambush_clockknight' } },
                   { label: 'Ch.3 험준한 산 (시작)', roomId: 'ch3_mountain' },
                   { label: 'Ch.3 송전탑 보스 앞', roomId: 'ch3_mountain', spawn: { bossId: 'ambush_pylon' } },
-                  { label: 'Ch.4 괴한의 아지트 (시작)', roomId: 'ch4_hideout' },
-                  { label: 'Ch.4 괴한 1차전 앞', roomId: 'ch4_hideout', spawn: { bossId: 'ambush_villain' } },
-                  { label: 'Ch.5 숨겨진 수련장 (시작)', roomId: 'ch5_training' },
-                  { label: 'Ch.5 펀칭백 사범 앞', roomId: 'ch5_training', spawn: { bossId: 'ambush_punchbag' } },
-                  { label: 'Ch.6 비밀 마력 실험실 (시작)', roomId: 'ch6_lab' },
-                  { label: 'Ch.6 주입기 코어 보스 앞', roomId: 'ch6_lab', spawn: { bossId: 'ambush_lab_core' } },
-                  { label: 'Ch.7 거울 세계 (시작)', roomId: 'ch7_mirror' },
-                  { label: 'Ch.7 거울 속 [괴물화된 나] 앞', roomId: 'ch7_mirror', spawn: { bossId: 'ambush_mirror_monster_self' } },
-                  { label: '😈 Ch.8 폭주한 반괴 류나 앞', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ryuna_monster' } },
-                  { label: 'Ch.8 최후의 결전장 (최종 보스 앞!)', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ch8_final' } },
-                  { label: '📺 Ch.9 생방송 TV 스튜디오 (비전 TV쇼!)', roomId: 'ch9_tv_studio' },
+                  { label: '📺 Ch.4 생방송 TV 스튜디오 (비전 TV쇼!)', roomId: 'ch9_tv_studio' },
+                  { label: 'Ch.5 괴한의 아지트 (시작)', roomId: 'ch4_hideout' },
+                  { label: 'Ch.5 괴한 1차전 앞', roomId: 'ch4_hideout', spawn: { bossId: 'ambush_villain' } },
+                  { label: 'Ch.6 숨겨진 수련장 (시작)', roomId: 'ch5_training' },
+                  { label: 'Ch.6 펀칭백 사범 앞', roomId: 'ch5_training', spawn: { bossId: 'ambush_punchbag' } },
+                  { label: 'Ch.7 비밀 마력 실험실 (시작)', roomId: 'ch6_lab' },
+                  { label: 'Ch.7 주입기 코어 보스 앞', roomId: 'ch6_lab', spawn: { bossId: 'ambush_lab_core' } },
+                  { label: 'Ch.8 거울 세계 (시작)', roomId: 'ch7_mirror' },
+                  { label: 'Ch.8 거울 속 [괴물화된 나] 앞', roomId: 'ch7_mirror', spawn: { bossId: 'ambush_mirror_monster_self' } },
+                  { label: '😈 Ch.9 폭주한 반괴 류나 앞', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ryuna_monster' } },
+                  { label: 'Ch.9 최후의 결전장 (최종 보스 앞!)', roomId: 'ch8_finale', spawn: { bossId: 'ambush_ch8_final' } },
                   { label: 'Ch.??? 침묵의 공허 (몰살 세계)', roomId: 'ch_void' },
                 ].map((dest) => (
                   <button
@@ -7670,7 +7670,7 @@ export default function UmrpgPage({ playerName = '' }) {
                   ['items', '🎒 무기 & 아이템'],
                   ['party', `👥 동료 프로필 (${(hud.party || ['hero']).length}/3)`],
                   ['relics', `✨ 8명의 유물 (${hud.relics.length}/8)`],
-                  ['map', '🗺️ Ch.1~8 여정'],
+                  ['map', '🗺️ Ch.1~9 여정'],
                 ].map(([id, label]) => (
                   <button key={id} type="button" className={`${styles.tabBtn} ${menuTab === id ? styles.tabBtnActive : ''}`} onClick={() => setMenuTab(id)}>
                     {label}

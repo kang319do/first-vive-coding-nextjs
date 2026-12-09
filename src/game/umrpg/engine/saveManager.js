@@ -71,9 +71,9 @@ export function getPlayerRoute(state) {
  */
 export function getMonsterStage(state) {
   if (!state) return 0;
-  if (state.weakenedByMirror) return 1; // Weakened & returning to human after killing Mirror Self in Ch.7!
+  if (state.weakenedByMirror) return 1; // Weakened & returning to human after killing Mirror Self in Ch.8!
   const ch = typeof state.chapter === 'number' ? state.chapter : 1;
-  const fromChapter = ch >= 6 ? 4 : Math.max(0, Math.min(3, ch - 1));
+  const fromChapter = ch >= 7 ? 4 : Math.max(0, Math.min(3, ch - 1));
   return Math.max(state.monsterStage || 0, fromChapter);
 }
 
@@ -234,11 +234,12 @@ const ROOM_TO_CHAPTER = {
   ch1_laundry: 1,
   ch2_park: 2,
   ch3_mountain: 3,
-  ch4_hideout: 4,
-  ch5_training: 5,
-  ch6_lab: 6,
-  ch7_mirror: 7,
-  ch8_finale: 8,
+  ch9_tv_studio: 4,
+  ch4_hideout: 5,
+  ch5_training: 6,
+  ch6_lab: 7,
+  ch7_mirror: 8,
+  ch8_finale: 9,
   ch_void: 'void',
 };
 
@@ -247,11 +248,12 @@ const CHAPTER_DISPLAY_NAMES = {
   1: 'Ch.1 우리 집',
   2: 'Ch.2 밤의 공원',
   3: 'Ch.3 험준한 산',
-  4: 'Ch.4 괴한의 아지트',
-  5: 'Ch.5 숨겨진 수련장',
-  6: 'Ch.6 비밀 마력 실험실',
-  7: 'Ch.7 거울 세계',
-  8: 'Ch.8 최후의 심판장',
+  4: 'Ch.4 생방송 TV 스튜디오',
+  5: 'Ch.5 괴한의 아지트',
+  6: 'Ch.6 숨겨진 수련장',
+  7: 'Ch.7 비밀 마력 실험실',
+  8: 'Ch.8 거울 세계',
+  9: 'Ch.9 최후의 심판장',
   void: 'Ch.??? 침묵의 공허',
 };
 
@@ -281,7 +283,7 @@ export function getChapterWorldStatus(meta, visitedRooms = []) {
       banner: '💀 몰살 엔딩의 여파: 모든 챕터가 사라지고, 오직 [Ch.??? 침묵의 공허]만 남았다...',
       startRoom: 'ch_void',
       chapters: [
-        { id: 1, label: 'Ch.1~8', status: 'vanished', note: '소멸됨' },
+        { id: 1, label: 'Ch.1~9', status: 'vanished', note: '소멸됨' },
         { id: 'void', label: 'Ch.??? 침묵의 공허', status: 'added', roomId: 'ch_void', note: '몰살 세계' },
       ],
     };
@@ -294,16 +296,16 @@ export function getChapterWorldStatus(meta, visitedRooms = []) {
       startRoom: 'ch1_home',
       chapters: [
         { id: 0, label: 'Ch.0 평화로운 아침', status: 'added', roomId: 'ch0_epilogue', note: '불살 추가 챕터!' },
-        ...[1, 2, 3, 4, 5].map((n) => ({
+        ...[1, 2, 3, 4, 5, 6].map((n) => ({
           id: n,
           label: labelFor(n),
           status: 'normal',
           unvisited: isUnvisited(n),
-          roomId: n === 1 ? 'ch1_home' : undefined,
+          roomId: n === 1 ? 'ch1_home' : n === 4 ? 'ch9_tv_studio' : undefined,
         })),
-        { id: 6, label: labelFor(6), status: 'vanished', note: '정화되어 사라짐' },
-        { id: 7, label: labelFor(7), status: 'normal', unvisited: isUnvisited(7), roomId: 'ch7_mirror' },
-        { id: 8, label: labelFor(8), status: 'vanished', note: '정화되어 사라짐' },
+        { id: 7, label: labelFor(7), status: 'vanished', note: '정화되어 사라짐' },
+        { id: 8, label: labelFor(8), status: 'normal', unvisited: isUnvisited(8), roomId: 'ch7_mirror' },
+        { id: 9, label: labelFor(9), status: 'vanished', note: '정화되어 사라짐' },
       ],
     };
   }
@@ -314,16 +316,16 @@ export function getChapterWorldStatus(meta, visitedRooms = []) {
       banner: '⚖️ 노말 엔딩 달성! 가 보았던 챕터들의 기억 회랑이 열렸다!',
       startRoom: 'ch1_home',
       chapters: [
-        ...[1, 2, 3, 4, 5].map((n) => ({
+        ...[1, 2, 3, 4, 5, 6].map((n) => ({
           id: n,
           label: labelFor(n),
           status: 'normal',
           unvisited: isUnvisited(n),
-          roomId: 'ch1_home',
+          roomId: n === 4 ? 'ch9_tv_studio' : 'ch1_home',
         })),
-        { id: 6, label: labelFor(6), status: 'added', unvisited: isUnvisited(6), roomId: 'ch6_lab', note: '바로 진입!' },
-        { id: 7, label: labelFor(7), status: 'added', unvisited: isUnvisited(7), roomId: 'ch7_mirror', note: '바로 진입!' },
-        { id: 8, label: labelFor(8), status: 'added', unvisited: isUnvisited(8), roomId: 'ch8_finale', note: '바로 진입!' },
+        { id: 7, label: labelFor(7), status: 'added', unvisited: isUnvisited(7), roomId: 'ch6_lab', note: '바로 진입!' },
+        { id: 8, label: labelFor(8), status: 'added', unvisited: isUnvisited(8), roomId: 'ch7_mirror', note: '바로 진입!' },
+        { id: 9, label: labelFor(9), status: 'added', unvisited: isUnvisited(9), roomId: 'ch8_finale', note: '바로 진입!' },
       ],
     };
   }
@@ -339,11 +341,12 @@ export function getChapterWorldStatus(meta, visitedRooms = []) {
       { id: 1, label: labelFor(1), status: 'normal', unvisited: isUnvisited(1), roomId: 'ch1_home' },
       { id: 2, label: labelFor(2), status: 'normal', unvisited: isUnvisited(2), roomId: 'ch2_park' },
       { id: 3, label: labelFor(3), status: 'normal', unvisited: isUnvisited(3), roomId: 'ch3_mountain' },
-      { id: 4, label: labelFor(4), status: 'normal', unvisited: isUnvisited(4), roomId: 'ch4_hideout' },
-      { id: 5, label: labelFor(5), status: 'normal', unvisited: isUnvisited(5), roomId: 'ch5_training' },
-      { id: 6, label: labelFor(6), status: 'normal', unvisited: isUnvisited(6), roomId: 'ch6_lab' },
-      { id: 7, label: labelFor(7), status: 'normal', unvisited: isUnvisited(7), roomId: 'ch7_mirror' },
-      { id: 8, label: labelFor(8), status: 'normal', unvisited: isUnvisited(8), roomId: 'ch8_finale' },
+      { id: 4, label: labelFor(4), status: 'normal', unvisited: isUnvisited(4), roomId: 'ch9_tv_studio' },
+      { id: 5, label: labelFor(5), status: 'normal', unvisited: isUnvisited(5), roomId: 'ch4_hideout' },
+      { id: 6, label: labelFor(6), status: 'normal', unvisited: isUnvisited(6), roomId: 'ch5_training' },
+      { id: 7, label: labelFor(7), status: 'normal', unvisited: isUnvisited(7), roomId: 'ch6_lab' },
+      { id: 8, label: labelFor(8), status: 'normal', unvisited: isUnvisited(8), roomId: 'ch7_mirror' },
+      { id: 9, label: labelFor(9), status: 'normal', unvisited: isUnvisited(9), roomId: 'ch8_finale' },
     ],
   };
 }

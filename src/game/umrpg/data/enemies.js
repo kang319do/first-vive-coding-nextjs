@@ -1715,7 +1715,7 @@ export const ENEMIES = {
   },
   tv_host_boss: {
     id: 'tv_host_boss',
-    name: '📺 [Ch.9 보스] 쇼타임 호스트 비전(VISION-TV)',
+    name: '📺 [Ch.4 보스] 쇼타임 호스트 비전(VISION-TV)',
     sprite: 'tv_host',
     rank: 'boss',
     bgm: 'battle_hidden_boss',
@@ -1733,7 +1733,7 @@ export const ENEMIES = {
       acts: [{ id: 'tv_applause', count: 2, label: '열렬한 방청객 박수 치기' }],
     },
     acts: [
-      { id: 'check', label: '관찰하기', icon: '🔍', text: 'Ch.9 생방송 스튜디오의 TV 호스트 [비전(VISION-TV)]. 시청자들의 환호와 박수를 가장 사랑한다!', tp: 26, calm: 0 },
+      { id: 'check', label: '관찰하기', icon: '🔍', text: 'Ch.4 생방송 스튜디오의 TV 호스트 [비전(VISION-TV)]. 시청자들의 환호와 박수를 가장 사랑한다!', tp: 26, calm: 0 },
       { id: 'tv_applause', label: '열렬한 방청객 박수 & 환호!', icon: '👏', text: '우레와 같은 박수를 보냈다! 비전의 화면이 하트로 가득 차며 시청률이 폭등한다!!', tp: 34, calm: 2, defDown: 2 },
       { id: 'tv_interview', label: '감동적인 생방송 소감 인터뷰', icon: '🎤', text: '진심 어린 모험 이야기를 들려줬다! 관객석에서 환호가 터지며 파티가 회복된다! (HP +38)', tp: 34, calm: 1, heal: 38, atkDown: 1 },
     ],

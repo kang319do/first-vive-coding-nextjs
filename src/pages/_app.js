@@ -7,7 +7,6 @@ import { useRouter } from 'next/router';
 import { useEffect, useRef, useState } from 'react';
 
 const PLAYER_NAME_KEY = 'gangyoon-lab-nickname-v1';
-const NAME_PRESETS = ['강윤', '특공대원', '점프마스터', '샌즈러버'];
 
 export default function App({ Component, pageProps }) {
   const router = useRouter();
@@ -273,18 +272,6 @@ export default function App({ Component, pageProps }) {
                   }
                 }}
               />
-              <div className={profileStyles.presetRow} aria-label="추천 이름 빠른 선택">
-                {NAME_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    className={profileStyles.presetChip}
-                    onClick={() => setNameDraft(preset)}
-                  >
-                    {preset}
-                  </button>
-                ))}
-              </div>
               <div className={profileStyles.modalActions}>
                 <button
                   type="submit"

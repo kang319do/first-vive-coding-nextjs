@@ -14,6 +14,7 @@ const DEADZONE = 11;
 export default function MobileControls({
   visible,
   screen,
+  roomId = '',
   viewMode,
   battlePhase,
   activeCharColor = '#38bdf8',
@@ -54,19 +55,33 @@ export default function MobileControls({
     setHeldBtns({});
   }, [keysRef]);
 
-  // Clear stuck inputs whenever controls hide or mode switches
-  useEffect(() => {
-    if (!visible) clearAllInputs();
-  }, [visible, screen, viewMode, battlePhase, clearAllInputs]);
-
-  useEffect(() => () => clearAllInputs(), [clearAllInputs]);
-
   // Only show during active gameplay phases where movement/actions are needed
   const showForPhase =
     visible &&
     (screen === 'explore' ||
       screen === 'jump3d' ||
       (screen === 'battle' && battlePhase === 'enemyTurn'));
+
+  // Always clear stuck virtual inputs & snap joystick knob to origin (0, 0) on any screen / room / view / phase / resize transition!
+  useEffect(() => {
+    clearAllInputs();
+  }, [showForPhase, screen, roomId, viewMode, battlePhase, clearAllInputs]);
+
+  useEffect(() => {
+    const onReset = () => clearAllInputs();
+    const onVis = () => { if (document.hidden) clearAllInputs(); };
+    window.addEventListener('blur', onReset);
+    window.addEventListener('resize', onReset);
+    window.addEventListener('orientationchange', onReset);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('blur', onReset);
+      window.removeEventListener('resize', onReset);
+      window.removeEventListener('orientationchange', onReset);
+      document.removeEventListener('visibilitychange', onVis);
+      clearAllInputs();
+    };
+  }, [clearAllInputs]);
 
   const updateJoystick = useCallback(
     (clientX, clientY) => {
@@ -219,6 +234,7 @@ export default function MobileControls({
         onPointerMove={handleJoyMove}
         onPointerUp={handleJoyEnd}
         onPointerCancel={handleJoyEnd}
+        onLostPointerCapture={handleJoyEnd}
         style={{
           position: 'absolute',
           left: 14,

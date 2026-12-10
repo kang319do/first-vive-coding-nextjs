@@ -24,10 +24,12 @@ import {
 export const BATTLE_BOX = { x: 245, y: 280, w: 630, h: 205 };
 
 export function syncBattleBoxSize(w, h) {
-  const bw = Math.min(640, Math.max(360, Math.round(w - 56)));
-  const bh = Math.min(215, Math.max(165, Math.round(h * 0.25)));
-  const bx = Math.round((w - bw) / 2);
-  const by = Math.round(Math.max(305, Math.min(h - bh - 148, h * 0.49)));
+  const safeW = Math.max(300, Math.round(w || 360));
+  const safeH = Math.max(420, Math.round(h || 640));
+  const bw = Math.min(640, Math.max(280, safeW - (safeW < 460 ? 22 : 56)));
+  const bh = Math.min(215, Math.max(150, Math.round(safeH * 0.25)));
+  const bx = Math.max(8, Math.round((safeW - bw) / 2));
+  const by = Math.round(Math.max(safeH < 660 ? 245 : 295, Math.min(safeH - bh - 148, safeH * 0.49)));
   BATTLE_BOX.x = bx;
   BATTLE_BOX.y = by;
   BATTLE_BOX.w = bw;

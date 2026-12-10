@@ -785,6 +785,7 @@ class UmrpgSoundEngine {
     this.muted = false;
     this.bgmVolume = 0.28;
     this.sfxVolume = 0.4;
+    this.activeVoices = 0;
   }
 
   ensureContext() {
@@ -860,10 +861,12 @@ class UmrpgSoundEngine {
     return this.currentTrack;
   }
 
-  // Rich Filtered Multi-Oscillator Instrument Synthesizer!
+  // Rich Filtered Multi-Oscillator Instrument Synthesizer (with strict mobile WebAudio disconnect & voice cap!)
   playInstrument(freq, duration, inst = 'piano_bell', volume = 0.18, sendEcho = true) {
     const ctx = this.ensureContext();
-    if (!ctx || this.muted || !freq) return;
+    if (!ctx || this.muted || !freq || this.activeVoices > 36) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
+    this.activeVoices += 1;
     const now = ctx.currentTime;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
@@ -985,6 +988,19 @@ class UmrpgSoundEngine {
     if (sendEcho && this.echoSend) outGain.connect(this.echoSend);
 
     const stopAt = now + duration * 1.7 + 0.04;
+    const lastOsc = oscs[oscs.length - 1];
+    if (lastOsc) {
+      lastOsc.onended = () => {
+        this.activeVoices = Math.max(0, this.activeVoices - 1);
+        try {
+          for (const o of oscs) o.disconnect();
+          filter.disconnect();
+          outGain.disconnect();
+        } catch { /* ignore */ }
+      };
+    } else {
+      this.activeVoices = Math.max(0, this.activeVoices - 1);
+    }
     for (const o of oscs) {
       o.start(now);
       o.stop(stopAt);
@@ -1029,6 +1045,9 @@ class UmrpgSoundEngine {
     filter.connect(gain);
     gain.connect(this.bgmGain);
 
+    sub.onended = () => {
+      try { sub.disconnect(); body.disconnect(); bodyGain.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* ignore */ }
+    };
     sub.start(now);
     body.start(now);
     sub.stop(now + duration + 0.02);
@@ -1038,6 +1057,7 @@ class UmrpgSoundEngine {
   playTone(freq, duration, type = 'square', volume = 0.25, dest = null, slideTo = null) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted || !freq) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const now = ctx.currentTime;
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -1049,6 +1069,9 @@ class UmrpgSoundEngine {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
     osc.connect(gain);
     gain.connect(dest || this.bgmGain);
+    osc.onended = () => {
+      try { osc.disconnect(); gain.disconnect(); } catch { /* ignore */ }
+    };
     osc.start(now);
     osc.stop(now + duration + 0.015);
   }
@@ -1056,6 +1079,7 @@ class UmrpgSoundEngine {
   playNoise(duration, volume = 0.2, highpass = 1200, dest = null) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted || !this.noiseBuffer) return;
+    if (typeof document !== 'undefined' && document.hidden) return;
     const now = ctx.currentTime;
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
@@ -1068,6 +1092,9 @@ class UmrpgSoundEngine {
     src.connect(filter);
     filter.connect(gain);
     gain.connect(dest || this.bgmGain);
+    src.onended = () => {
+      try { src.disconnect(); filter.disconnect(); gain.disconnect(); } catch { /* ignore */ }
+    };
     src.start(now);
     src.stop(now + duration + 0.01);
   }

@@ -631,6 +631,9 @@ export default function UmrpgPage({ playerName = '' }) {
   );
 
   const loadRoom = useCallback((roomId, spawnOverride = null) => {
+    const k = keysRef.current;
+    k.left = false; k.right = false; k.up = false; k.down = false;
+    k.jump = false; k.sprint = false; k.dash = false; k.interact = false; k.confirm = false;
     const room = TOPDOWN_ROOMS[roomId] || TOPDOWN_ROOMS.ch1_home;
     const pState = playerStateRef.current;
     pState.roomId = room.id;
@@ -806,6 +809,9 @@ export default function UmrpgPage({ playerName = '' }) {
   const triggerPerspectiveFlip = useCallback((targetMode, targetTopY = null) => {
     const sim = roomSimRef.current;
     if (sim.flipSeq) return;
+    const k = keysRef.current;
+    k.left = false; k.right = false; k.up = false; k.down = false;
+    k.jump = false; k.sprint = false; k.dash = false; k.interact = false; k.confirm = false;
     soundEngine.sfx('modeShift');
     sim.flipSeq = {
       targetMode,
@@ -1141,7 +1147,32 @@ export default function UmrpgPage({ playerName = '' }) {
     }
   }, [getUnlockedBattleSkills, showToast, syncBattleUi, syncHud]);
 
+  const clearHeldInputs = useCallback(() => {
+    const k = keysRef.current;
+    k.left = false;
+    k.right = false;
+    k.up = false;
+    k.down = false;
+    k.jump = false;
+    k.sprint = false;
+    k.dash = false;
+    k.interact = false;
+    k.confirm = false;
+    const jp = justPressedRef.current;
+    jp.left = false;
+    jp.right = false;
+    jp.up = false;
+    jp.down = false;
+    jp.jump = false;
+    jp.dash = false;
+    jp.interact = false;
+    jp.confirm = false;
+    jp.cancel = false;
+    jp.fieldSkill = false;
+  }, []);
+
   const handleFinishBattle = useCallback(() => {
+    clearHeldInputs();
     const b = battleRef.current;
     const pState = playerStateRef.current;
     if (!b) return;
@@ -1354,6 +1385,7 @@ export default function UmrpgPage({ playerName = '' }) {
       syncBattleUi();
       setScreen('explore');
       roomSimRef.current.px = Math.max(60, roomSimRef.current.px - 90);
+      roomSimRef.current.ambushSafeTimer = 2.2;
       const room = TOPDOWN_ROOMS[pState.roomId];
       soundEngine.playBgm(room?.bgm || 'ch1_home');
       showToast('🏃 재빠르게 도망쳐 나왔다!');
@@ -1363,13 +1395,14 @@ export default function UmrpgPage({ playerName = '' }) {
       battleRef.current = null;
       syncBattleUi();
       setScreen('explore');
+      roomSimRef.current.ambushSafeTimer = 2.0;
       loadRoom(pState.lastSaveRoom || 'ch1_home', {
         x: pState.lastSaveX || 140,
         y: pState.lastSaveY || 260,
       });
       showToast('⭐ 마지막 세이브 별에서 체력을 회복하고 다시 일어났다!');
     }
-  }, [loadRoom, showToast, startCutscene, syncBattleUi, syncHud]);
+  }, [clearHeldInputs, loadRoom, showToast, startCutscene, syncBattleUi, syncHud]);
 
   useEffect(() => {
     tvShowOpenRef.current = tvShowOpen;
@@ -1755,19 +1788,24 @@ export default function UmrpgPage({ playerName = '' }) {
     soundEngine.ensureContext();
     if (screenRef.current === 'battle' && battleRef.current) {
       const b = battleRef.current;
-      if (b.phase === 'attack' && b.attackStyle !== 'rhythm') {
+      if (b.phase === 'attackBar' && b.attackStyle !== 'rhythm') {
         triggerAttackInput(b, playerStateRef.current);
+        syncBattleUi();
+        syncHud();
       } else if (b.phase === 'message') {
         justPressedRef.current.confirm = true;
+      } else if (['victory', 'defeat', 'flee', 'scriptedDefeat', 'pacifistMiracle'].includes(b.phase)) {
+        handleFinishBattle();
       }
     }
-  }, []);
+  }, [handleFinishBattle, syncBattleUi, syncHud]);
 
   // Main 60fps Loop
   useEffect(() => {
     let rafId = null;
     let lastTs = performance.now();
     let hudTick = 0;
+    let lastSyncedBattlePhase = null;
 
     const isBarrierOpen = (bar, pState) => {
       if (bar.requiredDefeated && !bar.requiredDefeated.every((id) => pState.defeatedAmbushes.includes(id))) return false;
@@ -1787,6 +1825,7 @@ export default function UmrpgPage({ playerName = '' }) {
       if (sim.saveCd > 0) sim.saveCd = Math.max(0, sim.saveCd - dt);
       if (sim.barrierMsgCd > 0) sim.barrierMsgCd = Math.max(0, sim.barrierMsgCd - dt);
       if (sim.cheerTimer > 0) sim.cheerTimer = Math.max(0, sim.cheerTimer - dt);
+      if (sim.ambushSafeTimer > 0) sim.ambushSafeTimer = Math.max(0, sim.ambushSafeTimer - dt);
 
       // 1. Handle Smooth In-Place 3D Perspective Flip (Top-Down <-> Side-View!)
       if (sim.flipSeq) {
@@ -1876,6 +1915,7 @@ export default function UmrpgPage({ playerName = '' }) {
                 : 'villain_ch8_normal';
           }
           const launchFinalBattle = () => {
+            clearHeldInputs();
             const b = createBattleState(targetEnemyId, pState, amb.id);
             battleRef.current = b;
             setBattleMenuIdx(0);
@@ -2881,6 +2921,7 @@ export default function UmrpgPage({ playerName = '' }) {
 
       // 5. Visible Map Bosses (Sight-Triggered Pre-Battle Dialogue!) & Normal Sudden Ambushes!
       for (const amb of room.ambushes || []) {
+        if (sim.ambushSafeTimer > 0) break;
         if (pState.defeatedAmbushes.includes(amb.id)) continue;
         if (amb.isBoss && amb.bossX !== undefined && amb.preBattleDialog) {
           const dist = Math.hypot(pcx - amb.bossX, pcy - amb.bossY);
@@ -2899,6 +2940,7 @@ export default function UmrpgPage({ playerName = '' }) {
             return;
           }
         } else if (rectsOverlap(sim.px, sim.py, sim.pw, sim.ph, amb.x, amb.y, amb.w, amb.h)) {
+          clearHeldInputs();
           sim.ambushSeq = { ambush: amb, timer: 0, duration: 0.92 };
           soundEngine.sfx('alert');
           showToast(amb.warningText, 2400);
@@ -5331,50 +5373,61 @@ export default function UmrpgPage({ playerName = '' }) {
       const vw = viewRef.current.w;
       const vh = viewRef.current.h;
 
-      if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current && !jukeboxOpenRef.current && !tvShowOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
-        stepExplore(dt);
-      } else if (mode === 'jump3d' && jump3dRef.current) {
-        updateJump3D(jump3dRef.current, keysRef.current, justPressedRef.current, dt, playerStateRef.current, {
-          onToast: (m) => showToast(m, 2600),
-          onStar: () => {
-            const p = playerStateRef.current;
-            p.gold = (p.gold || 0) + 25;
-            p.tp = Math.min(100, (p.tp || 0) + 15);
-            syncHud();
-            showToast('⭐ 3D 별빛 크리스탈 획득!! (+25G · 마력 +15%)', 2000);
-          },
-          onGoal: (course) => {
-            const p = playerStateRef.current;
-            p.gold = (p.gold || 0) + (course.rewardGold || 180);
-            if (course.rewardItem) {
-              p.inventory[course.rewardItem] = (p.inventory[course.rewardItem] || 0) + 1;
-            }
-            saveGame(p);
-            setHasSave(true);
-            setJump3dCleared(true);
-            syncHud();
-            const rwName = CONSUMABLES[course.rewardItem]?.name || '보상 아이템';
-            showToast(`🏆 3D 점프맵 클리어!! +${course.rewardGold}G & [${rwName}] 획득!!`, 4500);
-          },
-        });
-      } else if (mode === 'battle' && battleRef.current) {
-        const prevPhase = battleRef.current.phase;
-        const prevWave = battleRef.current.omega?.wave ?? -1;
-        updateBattle(battleRef.current, playerStateRef.current, keysRef.current, justPressedRef.current, dt);
-        if (battleRef.current.phase !== prevPhase || (battleRef.current.omega?.wave ?? -1) !== prevWave) {
-          syncBattleUi();
-          syncHud();
-        }
-      }
-
-      if (ctx) {
-        if (mode === 'explore') renderExplore(ctx, vw, vh);
-        else if (mode === 'jump3d' && jump3dRef.current) {
-          renderJump3DCanvas(ctx, jump3dRef.current, playerStateRef.current, vw, vh);
+      try {
+        if (mode === 'explore' && !menuOpenRef.current && !shopOpenRef.current && !adminWarpOpenRef.current && !transportOpenRef.current && !jukeboxOpenRef.current && !tvShowOpenRef.current && !modalDialogRef.current && !bossIntroRef.current) {
+          stepExplore(dt);
+        } else if (mode === 'jump3d' && jump3dRef.current) {
+          updateJump3D(jump3dRef.current, keysRef.current, justPressedRef.current, dt, playerStateRef.current, {
+            onToast: (m) => showToast(m, 2600),
+            onStar: () => {
+              const p = playerStateRef.current;
+              p.gold = (p.gold || 0) + 25;
+              p.tp = Math.min(100, (p.tp || 0) + 15);
+              syncHud();
+              showToast('⭐ 3D 별빛 크리스탈 획득!! (+25G · 마력 +15%)', 2000);
+            },
+            onGoal: (course) => {
+              const p = playerStateRef.current;
+              p.gold = (p.gold || 0) + (course.rewardGold || 180);
+              if (course.rewardItem) {
+                p.inventory[course.rewardItem] = (p.inventory[course.rewardItem] || 0) + 1;
+              }
+              saveGame(p);
+              setHasSave(true);
+              setJump3dCleared(true);
+              syncHud();
+              const rwName = CONSUMABLES[course.rewardItem]?.name || '보상 아이템';
+              showToast(`🏆 3D 점프맵 클리어!! +${course.rewardGold}G & [${rwName}] 획득!!`, 4500);
+            },
+          });
         } else if (mode === 'battle' && battleRef.current) {
-          renderBattleCanvas(ctx, vw, vh, battleRef.current, playerStateRef.current, now / 1000);
-        } else if (mode === 'cutscene') renderCutscene(ctx, vw, vh, now / 1000);
-        else drawRoomBackdrop(ctx, vw, vh, 'hideout_hall', now * 0.04, now / 1000);
+          const prevPhase = battleRef.current.phase;
+          const prevWave = battleRef.current.omega?.wave ?? -1;
+          updateBattle(battleRef.current, playerStateRef.current, keysRef.current, justPressedRef.current, dt);
+          const nextPhase = battleRef.current?.phase ?? null;
+          if (prevPhase === 'enemyTurn' && nextPhase !== 'enemyTurn') {
+            clearHeldInputs();
+          }
+          if (nextPhase !== prevPhase || nextPhase !== lastSyncedBattlePhase || (battleRef.current?.omega?.wave ?? -1) !== prevWave) {
+            lastSyncedBattlePhase = nextPhase;
+            syncBattleUi();
+            syncHud();
+          }
+        } else {
+          lastSyncedBattlePhase = null;
+        }
+
+        if (ctx) {
+          if (mode === 'explore') renderExplore(ctx, vw, vh);
+          else if (mode === 'jump3d' && jump3dRef.current) {
+            renderJump3DCanvas(ctx, jump3dRef.current, playerStateRef.current, vw, vh);
+          } else if (mode === 'battle' && battleRef.current) {
+            renderBattleCanvas(ctx, vw, vh, battleRef.current, playerStateRef.current, now / 1000);
+          } else if (mode === 'cutscene') renderCutscene(ctx, vw, vh, now / 1000);
+          else drawRoomBackdrop(ctx, vw, vh, 'hideout_hall', now * 0.04, now / 1000);
+        }
+      } catch {
+        // Protect 60fps loop on mobile browsers from transient single-frame errors
       }
 
       hudTick += dt;
@@ -5399,7 +5452,7 @@ export default function UmrpgPage({ playerName = '' }) {
 
     rafId = requestAnimationFrame(loop);
     return () => { if (rafId) cancelAnimationFrame(rafId); };
-  }, [cutsceneIdx, loadRoom, showToast, startCutscene, syncBattleUi, syncHud, triggerPerspectiveFlip]);
+  }, [clearHeldInputs, cutsceneIdx, loadRoom, showToast, startCutscene, syncBattleUi, syncHud, triggerPerspectiveFlip]);
 
   const handleUseInventoryInMenu = (itemId) => {
     const pState = playerStateRef.current;
@@ -6957,7 +7010,17 @@ export default function UmrpgPage({ playerName = '' }) {
                     </button>
                   ))
                 ) : (
-                  <button type="button" className={styles.bigBtn} onClick={() => triggerAttackInput(battleRef.current, playerStateRef.current)}>
+                  <button
+                    type="button"
+                    className={styles.bigBtn}
+                    onClick={() => {
+                      if (battleRef.current) {
+                        triggerAttackInput(battleRef.current, playerStateRef.current);
+                        syncBattleUi();
+                        syncHud();
+                      }
+                    }}
+                  >
                     {battleRef.current?.attackStyle === 'mash'
                       ? '🔥 광클 연타! (Space / Enter)'
                       : battleRef.current?.attackStyle === 'roulette'
@@ -8272,6 +8335,7 @@ export default function UmrpgPage({ playerName = '' }) {
             !jump3dCleared
           }
           screen={screen}
+          roomId={hud.roomId}
           viewMode={viewMode}
           battlePhase={battleUi?.phase || null}
           activeCharColor={(PARTY_MEMBERS[hud.activeChar || 'hero'] || PARTY_MEMBERS.hero).color}

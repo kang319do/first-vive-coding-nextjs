@@ -2,13 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '@/styles/AuSans.module.css';
 import { AU_BOSSES, AU_BOSS_BY_ID } from '@/game/ausans/auBossData';
 import { auAudio } from '@/game/ausans/auAudio';
+import AuYouTubePlayer from '@/game/ausans/AuYouTubePlayer';
 import { drawAuBossSprite, preloadAllAuSprites } from '@/game/ausans/auSprites';
 import {
   createAuBattle,
+  createAuEmergencyAttack,
+  createAuEmergencyItem,
+  drawAuBattleBackdrop,
   executeAuAct,
   executeAuItem,
   executeAuSpare,
   renderAuBattle,
+  skipAuCinematic,
   startAuAttackBar,
   startAuEnemyTurn,
   syncAuBox,
@@ -28,11 +33,7 @@ function BossPreviewCanvas({ boss }) {
       if (c) {
         const ctx = c.getContext('2d');
         const t = (now - t0) / 1000;
-        const g = ctx.createLinearGradient(0, 0, 0, c.height);
-        g.addColorStop(0, boss.bgTop);
-        g.addColorStop(1, boss.bgBot);
-        ctx.fillStyle = g;
-        ctx.fillRect(0, 0, c.width, c.height);
+        drawAuBattleBackdrop(ctx, boss.id, c.width, c.height, t, 0, true);
         drawAuBossSprite(ctx, boss.id, c.width / 2, c.height * 0.56, 0.72, t, 0, false, 0);
       }
       raf = requestAnimationFrame(draw);
@@ -46,6 +47,7 @@ function BossPreviewCanvas({ boss }) {
 export default function AuSansPage({ playerName = '' }) {
   const [selectedBossId, setSelectedBossId] = useState(null);
   const [previewBgmId, setPreviewBgmId] = useState(null);
+  const [bgmMode, setBgmMode] = useState('youtube'); // 'youtube' (실제 원곡 OST) | 'synth' (내장 8비트 신스)
   const [muted, setMuted] = useState(false);
   const [clearedIds, setClearedIds] = useState([]);
   const [subMenu, setSubMenu] = useState(null); // null | 'act' | 'item'
@@ -119,11 +121,62 @@ export default function AuSansPage({ playerName = '' }) {
       soulMode: b.soul.mode,
       items: b.items.map((x) => ({ ...x })),
       turnCount: b.turnCount,
+      inCinematic: Boolean(b.introCinematic || b.phaseCinematic || b.buttonBreakCinematic),
+      brokenButtons: {
+        fight: Boolean(b.brokenButtons?.fight),
+        act: Boolean(b.brokenButtons?.act),
+        item: Boolean(b.brokenButtons?.item),
+        mercy: Boolean(b.brokenButtons?.mercy),
+      },
+      eCreateLeft: b.eCreateLeft ?? 0,
     });
     if (b.state === 'victory' || b.state === 'spare') {
       recordClear(b.boss.id);
     }
   }, [recordClear]);
+
+  const ytBossId = selectedBossId || previewBgmId;
+  const ytPhase = selectedBossId ? (uiSnap?.phase || 0) : 0;
+  const hasCustomTrack = Boolean(ytBossId && auAudio.hasCustomTrack(ytBossId));
+  const ytActive = Boolean(ytBossId && bgmMode === 'youtube' && !hasCustomTrack);
+
+  useEffect(() => {
+    auAudio.setExternalBgmActive(ytActive);
+    if (!ytActive && ytBossId) {
+      auAudio.playTheme(ytBossId, ytPhase, { forceSynth: true });
+    }
+  }, [ytActive, ytBossId, ytPhase]);
+
+  const handleYtPlayingChange = useCallback((isPlaying) => {
+    if (isPlaying) {
+      auAudio.setExternalBgmActive(true);
+    }
+  }, []);
+
+  const handleYtFallbackToSynth = useCallback(() => {
+    const activeId = battleRef.current?.boss?.id || previewBgmId;
+    const ph = battleRef.current?.phase || 0;
+    auAudio.setExternalBgmActive(false);
+    if (activeId) {
+      auAudio.playTheme(activeId, ph, { forceSynth: true });
+    }
+  }, [previewBgmId]);
+
+  const toggleBgmMode = useCallback(() => {
+    auAudio.ensureContext();
+    setBgmMode((prev) => {
+      const next = prev === 'youtube' ? 'synth' : 'youtube';
+      if (next === 'synth') {
+        auAudio.setExternalBgmActive(false);
+        const activeId = battleRef.current?.boss?.id || previewBgmId;
+        const ph = battleRef.current?.phase || 0;
+        if (activeId) auAudio.playTheme(activeId, ph, { forceSynth: true });
+      } else {
+        auAudio.setExternalBgmActive(true);
+      }
+      return next;
+    });
+  }, [previewBgmId]);
 
   const startBossFight = useCallback(
     (bossId) => {
@@ -135,14 +188,19 @@ export default function AuSansPage({ playerName = '' }) {
       const b = createAuBattle(boss);
       battleRef.current = b;
       setSelectedBossId(bossId);
-      auAudio.playTheme(boss.id, 0);
+      const useYt = bgmMode === 'youtube' && !auAudio.hasCustomTrack(boss.id);
+      auAudio.setExternalBgmActive(useYt);
+      if (!useYt) {
+        auAudio.playTheme(boss.id, 0, { forceSynth: true });
+      }
       auAudio.playVoice(boss.voice);
       syncUi();
     },
-    [syncUi]
+    [bgmMode, syncUi]
   );
 
   const exitToLobby = useCallback(() => {
+    auAudio.setExternalBgmActive(false);
     auAudio.stopBgm();
     battleRef.current = null;
     setSelectedBossId(null);
@@ -173,6 +231,37 @@ export default function AuSansPage({ playerName = '' }) {
       const isCancel = e.code === 'Escape' || e.code === 'KeyX' || e.code === 'CapsLock' || e.code === 'ShiftLeft' || lower === 'x';
 
       const b = battleRef.current;
+      // During entrance / phase / button-shatter cutscene, Enter/Z/Space skips straight into battle!
+      if (b && (b.introCinematic || b.phaseCinematic || b.buttonBreakCinematic)) {
+        if (isConfirm || isCancel) {
+          if (skipAuCinematic(b)) syncUi();
+        }
+        return;
+      }
+      // [R] Key Emergency Determination FIGHT when boss deleted ALL buttons!
+      if (b && b.state === 'menu' && (e.code === 'KeyR' || lower === 'r')) {
+        if (b.brokenButtons?.fight) {
+          if (createAuEmergencyAttack(b)) {
+            setSubMenu(null);
+            syncUi();
+          }
+          return;
+        }
+      }
+      // [E] Key Emergency Determination Item Creation when boss shattered ACT / ITEM buttons!
+      if (b && b.state === 'menu' && (e.code === 'KeyE' || lower === 'e')) {
+        if (b.brokenButtons?.act || b.brokenButtons?.item || b.brokenButtons?.fight) {
+          if (createAuEmergencyItem(b)) {
+            setSubMenu(null);
+            syncUi();
+          } else {
+            auAudio.sfx('glitch');
+            b.message = '* 더 이상 결의의 조각을 생성할 수 없다! (남은 횟수 0)';
+            syncUi();
+          }
+          return;
+        }
+      }
       // Full A/D/W/S + Arrow menu & submenu navigation!
       if (b && b.state === 'menu') {
         const curSub = subMenuRef.current;
@@ -182,20 +271,44 @@ export default function AuSansPage({ playerName = '' }) {
           if (isConfirm) {
             const idx = cmdIdxRef.current;
             if (idx === 0) {
-              auAudio.sfx('menuSelect');
-              startAuAttackBar(b);
-              syncUi();
+              if (b.brokenButtons?.fight) {
+                auAudio.sfx('glitch');
+                b.message = '* [FIGHT] 버튼까지 삭제되었다!! [R] 키로 결의의 검을 소환해 공격하라!';
+                syncUi();
+              } else {
+                auAudio.sfx('menuSelect');
+                startAuAttackBar(b);
+                syncUi();
+              }
             } else if (idx === 1) {
-              auAudio.sfx('menuMove');
-              setSubIdx(0);
-              setSubMenu('act');
+              if (b.brokenButtons?.act) {
+                auAudio.sfx('glitch');
+                b.message = '* [ACT] 버튼이 삭제되었다! [E] 키로 회복 아이템을, [R] 키로 공격을 만들어라!';
+                syncUi();
+              } else {
+                auAudio.sfx('menuMove');
+                setSubIdx(0);
+                setSubMenu('act');
+              }
             } else if (idx === 2) {
-              auAudio.sfx('menuMove');
-              setSubIdx(0);
-              setSubMenu('item');
+              if (b.brokenButtons?.item) {
+                auAudio.sfx('glitch');
+                b.message = '* [ITEM] 버튼이 파괴되었다! [E] 키를 눌러 결의의 회복 아이템을 만들어라!';
+                syncUi();
+              } else {
+                auAudio.sfx('menuMove');
+                setSubIdx(0);
+                setSubMenu('item');
+              }
             } else if (idx === 3) {
-              executeAuSpare(b);
-              syncUi();
+              if (b.brokenButtons?.mercy) {
+                auAudio.sfx('glitch');
+                b.message = '* [MERCY] 버튼까지 삭제되었다!! 자비는 없다 — [R] 키로 반격하라!';
+                syncUi();
+              } else {
+                executeAuSpare(b);
+                syncUi();
+              }
             }
             return;
           }
@@ -295,9 +408,16 @@ export default function AuSansPage({ playerName = '' }) {
   }, [selectedBossId, syncUi]);
 
   const handleCanvasTap = () => {
+    if (document.activeElement && document.activeElement.tagName === 'IFRAME') {
+      try { document.activeElement.blur(); window.focus(); } catch { /* ignore */ }
+    }
     auAudio.ensureContext();
     const b = battleRef.current;
     if (!b) return;
+    if (skipAuCinematic(b)) {
+      syncUi();
+      return;
+    }
     if (b.state === 'attack') {
       triggerAuAttackHit(b);
       syncUi();
@@ -309,6 +429,16 @@ export default function AuSansPage({ playerName = '' }) {
   };
 
   // Virtual Joystick handlers for mobile bullet-dodge
+  const endJoy = useCallback(() => {
+    joyPtrRef.current = null;
+    setJoyKnob({ x: 0, y: 0, active: false });
+    keysRef.current.left = false;
+    keysRef.current.right = false;
+    keysRef.current.up = false;
+    keysRef.current.down = false;
+    keysRef.current.jump = false;
+  }, []);
+
   const updateJoy = (cx, cy) => {
     const dx = cx - joyCenterRef.current.x;
     const dy = cy - joyCenterRef.current.y;
@@ -320,14 +450,29 @@ export default function AuSansPage({ playerName = '' }) {
     keysRef.current.up = dy < -10;
     keysRef.current.down = dy > 10;
   };
-  const endJoy = () => {
-    joyPtrRef.current = null;
-    setJoyKnob({ x: 0, y: 0, active: false });
-    keysRef.current.left = false;
-    keysRef.current.right = false;
-    keysRef.current.up = false;
-    keysRef.current.down = false;
-  };
+
+  // Always reset mobile joystick back to origin (0, 0) on any screen / turn / phase / cutscene / orientation transition!
+  const snapState = uiSnap?.state || null;
+  const snapPhase = uiSnap?.phase ?? 0;
+  const snapInCine = Boolean(uiSnap?.inCinematic);
+  useEffect(() => {
+    endJoy();
+  }, [selectedBossId, snapState, snapPhase, snapInCine, padMode, endJoy]);
+
+  useEffect(() => {
+    const reset = () => endJoy();
+    const onVis = () => { if (document.hidden) endJoy(); };
+    window.addEventListener('blur', reset);
+    window.addEventListener('resize', reset);
+    window.addEventListener('orientationchange', reset);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('blur', reset);
+      window.removeEventListener('resize', reset);
+      window.removeEventListener('orientationchange', reset);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [endJoy]);
 
   const showPad = padMode === 'on' || (padMode === 'auto' && isMobileView);
 
@@ -339,11 +484,20 @@ export default function AuSansPage({ playerName = '' }) {
             <div>
               <h1 className={styles.lobbyTitle}>💀 AU 샌즈 멀티버스 보스전</h1>
               <p className={styles.lobbySub}>
-                12종의 전설적인 AU 보스들과 고유 테마 BGM · 전용 패턴(가스터 블래스터·파란/주황 뼈·촉수·쌍검·꼭두각시 실·브루미)으로 맞서 싸우세요!
+                21종의 전설적인 AU 보스들(더스트·호러·언더펠·에픽·에러404·리퍼·크로스·킬러·해커 샌즈 포함!)과 실제 원곡 OST · 황금빛 심판의 복도 컷신 · 상호작용 버튼 파괴([E] 키 아이템 생성!) · 원작 패턴으로 맞서 싸우세요!
               </p>
             </div>
             <div className={styles.headerControls}>
               <span className={styles.clearPill}>🏆 클리어 {clearedIds.length} / {AU_BOSSES.length}</span>
+              <button
+                type="button"
+                className={styles.btn}
+                style={{ borderColor: bgmMode === 'youtube' ? '#4ade80' : '#38bdf8', color: bgmMode === 'youtube' ? '#86efac' : '#7dd3fc' }}
+                onClick={toggleBgmMode}
+                title="실제 원곡 유튜브 OST와 내장 8비트 신스 중 선택"
+              >
+                {bgmMode === 'youtube' ? '🎬 원곡 OST(YT)' : '🎹 8비트 신스'}
+              </button>
               <button type="button" className={styles.btn} onClick={toggleMute}>
                 {muted ? '🔇 음소거' : '🔊 사운드 켜짐'}
               </button>
@@ -351,7 +505,7 @@ export default function AuSansPage({ playerName = '' }) {
                 <button
                   type="button"
                   className={styles.btn}
-                  onClick={() => { auAudio.stopBgm(); setPreviewBgmId(null); }}
+                  onClick={() => { auAudio.setExternalBgmActive(false); auAudio.stopBgm(); setPreviewBgmId(null); }}
                 >
                   ⏹️ BGM 정지
                 </button>
@@ -385,15 +539,18 @@ export default function AuSansPage({ playerName = '' }) {
                       onClick={() => {
                         auAudio.ensureContext();
                         if (playingPreview) {
+                          auAudio.setExternalBgmActive(false);
                           auAudio.stopBgm();
                           setPreviewBgmId(null);
                         } else {
-                          auAudio.playTheme(boss.id, 0);
+                          const useYt = bgmMode === 'youtube' && !auAudio.hasCustomTrack(boss.id);
+                          auAudio.setExternalBgmActive(useYt);
+                          if (!useYt) auAudio.playTheme(boss.id, 0, { forceSynth: true });
                           setPreviewBgmId(boss.id);
                         }
                       }}
                     >
-                      {playingPreview ? '⏹️ 정지' : '🎵 테마'}
+                      {playingPreview ? '⏹️ 정지' : '🎵 원곡듣기'}
                     </button>
                     <button
                       type="button"
@@ -408,6 +565,16 @@ export default function AuSansPage({ playerName = '' }) {
             })}
           </div>
         </div>
+        <AuYouTubePlayer
+          bossId={previewBgmId}
+          phase={0}
+          active={Boolean(previewBgmId && bgmMode === 'youtube' && !auAudio.hasCustomTrack(previewBgmId))}
+          muted={muted}
+          placement="lobby"
+          onPlayingChange={handleYtPlayingChange}
+          onFallbackToSynth={handleYtFallbackToSynth}
+          onSwitchToSynth={toggleBgmMode}
+        />
       </div>
     );
   }
@@ -430,8 +597,45 @@ export default function AuSansPage({ playerName = '' }) {
     <div className={styles.battleWrap} ref={stageRef}>
       <canvas ref={canvasRef} className={styles.battleCanvas} onPointerDown={handleCanvasTap} />
 
+      {/* Real Official YouTube OST Mini Player (top-left, collapsible, auto-fallback to 8-bit synth!) */}
+      <AuYouTubePlayer
+        bossId={selectedBossId}
+        phase={snap.phase || 0}
+        active={ytActive}
+        muted={muted}
+        placement="battle"
+        onPlayingChange={handleYtPlayingChange}
+        onFallbackToSynth={handleYtFallbackToSynth}
+        onSwitchToSynth={toggleBgmMode}
+      />
+
       {/* Top Controls */}
       <div className={styles.topBar}>
+        <button
+          type="button"
+          className={styles.btn}
+          style={{ borderColor: '#facc15', color: '#fef08a' }}
+          onClick={() => {
+            const b = battleRef.current;
+            if (!b) return;
+            const fresh = createAuBattle(b.boss);
+            b.introCinematic = fresh.introCinematic;
+            b.flashTimer = 0.12;
+            syncUi();
+          }}
+          title="이 보스의 원작 등장 컷신 다시보기"
+        >
+          🎞️ 컷신
+        </button>
+        <button
+          type="button"
+          className={styles.btn}
+          style={{ borderColor: bgmMode === 'youtube' ? '#4ade80' : '#38bdf8', color: bgmMode === 'youtube' ? '#86efac' : '#7dd3fc' }}
+          onClick={toggleBgmMode}
+          title="실제 원곡 유튜브 OST / 내장 8비트 신스 전환"
+        >
+          {bgmMode === 'youtube' ? '🎬 원곡' : '🎹 신스'}
+        </button>
         <button
           type="button"
           className={styles.btn}
@@ -439,6 +643,24 @@ export default function AuSansPage({ playerName = '' }) {
         >
           📱 패드
         </button>
+        <label className={styles.btn} style={{ cursor: 'pointer' }} title="내 MP3/WAV 원곡 파일 불러오기">
+          🎵 음원
+          <input
+            type="file"
+            accept="audio/*"
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const file = e.target.files && e.target.files[0];
+              if (!file || !activeBoss) return;
+              const url = URL.createObjectURL(file);
+              auAudio.setCustomTrack(activeBoss.id, url);
+              auAudio.setExternalBgmActive(false);
+              setBgmMode('synth');
+              auAudio.playTheme(activeBoss.id, battleRef.current?.phase || 0, { forceSynth: true });
+              e.target.value = '';
+            }}
+          />
+        </label>
         <button type="button" className={styles.btn} onClick={toggleMute}>
           {muted ? '🔇 음소거' : '🔊 BGM'}
         </button>
@@ -464,6 +686,7 @@ export default function AuSansPage({ playerName = '' }) {
             onPointerMove={(e) => { if (joyPtrRef.current === e.pointerId) updateJoy(e.clientX, e.clientY); }}
             onPointerUp={endJoy}
             onPointerCancel={endJoy}
+            onLostPointerCapture={endJoy}
             style={{
               position: 'absolute',
               left: 14,
@@ -519,7 +742,8 @@ export default function AuSansPage({ playerName = '' }) {
         </div>
       )}
 
-      {/* Bottom Battle HUD & Commands */}
+      {/* Bottom Battle HUD & Commands (hidden cleanly during full-screen entrance/phase cutscenes!) */}
+      {!snap.inCinematic && (
       <div className={styles.bottomDock}>
         <div className={styles.statusRow}>
           <span>{playerName || '인간'} · LV 19</span>
@@ -535,7 +759,19 @@ export default function AuSansPage({ playerName = '' }) {
               {snap.karma > 0 ? 'KR ' : ''}{snap.playerHp}/{snap.playerMaxHp}
             </span>
           </div>
-          <span style={{ fontSize: 11, color: '#94a3b8' }}>🎵 {activeBoss?.themeTitle}</span>
+          <span style={{ fontSize: 11, color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <span>🎵 {activeBoss?.themeTitle}</span>
+            {activeBoss && (
+              <a
+                href={`https://open.spotify.com/search/${encodeURIComponent(`Undertale ${activeBoss.enName} ${activeBoss.themeTitle.split('(')[0].trim()}`)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: '#4ade80', textDecoration: 'underline', fontWeight: 700 }}
+              >
+                Spotify
+              </a>
+            )}
+          </span>
         </div>
 
         {snap.state === 'menu' && subMenu === 'act' && (
@@ -601,23 +837,80 @@ export default function AuSansPage({ playerName = '' }) {
           );
         })()}
 
+        {snap.state === 'menu' && (snap.brokenButtons?.fight || snap.brokenButtons?.act || snap.brokenButtons?.item || snap.brokenButtons?.mercy) && (
+          <div className={snap.brokenButtons?.fight ? styles.determRow : undefined}>
+            {snap.brokenButtons?.fight && (
+              <button
+                type="button"
+                className={styles.rAttackBtn}
+                onClick={() => {
+                  const b = battleRef.current;
+                  if (b && createAuEmergencyAttack(b)) {
+                    setSubMenu(null);
+                    syncUi();
+                  }
+                }}
+              >
+                🔥 [R] 결의의 FIGHT 재창조 (공격!)
+              </button>
+            )}
+            <button
+              type="button"
+              className={styles.eCreateBtn}
+              disabled={(snap.eCreateLeft ?? 0) <= 0}
+              onClick={() => {
+                const b = battleRef.current;
+                if (!b) return;
+                if (createAuEmergencyItem(b)) {
+                  setSubMenu(null);
+                  syncUi();
+                } else {
+                  auAudio.sfx('glitch');
+                  b.message = '* 더 이상 결의의 조각을 생성할 수 없다! (남은 횟수 0)';
+                  syncUi();
+                }
+              }}
+            >
+              ✨ [E] 결의의 회복 아이템 생성 (+38HP · 남은 {snap.eCreateLeft ?? 0}회)
+            </button>
+          </div>
+        )}
+
         {snap.state === 'menu' && (
           <div className={styles.cmdRow}>
             {[
-              { id: 'fight', label: '⚔️ FIGHT' },
-              { id: 'act', label: '💬 ACT' },
-              { id: 'item', label: '🎒 ITEM' },
-              { id: 'mercy', label: '💛 MERCY' },
+              { id: 'fight', label: '⚔️ FIGHT', broken: Boolean(snap.brokenButtons?.fight) },
+              { id: 'act', label: '💬 ACT', broken: Boolean(snap.brokenButtons?.act) },
+              { id: 'item', label: '🎒 ITEM', broken: Boolean(snap.brokenButtons?.item) },
+              {
+                id: 'mercy',
+                label: activeBoss?.id === 'disbelief' ? '💛 MERCY' : '🚫 MERCY 불가',
+                broken: Boolean(snap.brokenButtons?.mercy),
+                noMercy: activeBoss?.id !== 'disbelief',
+              },
             ].map((btn, idx) => {
-              const active = (!subMenu && cmdIdx === idx) || subMenu === btn.id;
+              const active = !btn.broken && ((!subMenu && cmdIdx === idx) || subMenu === btn.id);
+              const allDeleted = Boolean(snap.brokenButtons?.fight && snap.brokenButtons?.mercy);
               return (
                 <button
                   key={btn.id}
                   type="button"
-                  className={`${styles.cmdBtn} ${active ? styles.cmdBtnActive : ''}`}
+                  className={`${styles.cmdBtn} ${active ? styles.cmdBtnActive : ''} ${btn.broken ? styles.brokenBtn : ''}`}
+                  style={!btn.broken && btn.noMercy ? { borderColor: '#7f1d1d', color: '#f87171', opacity: 0.78 } : undefined}
                   onMouseEnter={() => setCmdIdx(idx)}
                   onClick={() => {
                     setCmdIdx(idx);
+                    if (btn.broken) {
+                      const b = battleRef.current;
+                      auAudio.sfx('glitch');
+                      if (b) {
+                        b.message = allDeleted
+                          ? `* [${btn.id.toUpperCase()}] 버튼이 완전 삭제되었다!! [R] 키로 공격, [E] 키로 회복 아이템을 만들어라!`
+                          : `* [${btn.id.toUpperCase()}] 버튼이 적에게 파괴되었다! [E] 키로 결의의 회복 아이템을 만들어라!`;
+                        syncUi();
+                      }
+                      return;
+                    }
                     if (btn.id === 'fight') {
                       setSubMenu(null);
                       auAudio.sfx('menuSelect');
@@ -634,7 +927,7 @@ export default function AuSansPage({ playerName = '' }) {
                     }
                   }}
                 >
-                  {active ? '❤ ' : ''}{btn.label}
+                  {btn.broken ? `${allDeleted ? '❌' : '💥'} ${btn.id.toUpperCase()} ${allDeleted ? '삭제됨' : '파괴됨'}` : `${active ? '❤ ' : ''}${btn.label}`}
                 </button>
               );
             })}
@@ -675,6 +968,7 @@ export default function AuSansPage({ playerName = '' }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

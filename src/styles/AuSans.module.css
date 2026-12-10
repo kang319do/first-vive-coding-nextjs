@@ -4,7 +4,11 @@
   min-height: calc(100dvh - var(--site-nav-height));
   background: #000000;
   color: #ffffff;
-  font-family: 'Galmuri11', 'DungGeunMo', 'Courier New', monospace;
+  font-family: 'DungGeunMo', 'Galmuri11', 'Courier New', monospace;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+  font-smooth: never;
+  letter-spacing: 0.03em;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
@@ -163,6 +167,12 @@
   height: calc(100vh - var(--site-nav-height));
   height: calc(100dvh - var(--site-nav-height));
   background: #000000;
+  color: #ffffff;
+  font-family: 'DungGeunMo', 'Galmuri11', 'Courier New', monospace;
+  -webkit-font-smoothing: none;
+  -moz-osx-font-smoothing: grayscale;
+  font-smooth: never;
+  letter-spacing: 0.03em;
   overflow: hidden;
 }
 
@@ -288,6 +298,88 @@
 .cmdBtnActive {
   border-color: #fde047;
   color: #fde047;
+}
+
+.brokenBtn {
+  border-color: #991b1b;
+  border-style: dashed;
+  background: repeating-linear-gradient(
+    -45deg,
+    #180404,
+    #180404 6px,
+    #2d0808 6px,
+    #2d0808 12px
+  );
+  color: #f87171;
+  text-decoration: line-through;
+  opacity: 0.65;
+}
+
+.brokenBtn:hover {
+  border-color: #ef4444;
+  color: #fca5a5;
+}
+
+@keyframes eCreatePulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.55);
+    border-color: #fde047;
+  }
+  50% {
+    box-shadow: 0 0 12px 2px rgba(250, 204, 21, 0.85);
+    border-color: #ffffff;
+  }
+}
+
+.determRow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.rAttackBtn {
+  width: 100%;
+  padding: 9px 10px;
+  border: 3px solid #ef4444;
+  background: linear-gradient(90deg, #2b0606, #5c0d0d, #2b0606);
+  color: #fecaca;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: eCreatePulse 1.1s steps(2, end) infinite;
+}
+
+.rAttackBtn:hover {
+  border-color: #fde047;
+  background: #7f1d1d;
+  color: #ffffff;
+}
+
+.eCreateBtn {
+  width: 100%;
+  padding: 9px 12px;
+  border: 3px solid #fde047;
+  background: linear-gradient(90deg, #1e1b04, #3b2f06, #1e1b04);
+  color: #fef08a;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  animation: eCreatePulse 1.1s steps(2, end) infinite;
+}
+
+.eCreateBtn:hover:not(:disabled) {
+  background: #422006;
+  color: #ffffff;
+}
+
+.eCreateBtn:disabled {
+  animation: none;
+  border-color: #475569;
+  background: #0f172a;
+  color: #64748b;
+  cursor: not-allowed;
 }
 
 @media (max-width: 720px) {

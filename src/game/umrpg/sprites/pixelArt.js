@@ -1441,6 +1441,16 @@ function shadeHex(hex, delta) {
 function getSpriteCanvas(name, paletteKey, flipX = false, tintWhite = false) {
   const cacheKey = `hd3|${name}|${paletteKey}|${flipX ? 1 : 0}|${tintWhite ? 1 : 0}`;
   if (spriteCache.has(cacheKey)) return spriteCache.get(cacheKey);
+  // Prevent unbounded GPU canvas memory growth on mobile Safari / Android Chrome!
+  if (spriteCache.size > 160) {
+    const oldestKey = spriteCache.keys().next().value;
+    const oldestCv = spriteCache.get(oldestKey);
+    if (oldestCv) {
+      oldestCv.width = 0;
+      oldestCv.height = 0;
+    }
+    spriteCache.delete(oldestKey);
+  }
   const grid = SPRITES[name];
   const palette = PALETTES[paletteKey];
   if (!grid || !palette || typeof document === 'undefined') return null;

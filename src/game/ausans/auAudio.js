@@ -7,6 +7,163 @@
  *   더스트트러스트(Maniac's Revenge Bm 140BPM), 나이트메어(Black Apple Am 105BPM) 등 12종 + 페이즈 곡 수록!
  */
 
+export const AU_YOUTUBE_TRACKS = {
+  disbelief: {
+    videoId: 'TbLJOfDXuIc',
+    fallbackId: '1S3ekDrV9AM',
+    title: 'Interstellar Retribution (Disbelief Phase 1)',
+    artist: 'DBOYD / Kommisar',
+  },
+  last_breath: {
+    videoId: '78Lv0YHCf-c',
+    fallbackId: '9bEhMxWXO4M',
+    title: 'Not A Slacker Anymore (Last Breath P1)',
+    artist: 'Benlab',
+  },
+  last_breath_p2: {
+    videoId: 'nf0zINcwnZA',
+    fallbackId: '6C6yOKlhQik',
+    title: 'The Slaughter Continues (Last Breath P2)',
+    artist: 'Benlab',
+  },
+  last_breath_p3: {
+    videoId: 'Ki3wYxWlohk',
+    fallbackId: 'bL93BqtMMYk',
+    title: 'An Enigmatic Encounter (Last Breath P3)',
+    artist: 'Benlab',
+  },
+  bad_time_trio: {
+    videoId: 'oXmQ_4WKyP4',
+    fallbackId: 'lYTLhXTPM4s',
+    title: 'Triple The Threat (Bad Time Trio)',
+    artist: 'Nick Nitro',
+  },
+  ink: {
+    videoId: 'pJSmc19NSgI',
+    fallbackId: 'Kc8PrSwcHrY',
+    title: 'Tokyovania (Ink!Sans Theme)',
+    artist: 'SharaX Official',
+  },
+  fresh: {
+    videoId: 'ynanVVXQI-s',
+    fallbackId: 'IHiLZgtu5oY',
+    title: 'Fresh-alovania (Fresh!Sans Theme)',
+    artist: 'Underfresh OST',
+  },
+  dusttrust: {
+    videoId: 'XZf_u-IwZWI',
+    fallbackId: 'LxZoDPtzL6M',
+    title: "Maniac's Revenge (Dusttrust OST)",
+    artist: 'DustSwap Archive',
+  },
+  dustdust: {
+    videoId: 'XMdd463dPwg',
+    fallbackId: 'XMdd463dPwg',
+    title: 'OMNICIDE (DustDust!Sans Theme)',
+    artist: 'Pump_Trickster',
+  },
+  error: {
+    videoId: '9uqlQH96-tE',
+    fallbackId: '9uqlQH96-tE',
+    title: 'ERRORLOVANIA (Error!Sans Theme)',
+    artist: 'Jeffrey Watkins',
+  },
+  error_p3: {
+    videoId: '9uqlQH96-tE',
+    fallbackId: 'ImPl082vsIk',
+    title: 'ERRORLOVANIA — Anti-Void Phase 3',
+    artist: 'Jeffrey Watkins',
+  },
+  fatal_error: {
+    videoId: 'ImPl082vsIk',
+    fallbackId: 'u7TYaQ4XeoI',
+    title: 'SEG_FAULT (Fatal Error Theme)',
+    artist: 'NyxTheShield OFFICIAL',
+  },
+  swap: {
+    videoId: 'hZQ09EzyMQA',
+    fallbackId: 'J1kR9Ku1ZHs',
+    title: 'Mweh Heh Heh! (Underswap Sans OST)',
+    artist: 'Underswap OST',
+  },
+  nightmare: {
+    videoId: '3m-tgBDz7Aw',
+    fallbackId: '3m-tgBDz7Aw',
+    title: 'Black Apple (Nightmare!Sans Theme)',
+    artist: 'NyxTheShield',
+  },
+  dream: {
+    videoId: 'lFKpn02yHRI',
+    fallbackId: 'lFKpn02yHRI',
+    title: 'Wistfully (Dream!Sans Theme)',
+    artist: 'NyxTheShield OFFICIAL',
+  },
+  hacker: {
+    videoId: 'NAuoFRlO42w',
+    fallbackId: 'hChKGyT4qYk',
+    title: "Now You'll Never Leave (VHS/Hacker Sans)",
+    artist: 'Iamaboss0',
+  },
+  cross: {
+    videoId: '-4pzcxZ-6ws',
+    fallbackId: 'JhUwhecRs0g',
+    title: 'Cross Theme / Overwrite (X-Tale OST)',
+    artist: 'NyxTheShield OFFICIAL',
+  },
+  killer: {
+    videoId: 'IvF0klkEBpY',
+    fallbackId: 'MdmMvCx9_zc',
+    title: 'Lethal Deal (Killer!Sans Theme)',
+    artist: 'Something New OST',
+  },
+  dust: {
+    videoId: 'nMw-yTF34B0',
+    fallbackId: '2BiKWrHYd-A',
+    title: 'The Murder (Dusttale OST)',
+    artist: 'kartrina 130',
+  },
+  horror: {
+    videoId: 'knmNh84dUv0',
+    fallbackId: '25G-QBkuQ-8',
+    title: 'Horrorlovania (Horrortale OST)',
+    artist: 'MrSebas25',
+  },
+  fell: {
+    videoId: 'VPkwH7URP-E',
+    fallbackId: '8cmwXvHwwIU',
+    title: 'M.E.G.A.L.O.V.A.N.I.A V2 (Underfell)',
+    artist: 'Nick Nitro',
+  },
+  epic: {
+    videoId: 'Xilin4j_TAA',
+    fallbackId: 'iFb_0wL_LNo',
+    title: 'Casualty Reborn (Epic!Sans Theme)',
+    artist: 'FrostFM',
+  },
+  error404: {
+    videoId: 'Rd6poLxcMTw',
+    fallbackId: 'R4dQYGLjHEA',
+    title: 'Distortion (Error!404 Theme)',
+    artist: 'Jinify Original',
+  },
+  reaper: {
+    videoId: 'Irfv2lwbs2k',
+    fallbackId: 'c7ys_b3sM8w',
+    title: 'Decay (Reaper!Sans Theme)',
+    artist: 'xXtha Original',
+  },
+};
+
+export function getAuTrackKey(bossId, phase = 0) {
+  if (bossId === 'last_breath') {
+    return phase >= 2 ? 'last_breath_p3' : phase === 1 ? 'last_breath_p2' : 'last_breath';
+  }
+  if (bossId === 'error' && phase >= 2) {
+    return 'error_p3';
+  }
+  return bossId;
+}
+
 const NOTE_FREQ = (() => {
   const sharp = ['C', 'Cs', 'D', 'Ds', 'E', 'F', 'Fs', 'G', 'Gs', 'A', 'As', 'B'];
   const flat = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -22,36 +179,40 @@ const NOTE_FREQ = (() => {
 })();
 
 const AU_THEMES = {
-  // 1. 불신 파피루스 — Interstellar Retribution (G# minor, 144 BPM · 6-5-6-676-6-6 / 4-8-7-6-7-6 / 5-8-8-7-6 모티프!)
+  // 1. 불신 파피루스 — Interstellar Retribution (G# minor, 144 BPM · A절 6-5-6-676 + B절 영웅적 본트루슬 클라이맥스!)
   disbelief: {
     bpm: 144,
     stepsPerBeat: 4,
     leadInst: 'guitar_sq',
-    harmInst: 'bell',
+    harmInst: 'grand_piano',
     lead: [
-      // Phrase 1: G# minor iconic Interstellar Retribution motif (6-5-6-6-7-6-6-6)
       'Gs5', null, 'Fs5', null, 'Gs5', null, 'Gs5', 'As5', 'Gs5', null, 'Gs5', null, 'Gs5', null, null, null,
-      // Phrase 2: (4-8-7-6-7-6)
       'E5', null, 'B5', null, 'As5', null, 'Gs5', null, 'As5', null, 'Gs5', null, 'Fs5', null, null, null,
-      // Phrase 3: (5-8-8-7-6) + Bonetrousle heroic turn
       'Fs5', null, 'B5', null, 'B5', null, 'As5', null, 'Gs5', null, 'Fs5', 'Gs5', 'As5', null, 'Ds5', null,
-      // Phrase 4: High dramatic G#m answer (3-8-7-6-7-6 / 6-6-6-5-5-6)
       'Ds5', null, 'B5', null, 'As5', null, 'Gs5', 'As5', 'Gs5', null, 'Gs5', 'Fs5', 'Fs5', 'Gs5', 'Fs5', null,
+      'Gs5', 'As5', 'B5', null, 'Cs6', null, 'B5', null, 'As5', null, 'Gs5', 'Fs5', 'Gs5', null, 'Ds5', null,
+      'E5', 'Fs5', 'Gs5', null, 'B5', null, 'As5', null, 'Gs5', 'Fs5', 'E5', 'Ds5', 'Fs5', null, null, null,
+      'Fs5', 'Gs5', 'As5', null, 'B5', null, 'Cs6', null, 'Ds6', null, 'Cs6', 'B5', 'As5', null, 'Gs5', null,
+      'B5', 'As5', 'Gs5', 'Fs5', 'Gs5', 'As5', 'B5', 'Cs6', 'Ds6', null, 'As5', null, 'Gs5', null, null, null,
     ],
     harmony: [
       'Ds5', null, 'Cs5', null, 'Ds5', null, 'Ds5', null, 'Ds5', null, 'B4', null, 'Ds5', null, null, null,
       'B4', null, 'Gs5', null, 'Fs5', null, 'E5', null, 'Fs5', null, 'Ds5', null, 'Cs5', null, null, null,
       'Cs5', null, 'Fs5', null, 'Fs5', null, 'E5', null, 'Ds5', null, 'Cs5', null, 'Fs5', null, 'B4', null,
       'B4', null, 'Gs5', null, 'Fs5', null, 'E5', null, 'Ds5', null, 'Ds5', null, 'Cs5', null, 'B4', null,
+      'Ds5', null, 'Gs5', null, 'As5', null, 'Gs5', null, 'Fs5', null, 'Ds5', null, 'B4', null, 'Ds5', null,
+      'B4', null, 'E5', null, 'Gs5', null, 'Fs5', null, 'E5', null, 'B4', null, 'Cs5', null, 'Ds5', null,
+      'Cs5', null, 'Fs5', null, 'Gs5', null, 'As5', null, 'B5', null, 'As5', null, 'Fs5', null, 'Ds5', null,
+      'Gs5', null, 'Ds5', null, 'E5', null, 'Fs5', null, 'As5', null, 'Fs5', null, 'Ds5', null, null, null,
     ],
     arp: ['Gs3', 'B3', 'Ds4', 'Gs4', 'E3', 'Gs3', 'B3', 'E4', 'Fs3', 'As3', 'Cs4', 'Fs4', 'Ds3', 'Fs3', 'As3', 'Ds4'],
     bass: ['Gs2', null, 'Gs2', 'Ds3', 'E2', null, 'E2', 'B2', 'Fs2', null, 'Fs2', 'Cs3', 'Ds2', 'Ds2', 'Fs2', 'Gs2'],
     drums: ['K', 'H', 'H', 'H', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'H', 'S', 'H', 'K', 'O'],
   },
 
-  // 2A. 라스트 브레스 Phase 1 — Not A Slacker Anymore (D minor, 134 BPM · 정통 메갈로 16분음표 리프!)
+  // 2A. 라스트 브레스 Phase 1 — Not A Slacker Anymore (D minor, 136 BPM · 정통 메갈로 A+B절!)
   last_breath: {
-    bpm: 134,
+    bpm: 136,
     stepsPerBeat: 4,
     leadInst: 'guitar_sq',
     harmInst: 'chip_sq',
@@ -60,112 +221,144 @@ const AU_THEMES = {
       'C4', 'C4', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
       'B3', 'B3', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
       'Bb3', 'Bb3', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'F5', null, 'F5', 'F5', null, 'F5', null, 'F5', 'D5', null, 'D5', null, null, null, null, null,
+      'F5', null, 'F5', 'F5', null, 'G5', null, 'Gs5', 'G5', 'F5', 'D5', 'F5', 'G5', null, null, null,
+      'F5', null, 'F5', 'F5', null, 'G5', null, 'Gs5', null, 'A5', null, 'C6', null, 'A5', null, null,
+      'D6', null, 'D6', null, 'D6', 'A5', 'D6', 'C6', null, 'A5', null, 'G5', 'F5', 'D5', 'F5', 'G5',
     ],
     harmony: [
       'D5', 'D5', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
       'C5', 'C5', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
       'B4', 'B4', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
       'Bb4', 'Bb4', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
+      'A4', null, 'A4', 'A4', null, 'A4', null, 'A4', 'F4', null, 'F4', null, 'A4', null, 'D5', null,
+      'C5', null, 'C5', 'C5', null, 'D5', null, 'Ds5', 'D5', 'C5', 'A4', 'C5', 'D5', null, null, null,
+      'Bb4', null, 'Bb4', 'Bb4', null, 'C5', null, 'Cs5', null, 'D5', null, 'F5', null, 'D5', null, null,
+      'A5', null, 'A5', null, 'A5', 'F5', 'A5', 'G5', null, 'E5', null, 'D5', 'C5', 'A4', 'C5', 'E5',
     ],
     arp: ['D3', 'A3', 'F3', 'A3', 'C3', 'G3', 'E3', 'G3', 'B2', 'G3', 'D3', 'G3', 'Bb2', 'F3', 'D3', 'F3'],
     bass: ['D2', null, 'D2', null, 'C2', null, 'C2', null, 'B1', null, 'B1', null, 'Bb1', null, 'A1', null],
     drums: ['K', null, 'H', null, 'S', null, 'H', 'K', 'K', null, 'H', null, 'S', null, 'K', 'H'],
   },
 
-  // 2B. 라스트 브레스 Phase 2 — The Slaughter Continues (A minor, 152 BPM · 비장한 Am 오르간·기타!)
+  // 2B. 라스트 브레스 Phase 2 — The Slaughter Continues (F# minor, 155 BPM · 원곡 키/템포 강렬한 오르간+오버드라이브 기타!)
   last_breath_p2: {
-    bpm: 152,
+    bpm: 155,
     stepsPerBeat: 4,
-    leadInst: 'organ_lead',
-    harmInst: 'guitar_sq',
+    leadInst: 'metal_saw',
+    harmInst: 'organ_lead',
     lead: [
-      'A4', 'A4', 'A5', null, 'E5', null, null, 'Ds5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5',
-      'G4', 'G4', 'A5', null, 'E5', null, null, 'Ds5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5',
-      'F4', 'F4', 'A5', null, 'E5', null, 'G5', 'F5', 'E5', 'D5', 'C5', 'B4', 'C5', 'D5', 'E5', null,
-      'E5', null, 'A5', null, 'B5', 'C6', 'B5', 'A5', 'Gs5', null, 'E5', null, 'B5', null, 'Gs5', null,
+      'Fs4', 'Fs4', 'Fs5', null, 'Cs5', null, null, 'C5', null, 'B4', null, 'A4', null, 'Fs4', 'A4', 'B4',
+      'E4', 'E4', 'Fs5', null, 'Cs5', null, null, 'C5', null, 'B4', null, 'A4', null, 'Fs4', 'A4', 'B4',
+      'D4', 'D4', 'Fs5', null, 'Cs5', null, 'E5', 'D5', 'Cs5', 'B4', 'A4', 'Gs4', 'A4', 'B4', 'Cs5', null,
+      'Cs5', null, 'Fs5', null, 'Gs5', 'A5', 'Gs5', 'Fs5', 'F5', null, 'Cs5', null, 'Gs5', null, 'F5', null,
+      'Fs5', null, 'A5', null, 'Cs6', null, 'B5', 'A5', 'Gs5', null, 'Fs5', null, 'E5', 'Fs5', 'Gs5', null,
+      'A5', null, 'Gs5', null, 'Fs5', null, 'E5', 'D5', 'Cs5', null, 'B4', 'Cs5', 'D5', 'E5', 'Fs5', null,
+      'D5', 'Fs5', 'A5', 'D6', 'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'A5', 'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'E5',
+      'Cs6', null, 'B5', null, 'A5', 'Gs5', 'Fs5', 'F5', 'Cs5', 'F5', 'Gs5', 'B5', 'Cs6', null, null, null,
     ],
     harmony: [
-      'E4', null, 'C5', null, 'B4', null, 'A4', null, 'A4', null, 'E4', null, 'C5', null, 'B4', null,
-      'D4', null, 'B4', null, 'A4', null, 'G4', null, 'G4', null, 'D4', null, 'B4', null, 'A4', null,
-      'C4', null, 'A4', null, 'G4', null, 'F4', null, 'E4', null, 'A4', null, 'G4', null, 'E4', null,
-      'B4', null, 'E5', null, 'Gs5', null, 'E5', null, 'E5', null, 'B4', null, 'Gs4', null, 'E4', null,
+      'Cs5', null, 'A4', null, 'Gs4', null, 'Fs4', null, 'Fs4', null, 'Cs4', null, 'A4', null, 'Gs4', null,
+      'B4', null, 'Gs4', null, 'Fs4', null, 'E4', null, 'E4', null, 'B3', null, 'Gs4', null, 'Fs4', null,
+      'A4', null, 'Fs4', null, 'E4', null, 'D4', null, 'Cs4', null, 'Fs4', null, 'E4', null, 'Cs4', null,
+      'Gs4', null, 'Cs5', null, 'F5', null, 'Cs5', null, 'Cs5', null, 'Gs4', null, 'F4', null, 'Cs4', null,
+      'Cs5', null, 'Fs5', null, 'A5', null, 'Gs5', null, 'E5', null, 'Cs5', null, 'B4', null, 'E5', null,
+      'Fs5', null, 'E5', null, 'D5', null, 'B4', null, 'A4', null, 'Gs4', null, 'B4', null, 'Cs5', null,
+      'A4', null, 'D5', null, 'Fs5', null, 'E5', null, 'Cs5', null, 'Fs5', null, 'E5', null, 'Cs5', null,
+      'Gs5', null, 'F5', null, 'Cs5', null, 'B4', null, 'Gs4', null, 'Cs5', null, 'F5', null, null, null,
     ],
-    arp: ['A3', 'C4', 'E4', 'A4', 'G3', 'B3', 'D4', 'G4', 'F3', 'A3', 'C4', 'F4', 'E3', 'Gs3', 'B3', 'E4'],
-    bass: ['A2', 'A2', 'A3', 'A2', 'G2', 'G2', 'G3', 'G2', 'F2', 'F2', 'F3', 'F2', 'E2', 'E2', 'E3', 'E2'],
+    arp: ['Fs3', 'A3', 'Cs4', 'Fs4', 'E3', 'Gs3', 'B3', 'E4', 'D3', 'Fs3', 'A3', 'D4', 'Cs3', 'F3', 'Gs3', 'Cs4'],
+    bass: ['Fs2', 'Fs2', 'Fs3', 'Fs2', 'E2', 'E2', 'E3', 'E2', 'D2', 'D2', 'D3', 'D2', 'Cs2', 'Cs2', 'Cs3', 'Cs2'],
     drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'K', 'S', 'K', 'S', 'O'],
   },
 
-  // 2C. 라스트 브레스 Phase 3 — An Enigmatic Encounter (C minor, 164 BPM · 가스터 4음 테마 + 광폭 16분음표!)
+  // 2C. 라스트 브레스 Phase 3 — An Enigmatic Encounter (A minor, 158 BPM · 원곡 Am-F-E-G 진행 + 가스터 4음 + 피아노·기타 결전!)
   last_breath_p3: {
-    bpm: 164,
+    bpm: 158,
     stepsPerBeat: 4,
-    leadInst: 'organ_lead',
-    harmInst: 'metal_saw',
+    leadInst: 'metal_saw',
+    harmInst: 'grand_piano',
     lead: [
-      // Haunting Gaster's Theme 4-note motif in C minor (C-D-Eb-C / G-F-Eb-D)
-      'C5', 'D5', 'Eb5', 'C5', 'C5', 'D5', 'Eb5', 'G5', 'Ab5', 'G5', 'F5', 'Eb5', 'D5', 'C5', 'B4', 'G4',
-      'C5', 'C5', 'C6', null, 'G5', null, 'Fs5', null, 'F5', null, 'Eb5', null, 'C5', 'Eb5', 'F5', null,
-      'Ab5', 'G5', 'F5', 'Eb5', 'F5', 'G5', 'Ab5', 'Bb5', 'C6', 'Bb5', 'Ab5', 'G5', 'F5', 'Eb5', 'D5', 'C5',
-      'G5', 'Fs5', 'G5', 'C6', 'B5', 'C6', 'D6', 'Eb6', 'D6', 'C6', 'B5', 'G5', 'C6', null, 'G5', null,
+      'A4', 'B4', 'C5', 'A4', 'A4', 'B4', 'C5', 'E5', 'F5', 'E5', 'D5', 'C5', 'B4', 'A4', 'Gs4', 'E4',
+      'A4', 'A4', 'A5', null, 'E5', null, 'Ds5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5', null,
+      'F5', 'E5', 'D5', 'C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'G5', 'F5', 'E5', 'D5', 'C5', 'B4', 'A4',
+      'E5', 'Ds5', 'E5', 'A5', 'Gs5', 'A5', 'B5', 'C6', 'B5', 'A5', 'Gs5', 'E5', 'A5', null, 'E5', null,
+      'A5', null, 'E5', null, 'F5', 'E5', 'D5', 'C5', 'B4', 'C5', 'D5', 'E5', 'C5', null, 'A4', null,
+      'F5', null, 'C5', null, 'D5', 'C5', 'B4', 'A4', 'G4', 'A4', 'B4', 'C5', 'D5', null, 'G5', null,
+      'A5', 'B5', 'C6', 'A5', 'F5', 'G5', 'A5', 'F5', 'E5', 'Gs5', 'B5', 'E6', 'D6', 'C6', 'B5', 'A5',
+      'Gs5', 'A5', 'B5', 'Gs5', 'E5', 'Gs5', 'B5', 'E6', 'A5', null, 'E5', null, 'A5', null, null, null,
     ],
     harmony: [
-      'C4', 'D4', 'Eb4', 'C4', 'Ab3', 'Bb3', 'C4', 'Ab3', 'F3', 'G3', 'Ab3', 'F3', 'G3', 'A3', 'B3', 'G3',
-      'G4', 'G4', 'G5', null, 'Eb5', null, 'D5', null, 'C5', null, 'Bb4', null, 'G4', 'Bb4', 'C5', null,
-      'Eb5', null, 'C5', null, 'D5', null, 'Eb5', null, 'Ab5', null, 'F5', null, 'D5', null, 'B4', null,
-      'D5', null, 'G5', null, 'G5', null, 'B5', null, 'G5', null, 'D5', null, 'G5', null, 'B4', null,
+      'A3', 'B3', 'C4', 'A3', 'F3', 'G3', 'A3', 'F3', 'D3', 'E3', 'F3', 'D3', 'E3', 'Fs3', 'Gs3', 'E3',
+      'E4', 'E4', 'E5', null, 'C5', null, 'B4', null, 'A4', null, 'G4', null, 'E4', 'G4', 'A4', null,
+      'C5', null, 'A4', null, 'B4', null, 'C5', null, 'F5', null, 'D5', null, 'B4', null, 'Gs4', null,
+      'B4', null, 'E5', null, 'E5', null, 'Gs5', null, 'E5', null, 'B4', null, 'E5', null, 'Gs4', null,
+      'C5', null, 'A4', null, 'A4', null, 'F4', null, 'Gs4', null, 'E4', null, 'A4', null, 'E4', null,
+      'A4', null, 'F4', null, 'F4', null, 'D4', null, 'G4', null, 'B4', null, 'B4', null, 'D5', null,
+      'E5', null, 'A5', null, 'C5', null, 'F5', null, 'B4', null, 'E5', null, 'Gs5', null, 'E5', null,
+      'E5', null, 'B4', null, 'Gs4', null, 'B4', null, 'C5', null, 'A4', null, 'E5', null, null, null,
     ],
-    arp: ['C4', 'Eb4', 'G4', 'C5', 'Ab3', 'C4', 'Eb4', 'Ab4', 'F3', 'Ab3', 'C4', 'F4', 'G3', 'B3', 'D4', 'G4'],
-    bass: ['C2', 'C3', 'C2', 'C3', 'Ab2', 'Ab2', 'F2', 'F2', 'G2', 'G3', 'G2', 'G3', 'C2', 'G2', 'B2', 'G2'],
+    arp: ['A3', 'C4', 'E4', 'A4', 'F3', 'A3', 'C4', 'F4', 'E3', 'Gs3', 'B3', 'E4', 'G3', 'B3', 'D4', 'G4'],
+    bass: ['A2', 'A3', 'A2', 'A3', 'F2', 'F2', 'F3', 'F2', 'E2', 'E3', 'E2', 'E3', 'G2', 'G2', 'B2', 'G2'],
     drums: ['K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'S', 'S', 'K', 'O'],
   },
 
-  // 3. 배드 타임 트리오 — Triple The Threat (C# minor, 140 BPM · 메갈로 + 스왑 본트루슬 + 시프트 차라 3인 메들리!)
+  // 3. 배드 타임 트리오 — Triple The Threat (C# minor, 140 BPM · 메갈로바니아 + 스왑 파피루스 본트루슬 + 차라 스트라이크 백 3중 매시업!)
   bad_time_trio: {
     bpm: 140,
     stepsPerBeat: 4,
     leadInst: 'guitar_sq',
     harmInst: 'chip_sq',
     lead: [
-      // Bar 1: Classic Sans (Megalovania in C# minor!)
       'Cs4', 'Cs4', 'Cs5', null, 'Gs4', null, null, 'G4', null, 'Fs4', null, 'E4', null, 'Cs4', 'E4', 'Fs4',
-      // Bar 2: Continuation in B -> A
       'B3', 'B3', 'Cs5', null, 'Gs4', null, null, 'G4', null, 'Fs4', null, 'E4', null, 'Cs4', 'E4', 'Fs4',
-      // Bar 3: Underswap Sans (Bonetrousle / Mweh Heh Heh motif in C# minor!)
       'Gs5', null, 'Gs5', 'Fs5', 'E5', 'Ds5', 'E5', 'Fs5', 'Gs5', null, 'A5', null, 'Gs5', 'Fs5', 'E5', null,
-      // Bar 4: Storyshift Chara (Sharp high harpsichord-synth slash run!)
       'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'E5', 'Ds5', 'Cs5', 'Ds5', 'E5', 'Fs5', 'Gs5', 'A5', 'Gs5', 'Fs5', 'Ds5',
+      'Cs5', null, 'E5', 'Cs5', 'Fs5', null, 'G5', 'Fs5', 'E5', 'Cs5', 'B4', 'Cs5', 'E5', null, 'Gs5', null,
+      'A5', 'Gs5', 'Fs5', 'E5', 'Ds5', 'Cs5', 'B4', 'Gs4', 'Fs4', 'Gs4', 'A4', 'B4', 'Cs5', null, 'Ds5', null,
+      'Cs6', null, 'B5', 'A5', 'Gs5', null, 'Fs5', 'E5', 'Fs5', 'Gs5', 'A5', 'B5', 'Cs6', null, 'Gs5', null,
+      'E6', 'Ds6', 'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'E5', 'Ds5', 'E5', 'Fs5', 'Gs5', 'Cs6', null, null, null,
     ],
     harmony: [
       'Cs5', 'Cs5', 'Cs6', null, 'Gs5', null, null, 'G5', null, 'Fs5', null, 'E5', null, 'Cs5', 'E5', 'Fs5',
       'B4', 'B4', 'Cs6', null, 'Gs5', null, null, 'G5', null, 'Fs5', null, 'E5', null, 'Cs5', 'E5', 'Fs5',
       'E5', null, 'E5', null, 'Cs5', null, 'Ds5', null, 'E5', null, 'Fs5', null, 'E5', null, 'Cs5', null,
       'Gs5', null, 'E5', null, 'Cs5', null, 'B4', null, 'B4', null, 'Ds5', null, 'Fs5', null, 'B4', null,
+      'Gs4', null, 'Cs5', null, 'Ds5', null, 'E5', null, 'Cs5', null, 'Gs4', null, 'B4', null, 'E5', null,
+      'Fs5', null, 'Ds5', null, 'B4', null, 'Gs4', null, 'Ds4', null, 'Fs4', null, 'Gs4', null, 'B4', null,
+      'E5', null, 'Cs5', null, 'Ds5', null, 'E5', null, 'Cs5', null, 'Fs5', null, 'E5', null, 'Ds5', null,
+      'Gs5', null, 'E5', null, 'Cs5', null, 'B4', null, 'Gs4', null, 'B4', null, 'Gs5', null, null, null,
     ],
     arp: ['Cs4', 'E4', 'Gs4', 'Cs5', 'B3', 'Ds4', 'Fs4', 'B4', 'A3', 'Cs4', 'E4', 'A4', 'Gs3', 'C4', 'Ds4', 'Gs4'],
     bass: ['Cs2', 'Cs3', 'Cs2', 'Cs3', 'B1', 'B2', 'B1', 'B2', 'A1', 'A2', 'A1', 'A2', 'Gs1', 'Gs2', 'Gs1', 'Ds2'],
     drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'K', 'K', 'H', 'S', 'K', 'K', 'S', 'S', 'O'],
   },
 
-  // 4. 잉크 샌즈 — Tokyovania (D# minor / D minor, 186 BPM · SharaX 정통 D4-D4-D5-A4-G#4-G4-F4-D4-F4-G4 → C#4-C#4-D5!)
+  // 4. 잉크 샌즈 — Tokyovania (D minor, 186 BPM · SharaX 정통 A절 메갈로 + B절 일렉트로 도쿄바니아 드롭!)
   ink: {
     bpm: 186,
     stepsPerBeat: 2,
     leadInst: 'chip_sq',
     harmInst: 'bell',
     lead: [
-      // Exact SharaX Tokyovania Phrase 1 (D minor / bright electro)
       'D5', 'D5', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
-      // Exact SharaX Tokyovania Phrase 2 (C#4 shift!)
       'Cs5', 'Cs5', 'D6', null, 'A5', null, null, 'Gs5', null, 'G5', null, 'F5', null, 'D5', 'F5', 'G5',
-      // Phrase 3: SharaX soaring electro-strings chorus!
       'C5', 'C5', 'D6', null, 'A5', null, 'Bb5', 'A5', 'G5', null, 'F5', 'E5', 'F5', null, 'A5', null,
       'Bb5', 'A5', 'G5', 'F5', 'E5', 'F5', 'G5', 'A5', 'D6', null, 'C6', 'Bb5', 'A5', null, 'E5', null,
+      'F5', null, 'F5', 'F5', null, 'F5', null, 'F5', 'D5', null, 'D5', 'F5', 'G5', 'A5', 'Bb5', 'A5',
+      'G5', null, 'G5', 'A5', null, 'Bb5', null, 'A5', 'G5', 'F5', 'E5', 'F5', 'G5', null, 'A5', null,
+      'D6', 'C6', 'Bb5', 'A5', 'Bb5', 'A5', 'G5', 'F5', 'G5', 'F5', 'E5', 'D5', 'E5', 'F5', 'G5', 'A5',
+      'D6', null, 'A5', null, 'F6', 'E6', 'D6', 'C6', 'D6', null, 'A5', null, 'D6', null, null, null,
     ],
     harmony: [
       'A4', null, 'F5', null, 'E5', null, 'D5', null, 'D5', null, 'C5', null, 'A4', null, 'C5', null,
       'A4', null, 'E5', null, 'Cs5', null, 'A4', null, 'G4', null, 'A4', null, 'Cs5', null, 'E5', null,
       'G4', null, 'A5', null, 'F5', null, 'G5', null, 'E5', null, 'D5', null, 'C5', null, 'F5', null,
       'G5', null, 'F5', null, 'Cs5', null, 'E5', null, 'A5', null, 'G5', null, 'F5', null, 'Cs5', null,
+      'D5', null, 'A5', null, 'F5', null, 'D5', null, 'Bb4', null, 'F5', null, 'D5', null, 'F5', null,
+      'C5', null, 'G5', null, 'E5', null, 'C5', null, 'A4', null, 'E5', null, 'Cs5', null, 'A4', null,
+      'Bb4', null, 'F5', null, 'D5', null, 'Bb4', null, 'C5', null, 'G5', null, 'E5', null, 'C5', null,
+      'A5', null, 'F5', null, 'D5', null, 'A4', null, 'A5', null, 'F5', null, 'D5', null, null, null,
     ],
     arp: ['D4', 'F4', 'A4', 'D5', 'Cs4', 'E4', 'A4', 'Cs5', 'C4', 'E4', 'G4', 'C5', 'Bb3', 'D4', 'F4', 'A4'],
     bass: ['D2', 'D3', 'D2', 'F2', 'Cs2', 'Cs3', 'Cs2', 'E2', 'C2', 'C3', 'C2', 'G2', 'Bb2', 'Bb2', 'A2', 'E2'],
@@ -385,6 +578,287 @@ const AU_THEMES = {
     bass: ['G2', 'G3', 'D3', 'G2', 'E2', 'E3', 'B2', 'E2', 'C2', 'C3', 'G2', 'C2', 'D2', 'D3', 'A2', 'D2'],
     drums: ['K', 'H', 'S', 'H', 'K', 'H', 'S', 'H', 'K', 'H', 'S', 'K', 'K', 'H', 'S', 'O'],
   },
+
+  // 13. 해커 샌즈 — CODE_BREAKER.exe / Hackerlovania (E minor, 152 BPM · 사이버펑크 칩튠 + 글리치합 + 신스웨이브!)
+  hacker: {
+    bpm: 152,
+    stepsPerBeat: 4,
+    leadInst: 'chip_sq',
+    harmInst: 'metal_saw',
+    glitchChance: 0.14,
+    lead: [
+      'E4', 'E4', 'E5', null, 'B4', null, null, 'Bb4', null, 'A4', null, 'G4', null, 'E4', 'G4', 'A4',
+      'D4', 'D4', 'E5', null, 'B4', null, null, 'Bb4', null, 'A4', null, 'G4', null, 'E4', 'G4', 'A4',
+      'C4', 'C4', 'E5', null, 'B4', null, 'D5', 'C5', 'B4', 'A4', 'G4', 'Fs4', 'G4', 'A4', 'B4', null,
+      'B4', 'C5', 'D5', 'E5', 'Fs5', 'G5', 'Fs5', 'E5', 'Ds5', null, 'B4', null, 'Fs5', null, 'Ds5', null,
+      'E5', 'G5', 'B5', 'E6', 'D6', 'B5', 'A5', 'G5', 'Fs5', 'G5', 'A5', 'B5', 'G5', null, 'E5', null,
+      'C5', 'E5', 'G5', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'E5', 'Fs5', 'G5', 'A5', 'B5', null, 'G5', null,
+      'A5', 'G5', 'Fs5', 'E5', 'Ds5', 'E5', 'Fs5', 'G5', 'A5', 'B5', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'E5',
+      'B5', null, 'Fs5', null, 'Ds5', 'Fs5', 'B5', 'Ds6', 'E6', null, 'B5', null, 'E6', null, null, null,
+    ],
+    harmony: [
+      'B4', null, 'G5', null, 'Fs5', null, 'E5', null, 'D5', null, 'C5', null, 'B4', null, 'D5', null,
+      'A4', null, 'G5', null, 'Fs5', null, 'E5', null, 'D5', null, 'C5', null, 'B4', null, 'D5', null,
+      'G4', null, 'C5', null, 'E5', null, 'C5', null, 'B4', null, 'E5', null, 'D5', null, 'B4', null,
+      'Fs4', null, 'B4', null, 'Ds5', null, 'B4', null, 'B4', null, 'Fs4', null, 'Ds4', null, 'B3', null,
+      'G5', null, 'E5', null, 'B4', null, 'E5', null, 'D5', null, 'B4', null, 'G4', null, 'B4', null,
+      'E5', null, 'C5', null, 'G4', null, 'C5', null, 'A4', null, 'D5', null, 'Fs5', null, 'D5', null,
+      'C5', null, 'A4', null, 'B4', null, 'G4', null, 'A4', null, 'Fs4', null, 'G4', null, 'E4', null,
+      'Fs5', null, 'Ds5', null, 'B4', null, 'Fs4', null, 'G5', null, 'E5', null, 'B5', null, null, null,
+    ],
+    arp: ['E3', 'G3', 'B3', 'E4', 'D3', 'Fs3', 'A3', 'D4', 'C3', 'E3', 'G3', 'C4', 'B2', 'Ds3', 'Fs3', 'B3'],
+    bass: ['E2', 'E2', 'E3', 'E2', 'D2', 'D2', 'D3', 'D2', 'C2', 'C2', 'C3', 'C2', 'B1', 'B1', 'Fs2', 'B2'],
+    drums: ['K', 'H', 'S', 'K', 'K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'S', 'S', 'O'],
+  },
+
+  // 14. 크로스 샌즈 — The X-Event / Overwrite (F# minor, 156 BPM · 웅장한 피아노 + 오버드라이브 기타!)
+  cross: {
+    bpm: 156,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'grand_piano',
+    lead: [
+      'Fs5', null, 'Cs5', null, 'D5', 'E5', 'Fs5', 'A5', 'Gs5', null, 'E5', null, 'Cs5', null, 'B4', null,
+      'Fs5', 'Fs5', 'Fs6', null, 'Cs6', null, 'C6', 'B5', 'A5', 'Gs5', 'Fs5', 'E5', 'Fs5', 'A5', 'B5', null,
+      'D5', null, 'Fs5', 'A5', 'B5', 'A5', 'Gs5', 'Fs5', 'E5', null, 'Gs5', 'B5', 'Cs6', null, 'B5', 'A5',
+      'Gs5', 'Fs5', 'F5', 'Gs5', 'Cs6', null, 'B5', 'A5', 'Gs5', null, 'F5', null, 'Cs5', null, null, null,
+      'Fs5', 'Gs5', 'A5', 'B5', 'Cs6', null, 'A5', null, 'D6', 'Cs6', 'B5', 'A5', 'Gs5', null, 'E5', null,
+      'A5', 'Gs5', 'Fs5', 'E5', 'D5', 'E5', 'Fs5', 'A5', 'B5', null, 'Cs6', null, 'D6', null, 'Cs6', null,
+      'Fs6', null, 'E6', 'D6', 'Cs6', 'B5', 'A5', 'Gs5', 'A5', 'B5', 'Cs6', 'D6', 'Cs6', null, 'A5', null,
+      'Gs5', 'A5', 'B5', 'Cs6', 'F6', null, 'Cs6', null, 'Fs6', null, 'Cs6', null, 'Fs6', null, null, null,
+    ],
+    harmony: [
+      'Cs5', null, 'A4', null, 'B4', null, 'Cs5', null, 'E5', null, 'B4', null, 'Gs4', null, 'E4', null,
+      'A4', null, 'Cs5', null, 'Fs5', null, 'E5', null, 'Cs5', null, 'A4', null, 'Cs5', null, 'E5', null,
+      'A4', null, 'D5', null, 'Fs5', null, 'D5', null, 'B4', null, 'E5', null, 'Gs5', null, 'E5', null,
+      'Cs5', null, 'Gs5', null, 'F5', null, 'Cs5', null, 'B4', null, 'Gs4', null, 'F4', null, null, null,
+      'A4', null, 'Cs5', null, 'Fs5', null, 'Cs5', null, 'B4', null, 'E5', null, 'Gs5', null, 'B4', null,
+      'Fs5', null, 'D5', null, 'A4', null, 'D5', null, 'E5', null, 'Gs5', null, 'B5', null, 'Gs5', null,
+      'Cs6', null, 'A5', null, 'Fs5', null, 'Cs5', null, 'D5', null, 'Fs5', null, 'A5', null, 'Fs5', null,
+      'Cs5', null, 'F5', null, 'Gs5', null, 'F5', null, 'A5', null, 'Fs5', null, 'Cs6', null, null, null,
+    ],
+    arp: ['Fs3', 'A3', 'Cs4', 'Fs4', 'D3', 'Fs3', 'A3', 'D4', 'E3', 'Gs3', 'B3', 'E4', 'Cs3', 'F3', 'Gs3', 'Cs4'],
+    bass: ['Fs2', 'Fs3', 'Fs2', 'Cs3', 'D2', 'D3', 'D2', 'A2', 'E2', 'E3', 'E2', 'B2', 'Cs2', 'Cs3', 'F2', 'Gs2'],
+    drums: ['K', 'K', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'K', 'K', 'S', 'S', 'O'],
+  },
+
+  // 15. 킬러 샌즈 — Megalomaniac / Something New (D minor, 148 BPM · 광기의 심장박동 베이스 + 강렬한 기타!)
+  killer: {
+    bpm: 148,
+    stepsPerBeat: 4,
+    leadInst: 'guitar_sq',
+    harmInst: 'grand_piano',
+    lead: [
+      'D5', 'D5', 'F5', 'D5', 'A5', null, 'Gs5', 'G5', 'F5', 'D5', 'C5', 'D5', 'F5', null, 'E5', null,
+      'D5', 'D5', 'F5', 'D5', 'Bb5', null, 'A5', 'G5', 'F5', 'E5', 'D5', 'Cs5', 'E5', null, 'A4', null,
+      'D5', 'E5', 'F5', 'G5', 'A5', null, 'Bb5', 'A5', 'G5', 'F5', 'E5', 'D5', 'Cs5', null, 'E5', null,
+      'F5', 'E5', 'D5', 'C5', 'Bb4', 'C5', 'D5', 'E5', 'F5', null, 'E5', null, 'D5', null, null, null,
+      'D6', null, 'A5', null, 'Bb5', 'A5', 'G5', 'F5', 'G5', 'F5', 'E5', 'D5', 'E5', null, 'A5', null,
+      'Bb5', 'A5', 'G5', 'F5', 'G5', 'A5', 'Bb5', 'C6', 'D6', null, 'C6', 'Bb5', 'A5', null, 'E5', null,
+      'F5', 'A5', 'D6', 'F6', 'E6', 'D6', 'C6', 'Bb5', 'A5', 'G5', 'F5', 'E5', 'D5', 'F5', 'A5', 'Cs6',
+      'D6', null, 'A5', null, 'Gs5', 'G5', 'F5', 'D5', 'D6', null, 'A5', null, 'D6', null, null, null,
+    ],
+    harmony: [
+      'A4', null, 'D5', null, 'F5', null, 'D5', null, 'A4', null, 'F4', null, 'A4', null, 'Cs5', null,
+      'A4', null, 'D5', null, 'G5', null, 'E5', null, 'D5', null, 'A4', null, 'Cs5', null, 'E4', null,
+      'Bb4', null, 'D5', null, 'F5', null, 'D5', null, 'G4', null, 'Bb4', null, 'A4', null, 'Cs5', null,
+      'D5', null, 'A4', null, 'G4', null, 'Bb4', null, 'A4', null, 'G4', null, 'F4', null, null, null,
+      'F5', null, 'D5', null, 'G5', null, 'D5', null, 'E5', null, 'C5', null, 'Cs5', null, 'E5', null,
+      'G5', null, 'D5', null, 'E5', null, 'G5', null, 'A5', null, 'G5', null, 'E5', null, 'Cs5', null,
+      'D5', null, 'A5', null, 'G5', null, 'E5', null, 'F5', null, 'D5', null, 'A4', null, 'G5', null,
+      'A5', null, 'F5', null, 'D5', null, 'A4', null, 'F5', null, 'D5', null, 'A5', null, null, null,
+    ],
+    arp: ['D3', 'F3', 'A3', 'D4', 'Bb2', 'D3', 'F3', 'Bb3', 'G2', 'Bb2', 'D3', 'G3', 'A2', 'Cs3', 'E3', 'A3'],
+    bass: ['D2', 'D2', 'A2', 'D2', 'Bb1', 'Bb1', 'F2', 'Bb1', 'G1', 'G1', 'D2', 'G1', 'A1', 'A1', 'E2', 'A2'],
+    drums: ['K', 'K', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'K', 'S', 'K', 'K', 'S', 'S', 'O'],
+  },
+
+  // 16. 더스트 샌즈 — The Murder / Red Megalovania (D minor, 150 BPM)
+  dust: {
+    bpm: 150,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'grand_piano',
+    lead: [
+      'D4', 'D4', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'C4', 'C4', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'Bb3', 'Bb3', 'D5', null, 'A4', null, 'Bb4', 'A4', 'G4', null, 'F4', 'E4', 'F4', 'G4', 'A4', null,
+      'A4', null, 'D5', null, 'E5', 'F5', 'E5', 'D5', 'Cs5', null, 'A4', null, 'E5', null, 'Cs5', null,
+      'D5', null, 'A5', null, 'G5', 'F5', 'E5', 'D5', 'C5', null, 'G5', null, 'F5', 'E5', 'D5', 'C5',
+      'Bb4', 'C5', 'D5', 'E5', 'F5', 'G5', 'A5', 'Bb5', 'A5', null, 'G5', 'F5', 'E5', null, 'A4', null,
+      'D6', null, 'C6', 'Bb5', 'A5', 'G5', 'F5', 'E5', 'F5', 'G5', 'A5', 'Bb5', 'A5', null, 'F5', null,
+      'E5', 'F5', 'G5', 'A5', 'Cs6', null, 'A5', null, 'D6', null, 'A5', null, 'D6', null, null, null,
+    ],
+    harmony: [
+      'A4', null, 'F5', null, 'D5', null, 'A4', null, 'G4', null, 'D5', null, 'A4', null, 'F4', null,
+      'G4', null, 'E5', null, 'C5', null, 'G4', null, 'F4', null, 'C5', null, 'G4', null, 'E4', null,
+      'F4', null, 'D5', null, 'Bb4', null, 'F4', null, 'G4', null, 'D5', null, 'Bb4', null, 'F4', null,
+      'E4', null, 'A4', null, 'Cs5', null, 'A4', null, 'G4', null, 'E4', null, 'Cs4', null, 'A3', null,
+      'F5', null, 'D5', null, 'A4', null, 'D5', null, 'E5', null, 'C5', null, 'G4', null, 'C5', null,
+      'D5', null, 'Bb4', null, 'F4', null, 'Bb4', null, 'Cs5', null, 'A4', null, 'E4', null, 'A4', null,
+      'A5', null, 'F5', null, 'D5', null, 'A4', null, 'D5', null, 'F5', null, 'A5', null, 'D5', null,
+      'Cs5', null, 'E5', null, 'A5', null, 'E5', null, 'F5', null, 'D5', null, 'A5', null, null, null,
+    ],
+    arp: ['D3', 'F3', 'A3', 'D4', 'C3', 'E3', 'G3', 'C4', 'Bb2', 'D3', 'F3', 'Bb3', 'A2', 'Cs3', 'E3', 'A3'],
+    bass: ['D2', 'D3', 'D2', 'A2', 'C2', 'C3', 'C2', 'G2', 'Bb1', 'Bb2', 'Bb1', 'F2', 'A1', 'A2', 'E2', 'A2'],
+    drums: ['K', 'K', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'K', 'K', 'S', 'S', 'O'],
+  },
+
+  // 17. 호러 샌즈 — Horrorlovania (C minor, 132 BPM · 묵직한 오르간 + 피아노 공포 리프)
+  horror: {
+    bpm: 132,
+    stepsPerBeat: 4,
+    leadInst: 'organ_lead',
+    harmInst: 'grand_piano',
+    lead: [
+      'C4', null, 'Eb4', null, 'Fs4', null, 'G4', null, 'Ab4', null, 'G4', 'Fs4', 'Eb4', null, 'D4', null,
+      'C4', 'C4', 'C5', null, 'G4', null, 'Fs4', null, 'F4', null, 'Eb4', null, 'C4', 'Eb4', 'F4', null,
+      'Ab4', null, 'G4', 'F4', 'Eb4', null, 'D4', 'C4', 'B3', null, 'D4', null, 'G4', null, 'Fs4', null,
+      'G4', 'Ab4', 'G4', 'Fs4', 'F4', 'Eb4', 'D4', 'C4', 'B3', null, 'G3', null, 'C4', null, null, null,
+      'C5', null, 'G4', null, 'Ab4', 'G4', 'Fs4', 'F4', 'Eb4', null, 'C4', null, 'G4', null, 'Fs4', null,
+      'Ab4', null, 'C5', null, 'B4', 'Ab4', 'G4', 'F4', 'G4', null, 'D4', null, 'B4', null, 'G4', null,
+      'C5', 'Eb5', 'Fs5', 'G5', 'Ab5', 'G5', 'Fs5', 'Eb5', 'D5', 'C5', 'B4', 'Ab4', 'G4', null, 'F4', null,
+      'Eb4', 'G4', 'C5', 'Eb5', 'D5', null, 'B4', null, 'C5', null, 'G4', null, 'C5', null, null, null,
+    ],
+    harmony: [
+      'G3', null, 'C4', null, 'Eb4', null, 'C4', null, 'F3', null, 'Ab3', null, 'C4', null, 'Ab3', null,
+      'G3', null, 'C4', null, 'Eb4', null, 'C4', null, 'G3', null, 'B3', null, 'D4', null, 'G3', null,
+      'Eb4', null, 'C4', null, 'Ab3', null, 'C4', null, 'D4', null, 'B3', null, 'G3', null, 'B3', null,
+      'Eb4', null, 'C4', null, 'G3', null, 'Eb3', null, 'D3', null, 'G3', null, 'C4', null, null, null,
+      'G4', null, 'Eb4', null, 'C4', null, 'Eb4', null, 'Ab4', null, 'F4', null, 'C4', null, 'F4', null,
+      'Eb4', null, 'Ab4', null, 'G4', null, 'D4', null, 'B3', null, 'G3', null, 'D4', null, 'B3', null,
+      'G4', null, 'C5', null, 'Eb5', null, 'C5', null, 'Ab4', null, 'F4', null, 'D4', null, 'B3', null,
+      'C4', null, 'Eb4', null, 'G4', null, 'D4', null, 'Eb4', null, 'C4', null, 'G4', null, null, null,
+    ],
+    arp: ['C3', 'Eb3', 'G3', 'C4', 'Ab2', 'C3', 'Eb3', 'Ab3', 'F2', 'Ab2', 'C3', 'F3', 'G2', 'B2', 'D3', 'G3'],
+    bass: ['C2', null, 'C2', 'G2', 'Ab1', null, 'Ab1', 'Eb2', 'F1', null, 'F1', 'C2', 'G1', 'G1', 'B1', 'G1'],
+    drums: ['K', null, 'H', null, 'S', null, 'H', 'K', 'K', null, 'H', 'K', 'S', null, 'K', 'O'],
+  },
+
+  // 18. 언더펠 샌즈 — Underfell M.E.G.A.L.O.V.A.N.I.A (D minor, 144 BPM · 거친 메탈 기타!)
+  fell: {
+    bpm: 144,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'guitar_sq',
+    lead: [
+      'D4', 'D4', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'C4', 'C4', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'B3', 'B3', 'D5', null, 'A4', null, null, 'Gs4', null, 'G4', null, 'F4', null, 'D4', 'F4', 'G4',
+      'Bb3', 'Bb3', 'D5', null, 'A4', null, 'G4', 'A4', 'Bb4', null, 'A4', 'G4', 'F4', 'E4', 'D4', null,
+      'F5', null, 'F5', 'F5', null, 'F5', null, 'F5', 'D5', null, 'D5', null, 'A4', 'D5', 'F5', null,
+      'G5', null, 'G5', 'F5', 'E5', 'D5', 'C5', 'D5', 'E5', null, 'A4', null, 'Cs5', 'E5', 'A5', null,
+      'Bb5', 'A5', 'G5', 'F5', 'G5', 'A5', 'Bb5', 'C6', 'D6', null, 'A5', null, 'G5', 'F5', 'E5', 'D5',
+      'Cs6', null, 'A5', null, 'G5', 'F5', 'E5', 'Cs5', 'D5', null, 'A5', null, 'D6', null, null, null,
+    ],
+    harmony: [
+      'D5', 'D5', 'A5', null, 'F5', null, null, 'E5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5',
+      'C5', 'C5', 'A5', null, 'F5', null, null, 'E5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5',
+      'B4', 'B4', 'A5', null, 'F5', null, null, 'E5', null, 'D5', null, 'C5', null, 'A4', 'C5', 'D5',
+      'Bb4', 'Bb4', 'A5', null, 'F5', null, 'D5', null, 'F5', null, 'E5', null, 'Cs5', null, 'A4', null,
+      'D5', null, 'A4', null, 'D5', null, 'A4', null, 'F4', null, 'A4', null, 'D5', null, 'A4', null,
+      'E5', null, 'C5', null, 'G4', null, 'C5', null, 'Cs5', null, 'E4', null, 'A4', null, 'Cs5', null,
+      'F5', null, 'D5', null, 'Bb4', null, 'F5', null, 'A5', null, 'F5', null, 'D5', null, 'A4', null,
+      'A5', null, 'E5', null, 'Cs5', null, 'A4', null, 'F5', null, 'D5', null, 'A5', null, null, null,
+    ],
+    arp: ['D3', 'F3', 'A3', 'D4', 'C3', 'E3', 'G3', 'C4', 'B2', 'D3', 'G3', 'B3', 'Bb2', 'D3', 'F3', 'A3'],
+    bass: ['D2', 'D2', 'D3', 'D2', 'C2', 'C2', 'C3', 'C2', 'B1', 'B1', 'B2', 'B1', 'Bb1', 'Bb1', 'A1', 'A2'],
+    drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'K', 'K', 'H', 'S', 'K', 'K', 'S', 'S', 'O'],
+  },
+
+  // 19. 에픽 샌즈 — Casualty Reborn / Epiclovania (E minor, 154 BPM · 화려한 신스+일렉 기타!)
+  epic: {
+    bpm: 154,
+    stepsPerBeat: 4,
+    leadInst: 'guitar_sq',
+    harmInst: 'bell',
+    lead: [
+      'E5', 'E5', 'E6', null, 'B5', null, null, 'Bb5', null, 'A5', null, 'G5', null, 'E5', 'G5', 'A5',
+      'D5', 'D5', 'E6', null, 'B5', null, null, 'Bb5', null, 'A5', null, 'G5', null, 'E5', 'G5', 'A5',
+      'C5', 'C5', 'E6', null, 'B5', null, 'D6', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'G5', 'A5', 'B5', null,
+      'B5', 'A5', 'G5', 'Fs5', 'E5', 'Fs5', 'G5', 'A5', 'B5', null, 'Fs5', null, 'Ds5', null, 'B4', null,
+      'G5', null, 'G5', 'A5', 'B5', null, 'E6', null, 'D6', 'C6', 'B5', 'A5', 'B5', null, 'G5', null,
+      'A5', 'B5', 'C6', 'D6', 'E6', null, 'D6', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'E5', null, 'B4', null,
+      'C6', 'B5', 'A5', 'G5', 'A5', 'B5', 'C6', 'D6', 'E6', 'Fs6', 'G6', 'Fs6', 'E6', 'D6', 'C6', 'B5',
+      'Ds6', null, 'B5', null, 'Fs5', 'B5', 'Ds6', 'Fs6', 'E6', null, 'B5', null, 'E6', null, null, null,
+    ],
+    harmony: [
+      'B4', null, 'G5', null, 'E5', null, 'B4', null, 'E5', null, 'G5', null, 'B5', null, 'E5', null,
+      'A4', null, 'Fs5', null, 'D5', null, 'A4', null, 'D5', null, 'Fs5', null, 'A5', null, 'D5', null,
+      'G4', null, 'E5', null, 'C5', null, 'G4', null, 'C5', null, 'E5', null, 'G5', null, 'C5', null,
+      'Fs4', null, 'Ds5', null, 'B4', null, 'Fs4', null, 'B4', null, 'Ds5', null, 'Fs5', null, 'B4', null,
+      'E5', null, 'B4', null, 'G4', null, 'B4', null, 'D5', null, 'G5', null, 'B5', null, 'D5', null,
+      'C5', null, 'E5', null, 'G5', null, 'E5', null, 'B4', null, 'E5', null, 'G5', null, 'B4', null,
+      'A4', null, 'C5', null, 'E5', null, 'A5', null, 'G5', null, 'E5', null, 'C5', null, 'G4', null,
+      'B4', null, 'Fs5', null, 'Ds5', null, 'B4', null, 'G5', null, 'E5', null, 'B5', null, null, null,
+    ],
+    arp: ['E3', 'G3', 'B3', 'E4', 'D3', 'Fs3', 'A3', 'D4', 'C3', 'E3', 'G3', 'C4', 'B2', 'Ds3', 'Fs3', 'B3'],
+    bass: ['E2', 'E3', 'E2', 'B2', 'D2', 'D3', 'D2', 'A2', 'C2', 'C3', 'C2', 'G2', 'B1', 'B2', 'Fs2', 'B2'],
+    drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'K', 'K', 'S', 'S', 'O'],
+  },
+
+  // 20. 에러 404 샌즈 — Distortion (C minor, 160 BPM · 초월적 404 신스 메탈 + 피아노!)
+  error404: {
+    bpm: 160,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'grand_piano',
+    glitchChance: 0.12,
+    lead: [
+      'C5', null, 'G5', null, 'Ab5', 'G5', 'F5', 'Eb5', 'D5', 'Eb5', 'F5', 'G5', 'Eb5', null, 'C5', null,
+      'Ab5', null, 'G5', 'F5', 'Eb5', 'D5', 'C5', 'B4', 'C5', 'D5', 'Eb5', 'F5', 'G5', null, 'D5', null,
+      'C6', 'B5', 'C6', 'G5', 'Ab5', 'G5', 'F5', 'Eb5', 'F5', 'G5', 'Ab5', 'Bb5', 'C6', null, 'G5', null,
+      'F5', 'Eb5', 'D5', 'C5', 'B4', 'C5', 'D5', 'G5', 'B5', null, 'G5', null, 'D5', null, null, null,
+      'C6', null, 'Eb6', 'D6', 'C6', 'Bb5', 'Ab5', 'G5', 'Ab5', 'Bb5', 'C6', 'G5', 'F5', null, 'Eb5', null,
+      'Ab5', 'G5', 'F5', 'Eb5', 'D5', 'Eb5', 'F5', 'G5', 'Ab5', null, 'G5', null, 'F5', 'Eb5', 'D5', null,
+      'C6', 'G5', 'Eb5', 'C5', 'Ab5', 'F5', 'C5', 'Ab4', 'Bb5', 'F5', 'D5', 'Bb4', 'G5', 'D5', 'B4', 'G4',
+      'C6', null, 'G5', null, 'B5', 'C6', 'D6', 'G5', 'C6', null, 'G5', null, 'C6', null, null, null,
+    ],
+    harmony: [
+      'G4', null, 'Eb5', null, 'C5', null, 'G4', null, 'F4', null, 'C5', null, 'Ab4', null, 'F4', null,
+      'Eb4', null, 'Ab4', null, 'C5', null, 'Ab4', null, 'G4', null, 'D5', null, 'B4', null, 'G4', null,
+      'Eb5', null, 'C5', null, 'G4', null, 'C5', null, 'Ab4', null, 'C5', null, 'Eb5', null, 'C5', null,
+      'Ab4', null, 'F4', null, 'D4', null, 'B3', null, 'D4', null, 'G4', null, 'B4', null, null, null,
+      'G5', null, 'Eb5', null, 'C5', null, 'Eb5', null, 'F5', null, 'C5', null, 'Ab4', null, 'C5', null,
+      'F5', null, 'D5', null, 'Bb4', null, 'D5', null, 'G4', null, 'B4', null, 'D5', null, 'G4', null,
+      'Eb5', null, 'C5', null, 'F5', null, 'C5', null, 'D5', null, 'Bb4', null, 'B4', null, 'G4', null,
+      'Eb5', null, 'C5', null, 'D5', null, 'B4', null, 'Eb5', null, 'C5', null, 'G5', null, null, null,
+    ],
+    arp: ['C3', 'Eb3', 'G3', 'C4', 'Ab2', 'C3', 'Eb3', 'Ab3', 'Bb2', 'D3', 'F3', 'Bb3', 'G2', 'B2', 'D3', 'G3'],
+    bass: ['C2', 'C3', 'C2', 'G2', 'Ab1', 'Ab2', 'Ab1', 'Eb2', 'Bb1', 'Bb2', 'Bb1', 'F2', 'G1', 'G2', 'D2', 'G2'],
+    drums: ['K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'S', 'S', 'K', 'O'],
+  },
+
+  // 21. 리퍼 샌즈 — Decay / Black Roses (A minor, 142 BPM · 비장한 오르간 + 영혼 벨!)
+  reaper: {
+    bpm: 142,
+    stepsPerBeat: 4,
+    leadInst: 'organ_lead',
+    harmInst: 'bell',
+    lead: [
+      'A4', null, 'C5', 'E5', 'A5', null, 'G5', 'F5', 'E5', null, 'D5', 'C5', 'B4', null, 'E4', null,
+      'F5', null, 'E5', 'D5', 'C5', 'B4', 'A4', 'Gs4', 'A4', null, 'C5', null, 'E5', null, null, null,
+      'A5', null, 'G5', 'F5', 'E5', 'F5', 'G5', 'A5', 'F5', null, 'D5', null, 'B4', null, 'E5', null,
+      'Gs5', null, 'A5', 'B5', 'C6', 'B5', 'A5', 'Gs5', 'E5', null, 'B4', null, 'Gs4', null, null, null,
+      'A5', 'E5', 'C5', 'E5', 'F5', 'C5', 'A4', 'C5', 'D5', 'F5', 'A5', 'F5', 'E5', null, 'Gs5', null,
+      'A5', 'B5', 'C6', 'B5', 'A5', 'G5', 'F5', 'E5', 'D5', 'E5', 'F5', 'G5', 'E5', null, 'B4', null,
+      'C6', null, 'B5', 'A5', 'G5', 'F5', 'E5', 'D5', 'C5', 'D5', 'E5', 'F5', 'E5', null, 'C5', null,
+      'B4', 'E5', 'Gs5', 'B5', 'E6', null, 'Gs5', null, 'A5', null, 'E5', null, 'A5', null, null, null,
+    ],
+    harmony: [
+      'E4', null, 'A4', null, 'C5', null, 'A4', null, 'C5', null, 'A4', null, 'Gs4', null, 'E4', null,
+      'A4', null, 'F4', null, 'E4', null, 'C4', null, 'E4', null, 'A4', null, 'C5', null, null, null,
+      'E5', null, 'C5', null, 'A4', null, 'C5', null, 'A4', null, 'F4', null, 'Gs4', null, 'B4', null,
+      'B4', null, 'E5', null, 'Gs5', null, 'E5', null, 'B4', null, 'Gs4', null, 'E4', null, null, null,
+      'C5', null, 'A4', null, 'A4', null, 'F4', null, 'F4', null, 'A4', null, 'Gs4', null, 'B4', null,
+      'E5', null, 'A5', null, 'C5', null, 'A4', null, 'F4', null, 'A4', null, 'Gs4', null, 'E4', null,
+      'A5', null, 'F5', null, 'D5', null, 'A4', null, 'A4', null, 'C5', null, 'A4', null, 'E4', null,
+      'Gs4', null, 'B4', null, 'E5', null, 'B4', null, 'C5', null, 'A4', null, 'E5', null, null, null,
+    ],
+    arp: ['A3', 'C4', 'E4', 'A4', 'F3', 'A3', 'C4', 'F4', 'D3', 'F3', 'A3', 'D4', 'E3', 'Gs3', 'B3', 'E4'],
+    bass: ['A1', null, 'A2', 'E2', 'F1', null, 'F2', 'C2', 'D2', null, 'D2', 'A2', 'E2', 'E2', 'Gs2', 'E2'],
+    drums: ['K', null, 'H', 'K', 'S', null, 'H', 'H', 'K', 'K', 'H', null, 'S', null, 'K', 'O'],
+  },
 };
 
 class AuAudioEngine {
@@ -400,6 +874,15 @@ class AuAudioEngine {
     this.step = 0;
     this.currentId = null;
     this.muted = false;
+    this.externalBgmActive = false;
+  }
+
+  setExternalBgmActive(active) {
+    this.externalBgmActive = Boolean(active);
+    if (this.externalBgmActive && this.timer) {
+      clearInterval(this.timer);
+      this.timer = null;
+    }
   }
 
   ensureContext() {
@@ -444,6 +927,25 @@ class AuAudioEngine {
       this.sfxGain.gain.value = 0.48;
       this.sfxGain.connect(this.compressor);
 
+      // Crunchy Earthbound/Megalovania Overdrive Electric Guitar WaveShaper!
+      this.overdrive = this.ctx.createWaveShaper();
+      const curve = new Float32Array(256);
+      for (let i = 0; i < 256; i++) {
+        const x = (i * 2) / 256 - 1;
+        curve[i] = ((3 + 18) * x * 20 * (Math.PI / 180)) / (Math.PI + 18 * Math.abs(x));
+      }
+      this.overdrive.curve = curve;
+      this.overdrive.oversample = '2x';
+      const cabEq = this.ctx.createBiquadFilter();
+      cabEq.type = 'lowpass';
+      cabEq.frequency.value = 3400;
+      const odGain = this.ctx.createGain();
+      odGain.gain.value = 0.55;
+      this.overdrive.connect(cabEq);
+      cabEq.connect(odGain);
+      odGain.connect(this.bgmGain);
+      if (this.echoSend) odGain.connect(this.echoSend);
+
       const len = Math.floor(this.ctx.sampleRate * 0.5);
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -457,6 +959,19 @@ class AuAudioEngine {
   setMuted(m) {
     this.muted = Boolean(m);
     if (this.master) this.master.gain.value = this.muted ? 0 : 0.78;
+    if (this.customAudioEl) this.customAudioEl.muted = this.muted;
+  }
+
+  setCustomTrack(bossId, objectUrl) {
+    if (!this.customTracks) this.customTracks = {};
+    if (this.customTracks[bossId]) {
+      try { URL.revokeObjectURL(this.customTracks[bossId]); } catch { /* ignore */ }
+    }
+    this.customTracks[bossId] = objectUrl;
+  }
+
+  hasCustomTrack(bossId) {
+    return Boolean(this.customTracks && this.customTracks[bossId]);
   }
 
   stopBgm() {
@@ -464,24 +979,49 @@ class AuAudioEngine {
       clearInterval(this.timer);
       this.timer = null;
     }
+    if (this.customAudioEl) {
+      try {
+        this.customAudioEl.pause();
+        this.customAudioEl.currentTime = 0;
+      } catch { /* ignore */ }
+      this.customAudioEl = null;
+    }
     this.currentId = null;
   }
 
-  playTheme(bossId, phase = 0) {
+  playTheme(bossId, phase = 0, opts = {}) {
     // Last Breath (P1->P2->P3) & Error!Sans (P1->P2->P3 Anti-Void Collapse) phase track switching!
-    let trackKey = bossId;
-    if (bossId === 'last_breath') {
-      trackKey = phase >= 2 ? 'last_breath_p3' : phase === 1 ? 'last_breath_p2' : 'last_breath';
-    } else if (bossId === 'error' && phase >= 2) {
-      trackKey = 'error_p3';
-    }
+    const trackKey = getAuTrackKey(bossId, phase);
     const theme = AU_THEMES[trackKey] || AU_THEMES.last_breath;
     const key = `${trackKey}_${phase}`;
-    if (this.currentId === key && this.timer) return;
+    const forceSynth = Boolean(opts && opts.forceSynth);
+
+    // If user loaded a custom local MP3/WAV track for this boss, play it directly in loop!
+    const customUrl = this.customTracks && (this.customTracks[trackKey] || this.customTracks[bossId]);
+    if (!forceSynth && this.externalBgmActive && !customUrl) {
+      if (this.timer) {
+        clearInterval(this.timer);
+        this.timer = null;
+      }
+      this.currentId = key;
+      return;
+    }
+
+    if (this.currentId === key && (this.timer || this.customAudioEl)) return;
     this.stopBgm();
     this.ensureContext();
     this.currentId = key;
     this.step = 0;
+
+    if (customUrl && typeof Audio !== 'undefined') {
+      const el = new Audio(customUrl);
+      el.loop = true;
+      el.volume = 0.65;
+      el.muted = this.muted;
+      el.play().catch(() => {});
+      this.customAudioEl = el;
+      return;
+    }
 
     const spb = theme.stepsPerBeat || 4;
     const bpmBoost = bossId === 'last_breath' || trackKey === 'error_p3' ? 1.0 : phase >= 1 ? 1.1 : 1.0;
@@ -492,26 +1032,40 @@ class AuAudioEngine {
       if (!ctx || this.muted || ctx.state !== 'running') return;
       const idx = this.step++;
       const dur = (stepMs / 1000) * 1.05;
+      const sectionB = Math.floor(idx / 64) % 2 === 1;
+      const isDrop = idx > 0 && idx % 64 === 0;
       const lNote = theme.lead[idx % theme.lead.length];
       const hNote = theme.harmony ? theme.harmony[idx % theme.harmony.length] : null;
-      const aNote = theme.arp[idx % theme.arp.length];
-      const bNote = theme.bass[idx % theme.bass.length];
+      // Align 4-chord arp & bass arrays to 1 chord per 16-step bar (fixes 4x harmonic clash!)
+      const barIdx = Math.floor(idx / 16) % 4;
+      const stepInBar = idx % 16;
+      const aNote = theme.arp.length === 16
+        ? theme.arp[barIdx * 4 + (stepInBar % 4)]
+        : theme.arp[idx % theme.arp.length];
+      const bNote = theme.bass.length === 16
+        ? (stepInBar % 2 === 0 ? theme.bass[barIdx * 4 + Math.floor(stepInBar / 4)] : null)
+        : theme.bass[idx % theme.bass.length];
       const dHit = theme.drums[idx % theme.drums.length];
 
       const isGlitch = theme.glitchChance && Math.random() < theme.glitchChance;
 
+      if (isDrop) this._drumCrash();
+
       if (lNote && NOTE_FREQ[lNote]) {
-        const f = NOTE_FREQ[lNote] * (isGlitch ? (Math.random() > 0.5 ? 1.06 : 0.94) : 1);
-        this._playVoiceInst(f, dur * 1.25, theme.leadInst, 0.25, true);
+        // For 64-step tracks, automatically lift Section B slightly richer/brighter so every track evolves like an 8-bar song!
+        const lift = theme.lead.length <= 64 && sectionB && idx % 16 < 12 ? 1 : 1;
+        const f = NOTE_FREQ[lNote] * lift * (isGlitch ? (Math.random() > 0.5 ? 1.06 : 0.94) : 1);
+        this._playVoiceInst(f, dur * 1.25, theme.leadInst, sectionB ? 0.27 : 0.24, true);
       }
       if (hNote && NOTE_FREQ[hNote]) {
-        this._playVoiceInst(NOTE_FREQ[hNote], dur * 1.1, theme.harmInst || 'bell', 0.12, true);
+        const hFreq = NOTE_FREQ[hNote] * (theme.lead.length <= 64 && sectionB ? 2 : 1);
+        this._playVoiceInst(hFreq > 2600 ? NOTE_FREQ[hNote] : hFreq, dur * 1.15, theme.harmInst || 'grand_piano', sectionB ? 0.14 : 0.11, true);
       }
       if (aNote && NOTE_FREQ[aNote]) {
         this._playVoiceInst(NOTE_FREQ[aNote], dur * 0.72, 'arp_tri', 0.095, false);
       }
       if (bNote && NOTE_FREQ[bNote]) {
-        this._playBass(NOTE_FREQ[bNote], dur * 1.25, 0.28);
+        this._playBass(NOTE_FREQ[bNote], dur * 1.25, sectionB ? 0.31 : 0.27);
       }
       if (dHit === 'K') this._drumKick();
       else if (dHit === 'S') this._drumSnare();
@@ -556,6 +1110,17 @@ class AuAudioEngine {
         o.frequency.setValueAtTime(freq * mul, now);
         oscs.push(o);
       }
+    } else if (inst === 'grand_piano') {
+      const o1 = ctx.createOscillator();
+      o1.type = 'triangle';
+      o1.frequency.setValueAtTime(freq, now);
+      const o2 = ctx.createOscillator();
+      o2.type = 'sine';
+      o2.frequency.setValueAtTime(freq * 2, now);
+      const o3 = ctx.createOscillator();
+      o3.type = 'sine';
+      o3.frequency.setValueAtTime(freq * 3, now);
+      oscs.push(o1, o2, o3);
     } else if (inst === 'bell') {
       const o1 = ctx.createOscillator();
       o1.type = 'triangle';
@@ -583,8 +1148,12 @@ class AuAudioEngine {
     for (const o of oscs) o.connect(merge);
     merge.connect(filter);
     filter.connect(g);
-    g.connect(this.bgmGain);
-    if (sendEcho && this.echoSend) g.connect(this.echoSend);
+    if ((inst === 'guitar_sq' || inst === 'metal_saw') && this.overdrive) {
+      g.connect(this.overdrive);
+    } else {
+      g.connect(this.bgmGain);
+      if (sendEcho && this.echoSend) g.connect(this.echoSend);
+    }
 
     for (const o of oscs) {
       o.start(now);
@@ -684,6 +1253,56 @@ class AuAudioEngine {
     src.stop(now + (open ? 0.14 : 0.045));
   }
 
+  _drumCrash() {
+    const ctx = this.ctx;
+    if (!ctx || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const filt = ctx.createBiquadFilter();
+    filt.type = 'highpass';
+    filt.frequency.value = 4200;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.14, now);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+    src.connect(filt);
+    filt.connect(g);
+    g.connect(this.bgmGain);
+    src.start(now);
+    src.stop(now + 0.44);
+  }
+
+  playCutsceneCue(bossId) {
+    const ctx = this.ensureContext();
+    if (!ctx || this.muted) return;
+    // Play each boss's iconic 4-note entrance leitmotif sting!
+    const cues = {
+      disbelief: ['Gs4', 'Fs4', 'Gs4', 'B4'],
+      last_breath: ['D4', 'D4', 'D5', 'A4'],
+      bad_time_trio: ['Cs4', 'E4', 'Gs4', 'Cs5'],
+      ink: ['D4', 'F4', 'A4', 'D5'],
+      fresh: ['G4', 'Bb4', 'C5', 'D5'],
+      dusttrust: ['B3', 'D4', 'Fs4', 'B4'],
+      dustdust: ['Cs4', 'E4', 'G4', 'Cs5'],
+      error: ['D4', 'Ds4', 'A4', 'Gs4'],
+      fatal_error: ['C4', 'Cs4', 'G4', 'Fs4'],
+      swap: ['C5', 'E5', 'G5', 'C6'],
+      nightmare: ['A3', 'C4', 'E4', 'Eb4'],
+      dream: ['G4', 'B4', 'D5', 'G5'],
+      hacker: ['E4', 'G4', 'B4', 'E5'],
+      cross: ['Fs4', 'A4', 'Cs5', 'Fs5'],
+      killer: ['D4', 'F4', 'Gs4', 'D5'],
+    };
+    const notes = cues[bossId] || cues.last_breath;
+    notes.forEach((n, idx) => {
+      const f = NOTE_FREQ[n];
+      if (!f) return;
+      setTimeout(() => {
+        if (!this.muted) this._tone(f, 0.24, bossId === 'error' || bossId === 'fatal_error' ? 'sawtooth' : 'triangle', 0.22, this.sfxGain);
+      }, idx * 170);
+    });
+  }
+
   sfx(name) {
     const ctx = this.ensureContext();
     if (!ctx || this.muted) return;
@@ -717,6 +1336,16 @@ class AuAudioEngine {
       this._tone(920, 0.05, 'square', 0.2, this.sfxGain, 180);
     } else if (name === 'phase') {
       this._tone(240, 0.4, 'sawtooth', 0.32, this.sfxGain, 660);
+    } else if (name === 'shatter') {
+      // Dramatic Undertale Button-Shatter glass/bone crash!
+      this._tone(1120, 0.14, 'sawtooth', 0.34, this.sfxGain, 160);
+      this._tone(740, 0.22, 'square', 0.28, this.sfxGain, 90);
+      this._drumSnare();
+      this._drumCrash();
+    } else if (name === 'createItem') {
+      // Sparkling 8-bit Determination E-key Item Creation chime!
+      this._tone(587, 0.08, 'square', 0.22, this.sfxGain, 880);
+      setTimeout(() => { if (!this.muted) this._tone(880, 0.14, 'triangle', 0.24, this.sfxGain, 1320); }, 75);
     }
   }
 
@@ -732,6 +1361,7 @@ class AuAudioEngine {
       swap: { f: 460, w: 'square', d: 0.045 },
       nightmare: { f: 96, w: 'sawtooth', d: 0.062 },
       dream: { f: 520, w: 'triangle', d: 0.05 },
+      hacker: { f: 340 + Math.random() * 140, w: 'square', d: 0.042 },
     };
     const p = profiles[voice] || profiles.sans;
     this._tone(p.f * (0.94 + Math.random() * 0.12), p.d, p.w, 0.18, this.sfxGain);

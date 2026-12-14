@@ -9,8 +9,40 @@ import { AU_ENTRANCE_SCENES, AU_ITEMS } from './auBossData';
 import { auAudio } from './auAudio';
 import { drawAuBossSprite, drawPixelBlaster, drawPixelHeart } from './auSprites';
 
-// Bosses that completely DELETE ALL 4 UI buttons (FIGHT · ACT · ITEM · MERCY) like iconic YouTube AU fights!
-export const ALL_BUTTON_DELETE_IDS = new Set(['bad_time_trio', 'error', 'fatal_error', 'error404', 'hacker', 'last_breath', 'cross']);
+// 4-Tier Authentic Button-Break System:
+// 1) NO_BUTTON_BREAK_IDS: Honorable/classic/friendly bosses that NEVER break UI buttons!
+export const NO_BUTTON_BREAK_IDS = new Set([
+  'disbelief',
+  'dream',
+  'swap',
+  'fresh',
+  'ink',
+  'epic',
+  'delta_sans',
+  'jevil',
+  'undyne_undying',
+  'mettaton_ex',
+  'asriel',
+]);
+
+// 2) MERCY_ONLY_BREAK_IDS: Asgore canonically smashes ONLY the MERCY button with his trident at battle start!
+export const MERCY_ONLY_BREAK_IDS = new Set(['asgore']);
+
+// 3) ALL_BUTTON_DELETE_IDS: Extreme bosses that completely DELETE ALL 4 UI buttons (FIGHT · ACT · ITEM · MERCY)!
+export const ALL_BUTTON_DELETE_IDS = new Set([
+  'bad_time_trio',
+  'error',
+  'fatal_error',
+  'error404',
+  'hacker',
+  'last_breath',
+  'cross',
+  'agem',
+  'satsujinki',
+  'transcend',
+  'omni',
+  'roaring_knight',
+]);
 
 export function createAuBattle(boss) {
   const items = AU_ITEMS.map((it) => ({ ...it }));
@@ -72,35 +104,59 @@ export function createAuBattle(boss) {
     bossDodgeOffset: 0,
     hurtFlash: 0,
     screenShake: 0,
-    // Live Boss Video-Motion Sync (4-Way Slam Arm Whip + Attack Cast Pulse!)
+    // Live Boss Video-Motion Sync (4-Way Slam Arm Whip + Attack Cast Pulse + Disbelief Staff Swing / P3 Phantom Sync!)
     slamDir: null,
     slamTimer: 0,
     attackPulse: 0,
+    staffSwing: 0,
+    phantomActive: null, // 'sans' | 'undyne' | 'both' | null
+    phantomTimer: 0,
+    trioFocus: null, // 'papyrus' | 'sans' | 'chara' | 'all' | null (Bad Time Trio 3인 포커스!)
+    trioFocusTimer: 0,
+    spaghettiWarned: false, // Disbelief P2 Spaghetti heal reaction!
     // Bullet box & Soul
     box: { x: 240, y: 260, w: 320, h: 190 },
+    targetBox: null, // { w, h } dynamic smooth lerp target box!
     soul: {
       x: 400,
       y: 355,
       vx: 0,
       vy: 0,
-      mode: 'red', // 'red' | 'blue'
+      mode: 'red', // 'red' | 'blue' | 'orange' | 'green' (4방향 방패!)
       gravDir: 'down', // 'down' | 'up' | 'left' | 'right'
+      shieldDir: 'up', // 'up' | 'down' | 'left' | 'right'
+      shieldFlash: 0,
+      orangeDirX: 1,
+      orangeDirY: 0,
+      orangeTrail: [],
       onGround: false,
       invuln: 0,
       moving: false,
     },
     patternId: null,
+    patternTimer: 0,
+    timeline: null, // [{ at, fn }] timeline cue sequence!
+    timelineIdx: 0,
+    projSpeedScale: 1,
     turnTimer: 0,
     turnDuration: 7.5,
     spawnTimer: 0,
     patternStep: 0,
     projectiles: [],
+    spears: [], // Green-soul 4-direction blue(straight) & yellow(180° reverse) spears!
+    shieldSparks: [],
+    boneZones: [], // { x, y, w, h, warn, active, color }
+    gasterHands: [], // { x, y, tx, ty, side, glow, ttl }
     blasters: [],
     slashes: [],
     wallWarnings: [], // { side, warn, active, thickness }
     platforms: [], // { x, y, w, h, vx }
     // Authentic Per-AU Signature Fan-Game Gimmicks!
-    screenFlip: false, // Last Breath Phase 2 180° Screen Flip!
+    screenFlip: false, // Backward-compatible 180° Screen Flip flag
+    screenAngle: 0, // Current smooth rotation in degrees (0 | 90 | 180 | 270)
+    targetScreenAngle: 0, // Lerp target rotation in degrees
+    mercyHighlight: false, // Phase 4 Disbelief Golden MERCY highlight!
+    pendingPhase3ButtonBreak: false, // Last Breath P3 entry auto button-break!
     boxShrink: 0, // Dusttrust / DustDust Dynamic Shrinking Box!
     slowTimer: 0, // Nightmare Negative Apple Slow Debuff!
     activeVial: null, // Ink!Sans Paint Vial Color Mode!
@@ -110,6 +166,10 @@ export function createAuBattle(boss) {
     errorPopups: [], // Error / Fatal Error Fake Crash Popups!
     reticles: [], // Dream Golden Tracking Reticles!
     dataStreams: [], // Fatal Error Binary 0101 Data Streams!
+    inkPuddles: [], // Ink!Sans BH Ink Puddle Ambush inside box!
+    zoneWarnings: [], // Reusable Box Zone Hazards (Dusttrust Judgement Slash / Error404 God Ray / Horror Cleaver / Error DELETE)!
+    pullForce: null, // Error Puppet Strings Pull / Reaper Soul Harvest gravity!
+    invertInputTimer: 0, // Hacker!Sans [INPUT INVERTED]!
     time: 0,
   };
 }
@@ -138,25 +198,52 @@ function wrapPixelLines(ctx, text, maxW) {
 
 export function syncAuBox(b, vw, vh) {
   const isCombat = b.state === 'enemyTurn';
-  // Authentic Undertale: wide readable dialogue/attack box during menu/message/attack, compact square dodge box during enemyTurn!
-  const baseW = isCombat
+  // Authentic Undertale: wide readable dialogue/attack box during menu/message/attack;
+  // dynamic lerped b.targetBox during timeline patterns (safely clamped for mobile viewports!).
+  const defaultW = isCombat
     ? Math.min(350, Math.max(230, Math.round(vw * 0.44)))
     : Math.min(540, Math.max(280, vw - 28));
-  const baseH = isCombat
+  const defaultH = isCombat
     ? Math.min(200, Math.max(150, Math.round(vh * 0.34)))
     : Math.min(182, Math.max(146, Math.round(vh * 0.27)));
-  const shrinkPx = isCombat ? Math.round((b.boxShrink || 0) * 76) : 0;
+
+  const maxCombatW = Math.max(150, vw - 24);
+  const maxCombatH = Math.max(148, Math.min(255, vh - 330));
+
+  let destW = defaultW;
+  let destH = defaultH;
+  if (isCombat && b.targetBox) {
+    destW = Math.max(136, Math.min(maxCombatW, b.targetBox.w));
+    destH = Math.max(132, Math.min(maxCombatH, b.targetBox.h));
+  } else {
+    const shrinkPx = isCombat ? Math.round((b.boxShrink || 0) * 76) : 0;
+    destW = Math.max(155, defaultW - shrinkPx);
+    destH = Math.max(122, defaultH - Math.round(shrinkPx * 0.42));
+  }
+
   const shiftX = isCombat && (b.patternId === 'dusttrust_box_shrink' || b.patternId === 'dustdust_shrinking_maze')
     ? Math.round(Math.sin(b.time * 2.4) * 42)
     : 0;
-  const bw = Math.max(155, baseW - shrinkPx);
-  const bh = Math.max(122, baseH - Math.round(shrinkPx * 0.42));
-  b.box.w = bw;
-  b.box.h = bh;
-  b.box.x = Math.round((vw - bw) / 2) + shiftX;
-  b.box.y = Math.round(Math.max(258, Math.min(vh - bh - 122, vh * 0.47)));
-  b.soul.x = Math.max(b.box.x + 12, Math.min(b.box.x + b.box.w - 12, b.soul.x));
-  b.soul.y = Math.max(b.box.y + 12, Math.min(b.box.y + b.box.h - 12, b.soul.y));
+
+  if (isCombat && b.targetBox) {
+    // Smooth lerp(0.14) toward dynamic targetBox dimensions!
+    b.box.w = Math.abs(destW - b.box.w) < 0.6 ? destW : b.box.w + (destW - b.box.w) * 0.14;
+    b.box.h = Math.abs(destH - b.box.h) < 0.6 ? destH : b.box.h + (destH - b.box.h) * 0.14;
+  } else {
+    b.box.w = destW;
+    b.box.h = destH;
+  }
+
+  b.box.x = Math.round((vw - b.box.w) / 2) + shiftX;
+  b.box.y = Math.round(Math.max(252, Math.min(vh - b.box.h - 122, vh * 0.47)));
+
+  if (isCombat && b.soul.mode === 'green') {
+    b.soul.x = b.box.x + b.box.w / 2;
+    b.soul.y = b.box.y + b.box.h / 2;
+  } else {
+    b.soul.x = Math.max(b.box.x + 11, Math.min(b.box.x + b.box.w - 11, b.soul.x));
+    b.soul.y = Math.max(b.box.y + 11, Math.min(b.box.y + b.box.h - 11, b.soul.y));
+  }
 }
 
 export function startAuAttackBar(b) {
@@ -185,18 +272,44 @@ export function triggerAuAttackHit(b) {
 
   if (b.dodgesLeft > 0) {
     b.dodgesLeft -= 1;
-    // Choose authentic per-AU Guard-Block vs. Iconic Undertale Sans Smooth Sidestep!
+    // Authentic YouTube Undertale / AU Boss Defense Effects (NOT just MISS! — PARRY, BLOCKED, 0/IMMUNE, ERR, OVERWRITE, VANISH, NOPE, CRACK!)
     let guardType = 'sidestep';
-    if (b.boss.id === 'disbelief') guardType = 'guard_bone';
-    else if (b.boss.id === 'ink') guardType = 'guard_broomie';
-    else if (b.boss.id === 'dusttrust') guardType = 'guard_swords';
-    else if (b.boss.id === 'hacker') guardType = 'guard_firewall';
-    else if (b.boss.id === 'last_breath' && b.dodgesLeft === 0) guardType = 'guard_bone_crack';
+    let popLabel = 'MISS';
+    let popColor = '#d4d4d8';
+    let subTag = '';
+    const bid = b.boss.id;
+    if (bid === 'disbelief') {
+      guardType = b.phase === 0 ? 'guard_bone' : b.phase === 1 ? 'guard_swords' : 'guard_bone';
+      popLabel = b.phase === 0 ? 'BLOCK!' : b.phase === 1 ? 'REPELLED!' : 'GUARD!';
+      popColor = '#fb923c';
+      subTag = b.phase === 0 ? 'BONE STAFF' : b.phase === 1 ? 'BROKEN BONE' : 'PARRY!';
+    }
+    else if (bid === 'last_breath' && b.phase === 1) {
+      // Last Breath Phase 2: blocks player attack with bone in hand + BLOCK! popup!
+      guardType = b.dodgesLeft === 0 ? 'guard_bone_crack' : 'guard_bone';
+      popLabel = 'BLOCK!';
+      popColor = '#38bdf8';
+      subTag = b.dodgesLeft === 0 ? 'GASTER SHIELD' : 'BONE BLOCK';
+    }
+    else if (bid === 'ink') { guardType = 'guard_broomie'; popLabel = 'PARRY!'; popColor = '#38bdf8'; subTag = 'BROOMIE!'; }
+    else if (bid === 'dusttrust' || bid === 'satsujinki') { guardType = 'guard_swords'; popLabel = 'CLASH!'; popColor = '#c084fc'; subTag = 'GUARD!'; }
+    else if (bid === 'cross') { guardType = 'guard_swords'; popLabel = 'OVERWRITE'; popColor = '#e879f9'; subTag = '[ X-EVENT ]'; }
+    else if (bid === 'hacker') { guardType = 'guard_firewall'; popLabel = 'BLOCKED'; popColor = '#4ade80'; subTag = 'FIREWALL'; }
+    else if (bid === 'error404') { guardType = 'guard_firewall'; popLabel = '404!'; popColor = '#60a5fa'; subTag = 'NOT FOUND'; }
+    else if (bid === 'omni' || bid === 'alpha') { guardType = 'guard_firewall'; popLabel = 'IMMUNE'; popColor = '#fde047'; subTag = '0 DMG'; }
+    else if (bid === 'transcend') { guardType = 'guard_firewall'; popLabel = '0'; popColor = '#bae6fd'; subTag = 'TRANSCEND'; }
+    else if (bid === 'error') { guardType = 'glitch_warp'; popLabel = 'ERR!'; popColor = '#3b82f6'; subTag = 'GLITCH'; }
+    else if (bid === 'fatal_error') { guardType = 'glitch_warp'; popLabel = '0xDEAD'; popColor = '#ef4444'; subTag = 'CORRUPT'; }
+    else if (bid === 'nightmare' || bid === 'reaper' || bid === 'roaring_knight') { guardType = 'shadow_vanish'; popLabel = 'VANISH'; popColor = '#7dd3fc'; subTag = '...'; }
+    else if (bid === 'agem' || bid === 'delta_sans') { guardType = 'guard_bone'; popLabel = 'COUNTER!'; popColor = '#facc15'; subTag = 'GUARD!'; }
+    else if (bid === 'green_sans') { guardType = 'sidestep'; popLabel = 'NOPE!'; popColor = '#4ade80'; subTag = 'HEH!'; }
+    else if (bid === 'killer' || bid === 'insanity' || bid === 'horror') { guardType = 'sidestep'; popLabel = 'HA HA!'; popColor = '#ef4444'; subTag = 'MISS'; }
+    else if (bid === 'last_breath' && b.dodgesLeft === 0) { guardType = 'guard_bone_crack'; popLabel = 'CRACK!'; popColor = '#fca5a5'; subTag = 'BROKEN GUARD'; }
 
-    const isGuard = guardType !== 'sidestep';
-    const dir = -1; // Authentic Undertale Sans glides to the LEFT (dir = -1)!
+    const isGuard = guardType !== 'sidestep' && guardType !== 'glitch_warp' && guardType !== 'shadow_vanish';
+    const dir = guardType === 'shadow_vanish' ? (b.turnCount % 2 === 0 ? 1 : -1) : -1;
     const sparks = [];
-    if (isGuard) {
+    if (isGuard || guardType === 'glitch_warp') {
       for (let i = 0; i < 14; i++) {
         const ang = (i / 14) * Math.PI * 2 + (Math.random() - 0.5) * 0.25;
         const sp = 95 + Math.random() * 145;
@@ -211,6 +324,8 @@ export function triggerAuAttackHit(b) {
               ? (i % 3 === 0 ? '#38bdf8' : i % 3 === 1 ? '#ec4899' : '#09090b')
               : guardType === 'guard_swords'
               ? (i % 2 === 0 ? '#c084fc' : '#ffffff')
+              : guardType === 'glitch_warp'
+              ? (i % 2 === 0 ? '#3b82f6' : '#ef4444')
               : (i % 2 === 0 ? '#fef08a' : '#ffffff'),
           life: 0.42 + Math.random() * 0.22,
         });
@@ -226,7 +341,7 @@ export function triggerAuAttackHit(b) {
       sfxPlayed: false,
       afterimages: [],
     };
-    b.slashFx = { t: 1.24, maxT: 1.24, dmg: 0, dodged: true, guardType, sparks };
+    b.slashFx = { t: 1.24, maxT: 1.24, dmg: 0, dodged: true, guardType, popLabel, popColor, subTag, sparks };
     b.atkBuff = false;
     // Authentic per-AU canonical dodge/guard lines!
     const canonicalDodgeMap = {
@@ -245,6 +360,15 @@ export function triggerAuAttackHit(b) {
       hacker: b.dodgesLeft === 0 ? '[FIREWALL: 15%] ...꽤 매운 공격이네.' : '[BLOCKED_BY_FIREWALL]\n그 공격은 코드로 무효화했어.',
       cross: b.dodgesLeft === 0 ? '크윽... 거대 나이프가 밀리다니!' : '[OVERWRITE] 그 공격은\n이미 덮어씌워 무효화했어!',
       killer: b.dodgesLeft === 0 ? '헤헤... 꽤 날카로운데?' : '느려, 느려!! 단검으로\n가볍게 튕겨냈다고!',
+      dust: b.dodgesLeft === 0 ? '...파피루스, 조심해. 이 녀석 빨라.' : '네 패턴은 이미 수백 번\n리셋 속에서 외웠어.',
+      horror: b.dodgesLeft === 0 ? '크윽... 도끼가 떨리잖아...' : '겨우 그걸로 내 두개골을\n깰 수 있을 것 같아?!',
+      fell: b.dodgesLeft === 0 ? '쳇... 꽤 매섭잖아, 꼬마!' : '하! 느려 터졌어!\n다시 쳐보라고!!',
+      epic: b.dodgesLeft === 0 ? '우와 브러! 방금 건 진짜 아슬아슬했어!' : '브러~ 너무 느리다고!\n가볍게 피했지!!',
+      error404: b.dodgesLeft === 0 ? '...메인프레임 방벽에 균열이.' : '[404_NOT_FOUND]\n너의 공격은 존재하지 않는다.',
+      reaper: b.dodgesLeft === 0 ? '...죽음에 흠집을 내다니 대단한데.' : '그림자는 베이지 않아.\n조금 더 신중해져 봐.',
+      agem: b.dodgesLeft === 0 ? '크윽... 번개 검이 흔들리네!' : '역방향 박자도 못 읽으면서\n날 맞힐 수 있을 줄 알았어?!',
+      satsujinki: b.dodgesLeft === 0 ? '크하학... 피가 끓어오른다!! 더 와라!!' : '도끼·단검·낫 네 팔을\n뚫을 수 있을 것 같아?!',
+      transcend: b.dodgesLeft === 0 ? '...불안정한 코어에 충격이 감지됐다.' : '[TRANSCEND]\n하위 차원의 참격 따윈 닿지 않는다.',
     };
     b.speech = canonicalDodgeMap[b.boss.id] || (isGuard
       ? '그 정도 공격은\n가볍게 막아내지!!'
@@ -281,7 +405,14 @@ export function triggerAuAttackHit(b) {
       b.blackoutTimer = 0.22;
       const cineText = b.boss.phaseCinematicText?.[b.phase] || b.boss.phaseDialog[b.phase] || '아직 끝나지 않았어...';
       const stage = AU_ENTRANCE_SCENES[b.boss.id]?.stage || 'judgement_hall';
-      b.phaseCinematic = { text: cineText, timer: 2.8, maxTimer: 2.8, stage };
+      let cineMode = null;
+      if (b.boss.id === 'disbelief' && b.phase === 1) cineMode = 'disbelief_bone_snap';
+      else if (b.boss.id === 'last_breath' && b.phase === 1) cineMode = 'ulb_p15_refused';
+      else if (b.boss.id === 'last_breath' && b.phase === 2) {
+        cineMode = 'ulb_p25_gaster_block';
+        b.pendingPhase3ButtonBreak = !b.buttonsBrokenOnce;
+      }
+      b.phaseCinematic = { text: cineText, timer: cineMode ? 3.5 : 2.8, maxTimer: cineMode ? 3.5 : 2.8, stage, mode: cineMode };
       auAudio.sfx('phase');
       auAudio.playTheme(b.boss.id, b.phase);
       b.speech = b.boss.phaseDialog[b.phase] || '아직 끝나지 않았어!!';
@@ -291,10 +422,25 @@ export function triggerAuAttackHit(b) {
       b.nextStateAfterMsg = 'enemyTurn';
       return;
     }
+    // Bad Time Trio Special Ending: "마지막에 방심해서 죽어!" Dramatic Off-Guard Double-Slash Climax Cutscene!
+    if (b.boss.id === 'bad_time_trio') {
+      b.screenShake = 24;
+      b.flashTimer = 0.28;
+      b.blackoutTimer = 0.16;
+      b.phaseCinematic = {
+        text: '"후우... 시작부터 버튼도 다 부숴놨으니 이제 끝이겠지."\n(배드 타임 트리오가 승리를 확신하며 방심한 그 순간!!)\n[ ⚡ 결의의 기습 2연격 — 9999999!! ]\n"크윽... 마지막에... 방심해버렸군..."',
+        timer: 4.2,
+        maxTimer: 4.2,
+        stage: 'judgement_hall',
+        mode: 'btt_offguard_death',
+      };
+      auAudio.sfx('slash');
+      auAudio.sfx('phase');
+    }
     b.flashTimer = 0.22;
     b.state = 'victory';
     b.message = b.boss.victoryText;
-    b.speech = '...잘 싸웠어.';
+    b.speech = b.boss.id === 'bad_time_trio' ? '크윽... 마지막에... 방심해버렸군...' : '...잘 싸웠어.';
     b.speechShown = 0;
     return;
   }
@@ -327,7 +473,14 @@ export function executeAuItem(b, itemId) {
   b.karma = 0;
   if (it.id === 'hero') b.atkBuff = true;
   auAudio.sfx('heal');
-  b.message = `* [${it.name}]을(를) 먹었다! HP가 ${it.heal} 회복되었다!`;
+  if (b.boss.id === 'disbelief' && b.phase === 1 && !b.spaghettiWarned) {
+    b.spaghettiWarned = true;
+    b.speech = '먹을 시간 따윈 없어!\n스파게티나 먹고 가라고!!';
+    b.speechShown = 0;
+    b.message = `* 파피루스가 [${it.name}]을(를) 스파게티로 바꾸려 했다! 그래도 재빨리 먹어 HP가 ${it.heal} 회복되었다!`;
+  } else {
+    b.message = `* [${it.name}]을(를) 먹었다! HP가 ${it.heal} 회복되었다!`;
+  }
   b.state = 'message';
   b.nextStateAfterMsg = 'enemyTurn';
 }
@@ -352,7 +505,7 @@ export function createAuEmergencyItem(b) {
 }
 
 export function isSansNoMercyBoss(bossId) {
-  return bossId !== 'disbelief';
+  return !['disbelief', 'jevil', 'spamton_neo', 'mettaton_ex', 'asriel'].includes(bossId);
 }
 
 export function executeAuSpare(b) {
@@ -368,12 +521,16 @@ export function executeAuSpare(b) {
     return;
   }
 
-  const canSpare = b.turnCount >= 4 || (b.phase === b.totalPhases - 1 && b.bossHp <= b.bossMaxHp * 0.4);
+  const canSpare =
+    b.mercyHighlight ||
+    b.turnCount >= 4 ||
+    (b.phase === b.totalPhases - 1 && b.bossHp <= b.bossMaxHp * 0.4);
   if (canSpare) {
     auAudio.sfx('heal');
+    b.mercyHighlight = false;
     b.state = 'spare';
     b.message = b.boss.spareText;
-    b.speech = '...고마워.';
+    b.speech = b.boss.id === 'disbelief' ? '냐하하... 역시 넌 변할 수 있었구나!' : '...고마워.';
   } else {
     auAudio.sfx('menuMove');
     b.message = `* 아직 ${b.boss.name}의 전의가 꺾이지 않았다! (4턴 이상 버티거나 체력을 줄여보자)`;
@@ -386,11 +543,22 @@ export function startAuEnemyTurn(b) {
   b.state = 'enemyTurn';
   b.turnCount += 1;
   b.projectiles = [];
+  b.spears = [];
+  b.shieldSparks = [];
+  b.boneZones = [];
+  b.gasterHands = [];
   b.blasters = [];
   b.slashes = [];
   b.wallWarnings = [];
   b.platforms = [];
   b.screenFlip = false;
+  b.screenAngle = 0;
+  b.targetScreenAngle = 0;
+  b.targetBox = null;
+  b.patternTimer = 0;
+  b.timeline = null;
+  b.timelineIdx = 0;
+  b.projSpeedScale = 1;
   b.boxShrink = 0;
   b.slowTimer = 0;
   b.activeVial = null;
@@ -401,19 +569,38 @@ export function startAuEnemyTurn(b) {
   b.errorPopups = [];
   b.reticles = [];
   b.dataStreams = [];
+  b.inkPuddles = [];
+  b.zoneWarnings = [];
+  b.pullForce = null;
+  b.invertInputTimer = 0;
+  b.staffSwing = 0;
+  b.phantomActive = null;
+  b.phantomTimer = 0;
+  b.trioFocus = null;
+  b.trioFocusTimer = 0;
   b.spawnTimer = 0.2;
   b.patternStep = 0;
 
   const list =
-    b.phase >= 2 && b.boss.patternsP3
+    b.phase >= 3 && b.boss.patternsP4
+      ? b.boss.patternsP4
+      : b.phase >= 2 && b.boss.patternsP3
       ? b.boss.patternsP3
       : b.phase >= 1
       ? b.boss.patternsP2
       : b.boss.patternsP1;
   const pat = list[(b.turnCount - 1) % list.length];
   b.patternId = pat;
-  b.turnDuration = b.phase >= 2 ? 7.4 : b.phase >= 1 ? 6.6 : 5.8;
+  const isInkExtreme = b.boss.id === 'ink';
+  b.turnDuration = isInkExtreme
+    ? (b.phase >= 2 ? 10.2 : b.phase >= 1 ? 9.2 : 8.2)
+    : (b.phase >= 2 ? 7.4 : b.phase >= 1 ? 6.6 : 5.8);
   b.turnTimer = b.turnDuration;
+
+  // Timeline-driven pattern initializer (Disbelief Phase 1~4 & Last Breath Phase 1~3!)
+  if (initTimelinePattern(b, pat)) {
+    return;
+  }
 
   const isBluePattern =
     pat === 'sans_opening_combo' ||
@@ -424,8 +611,18 @@ export function startAuEnemyTurn(b) {
     pat === 'platform_bone_zone' ||
     pat === 'btt_bidirectional_platforms' ||
     pat === 'ulb_screen_flip';
-  b.soul.mode = isBluePattern ? 'blue' : 'red';
+  const isOrangePattern =
+    pat === 'delta_bravery_rush' ||
+    pat === 'sudden_revolver_hell' ||
+    pat === 'green_chaos_wave' ||
+    pat === 'agem_dual_voltage' ||
+    pat === 'disbelief_spin_spear' ||
+    pat === 'asgore_trident_fire';
+  b.soul.mode = isBluePattern ? 'blue' : isOrangePattern ? 'orange' : 'red';
   b.soul.gravDir = 'down';
+  b.soul.orangeDirX = 1;
+  b.soul.orangeDirY = 0;
+  b.soul.orangeTrail = [];
   b.soul.x = b.box.x + b.box.w / 2;
   b.soul.y = (pat === 'platform_bone_zone' || pat === 'btt_bidirectional_platforms')
     ? b.box.y + b.box.h - 68
@@ -445,6 +642,18 @@ export function startAuEnemyTurn(b) {
   }
   if (pat === 'disbelief_rotating_cross') {
     b.spinWheel = { angle: 0, speed: 1.55, radius: Math.min(b.box.w, b.box.h) * 0.42 };
+  }
+  if (pat === 'transcend_geometric_crisis' || pat === 'jevil_devilsknife') {
+    b.spinWheel = { angle: 0, speed: pat === 'jevil_devilsknife' ? 2.0 : 1.75, radius: Math.min(b.box.w, b.box.h) * 0.44 };
+    b.activeVial = pat === 'jevil_devilsknife'
+      ? { id: 'JEVIL', color: '#c084fc', label: '🃏 [JEVIL] METAMORPHOSIS · 데빌스나이프!!' }
+      : { id: 'GENESIS', color: '#bae6fd', label: '✦ [TRANSCEND: GENESIS] 기하학 프리즘 심판!!' };
+  }
+  if (pat === 'agem_dual_voltage') {
+    b.activeVial = { id: 'AGEM', color: '#facc15', label: '⚡ [AGEM: JUSTICE × PATIENCE] 역박자 전압!!' };
+  }
+  if (pat === 'satsujinki_four_arms') {
+    b.activeVial = { id: 'SATSUJINKI', color: '#dc2626', label: '🩸 [殺人鬼 · 4팔 융합] 도끼·단검·낫·증오 러시!!' };
   }
   if (pat === 'dusttrust_box_shrink' || pat === 'dustdust_shrinking_maze') {
     b.boxShrink = 0.12;
@@ -467,6 +676,14 @@ export function startAuEnemyTurn(b) {
       [
         { id: 'error', label: '에러', accent: '#3b82f6', callout: '[ERROR] 귀찮게...' },
         { id: 'hacker', label: '해커', accent: '#22c55e', callout: 'sudo 협공 실행!' },
+      ],
+      [
+        { id: 'cross', label: '크로스', accent: '#ef4444', callout: '[OVERWRITE] 합류!' },
+        { id: 'epic', label: '에픽', accent: '#a855f7', callout: '브러!! 지원 왔다!' },
+      ],
+      [
+        { id: 'agem', label: '아젬', accent: '#facc15', callout: '전압 풀차지!!' },
+        { id: 'transcend', label: '트랜샌트', accent: '#bae6fd', callout: '[GENESIS] 지원!' },
       ],
     ];
     const pairIdx = (b.turnCount - 1 + b.phase * 2) % INK_SUMMON_PAIRS.length;
@@ -503,7 +720,7 @@ export function startAuEnemyTurn(b) {
   }
 }
 
-function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', width = 34, charge = 0.5) {
+function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', width = 34, charge = 0.5, rule = 'normal') {
   auAudio.sfx('blasterCharge');
   b.attackPulse = Math.max(b.attackPulse || 0, 0.22);
   // Blistering fast Undertale Gaster Blaster swoop-in spin + rapid charge + high-speed recoil kickback!
@@ -524,6 +741,7 @@ function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', wi
     recoil: 0,
     color,
     beamColor,
+    rule,
     width: Math.max(24, Math.round(width * 0.92)),
     charge: fastCharge,
     maxCharge: fastCharge,
@@ -548,13 +766,1535 @@ function addSlashBeam(b, x1, y1, x2, y2, color = '#ef4444', width = 16) {
   });
 }
 
+function addGreenSpear(b, dir, speed = 155, reverse = false) {
+  b.spears.push({
+    dir,
+    activeDir: dir,
+    dist: 125,
+    speed,
+    reverse,
+    reversed: false,
+    swingP: 0,
+    checkedShield: false,
+  });
+}
+
+function triggerGravitySlam(b, side, warnDur = 0.54, thickRatio = 0.26) {
+  const { w, h } = b.box;
+  b.soul.mode = 'blue';
+  b.soul.gravDir = side;
+  b.soul.onGround = false;
+  const spd = 680;
+  if (side === 'down') b.soul.vy = spd;
+  else if (side === 'up') b.soul.vy = -spd;
+  else if (side === 'right') b.soul.vx = spd;
+  else b.soul.vx = -spd;
+  b.slamDir = side;
+  b.slamTimer = 0.44;
+  b.screenShake = 11;
+  auAudio.sfx('slam');
+  b.wallWarnings.push({
+    side,
+    warn: warnDur,
+    active: 0.30,
+    thickness: side === 'down' || side === 'up' ? Math.round(h * thickRatio) : Math.round(w * thickRatio),
+  });
+}
+
+/**
+ * 타임라인 기반 원작 고증 패턴 시퀀스 초기화 (01. 불신 파피루스 10종 + 02. 라스트 브레스 9종!)
+ * - 기존 보스 36종의 spawnPatternTick 경로에는 일절 영향 없음!
+ */
+function initTimelinePattern(b, pat) {
+  const q = [];
+  const add = (at, fn) => q.push({ at, fn });
+  const setSoul = (mode, grav = 'down') => {
+    b.soul.mode = mode;
+    b.soul.gravDir = grav;
+    b.soul.vx = 0;
+    b.soul.vy = 0;
+    b.soul.x = b.box.x + b.box.w / 2;
+    b.soul.y = mode === 'blue' ? b.box.y + b.box.h - 18 : b.box.y + b.box.h / 2;
+    b.soul.onGround = mode === 'blue';
+    if (mode === 'green') b.soul.shieldDir = 'up';
+  };
+  const spawnTallBone = (fromLeft, rule, speed = 225) => {
+    const { x, y, w, h } = b.box;
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromLeft ? x - 14 : x + w + 14,
+      y: y + 6,
+      w: 14,
+      h: h - 12,
+      vx: (fromLeft ? 1 : -1) * speed,
+      vy: 0,
+      color: rule === 'orange' ? '#fb923c' : rule === 'blue' ? '#38bdf8' : '#ffffff',
+      rule,
+    });
+  };
+  const spawnFloorBone = (fromLeft, bh = 40, speed = 240, col = '#ffffff', rule = 'normal') => {
+    const { x, y, w, h } = b.box;
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromLeft ? x - 14 : x + w + 14,
+      y: y + h - bh,
+      w: 14,
+      h: bh,
+      vx: (fromLeft ? 1 : -1) * speed,
+      vy: 0,
+      color: col,
+      rule,
+    });
+  };
+
+  // ==================== 01. DISBELIEF PAPYRUS (10 FLAMESATGAMES-FAITHFUL TIMELINE PATTERNS, PHASE 1 ~ 4) ====================
+  const spawnRotBone = (ox, oy, vx, vy, len = 34, col = '#ffffff', rule = 'normal', spin = 8.5) => {
+    b.staffSwing = Math.max(b.staffSwing || 0, 0.28);
+    b.attackPulse = Math.max(b.attackPulse || 0, 0.2);
+    b.projectiles.push({
+      kind: 'rot_bone',
+      x: ox,
+      y: oy,
+      vx,
+      vy,
+      len,
+      angle: Math.atan2(vy, vx),
+      spin,
+      color: col,
+      rule,
+    });
+  };
+  const pulsePhantom = (who, dur = 0.75) => {
+    b.phantomActive = who;
+    b.phantomTimer = dur;
+  };
+
+  if (pat === 'disbelief_p1_block_opener') {
+    // FlamesAtGames Disbelief Phase 1 Authentic Opener:
+    // Blue Soul Slam -> Rising White Bone Staircase -> Sweeping Blue/Orange Walls -> Hesitant Blaster Cancel ("이건 너무 과해!") -> Rotating Bone Cross + Spinning Bones!
+    b.targetBox = { w: 400, h: 175 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('blue', 'down');
+    add(0.08, () => {
+      b.staffSwing = 0.36;
+      triggerGravitySlam(b, 'down', 0.56, 0.24);
+    });
+    // Classic upgraded Papyrus bone staircase hurdles (short -> tall -> short) + Blue/Orange wall checks!
+    const heights = [30, 44, 58, 44, 30];
+    heights.forEach((bh, i) => {
+      add(0.95 + i * 0.38, () => {
+        b.staffSwing = 0.24;
+        spawnFloorBone(false, bh, 245, '#ffffff', 'normal');
+      });
+    });
+    add(2.85, () => { setSoul('red'); spawnTallBone(true, 'orange', 235); b.staffSwing = 0.3; });
+    add(3.45, () => { spawnTallBone(false, 'blue', 235); b.staffSwing = 0.3; });
+    // Iconic FlamesAtGames P1 Hesitant Gaster Blaster ("...아니, 이건 너무 과해!") -> switches to Spinning Bone Cross!
+    add(4.0, () => {
+      const { x, y, w } = b.box;
+      b.activeVial = { id: 'HESITATE', color: '#fb923c', label: '🦴 파피루스: "...아니, 블래스터는 너무 과해! 뼈로 승부하겠다!"' };
+      b.spinWheel = { angle: 0, speed: 1.65, radius: Math.min(b.box.w, b.box.h) * 0.42 };
+      // 4 real spinning bones from top corners!
+      for (let k = -1; k <= 1; k++) {
+        const a = Math.PI / 2 + k * 0.42;
+        spawnRotBone(x + w * 0.25, y - 12, Math.cos(a) * 185, Math.sin(a) * 185, 32, '#fb923c', 'orange', 9);
+        spawnRotBone(x + w * 0.75, y - 12, Math.cos(a) * 185, Math.sin(a) * 185, 32, '#38bdf8', 'blue', -9);
+      }
+    });
+    add(5.2, () => {
+      spawnTallBone(true, 'orange', 240);
+      spawnTallBone(false, 'blue', 240);
+    });
+  } else if (pat === 'disbelief_p1_color_corridor') {
+    // Undulating Sine-Wave White Bone Hurdles + Tall Blue/Orange Checks + Horizontal Bone-Staff Thrusts!
+    b.targetBox = { w: 430, h: 165 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('blue', 'down');
+    for (let i = 0; i < 12; i++) {
+      add(0.2 + i * 0.44, () => {
+        b.staffSwing = 0.22;
+        if (i % 4 === 3) {
+          const isOrange = i % 8 === 3;
+          spawnTallBone(false, isOrange ? 'orange' : 'blue', 245);
+        } else {
+          const bh = 28 + Math.round((Math.sin(i * 0.9) + 1) * 17);
+          spawnFloorBone(false, bh, 255, '#ffffff', 'normal');
+        }
+        if (i === 4 || i === 9) {
+          // Horizontal Bone-Staff Spear slicing upper corridor!
+          const { x, y, w } = b.box;
+          addSlashBeam(b, x - 6, y + 36, x + w + 6, y + 36, '#fb923c', 14);
+        }
+      });
+    }
+  } else if (pat === 'disbelief_p1_cross_blaster') {
+    // Rotating Bone Cross + Real Spinning Pixel Bones (NO orbs!) + Orange/Blue Sweeping Blasters!
+    b.targetBox = { w: 250, h: 220 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    add(0.15, () => {
+      b.spinWheel = { angle: 0, speed: 1.5, radius: Math.min(b.box.w, b.box.h) * 0.36 };
+    });
+    const fireCornerBones = (offset) => {
+      const { x, y, w, h } = b.box;
+      const corners = [[x - 10, y - 10], [x + w + 10, y - 10], [x - 10, y + h + 10], [x + w + 10, y + h + 10]];
+      corners.forEach(([ox, oy], idx) => {
+        const ang = Math.atan2(b.soul.y - oy, b.soul.x - ox) + offset;
+        spawnRotBone(ox, oy, Math.cos(ang) * 205, Math.sin(ang) * 205, 34, idx % 2 === 0 ? '#fb923c' : '#ffffff', 'normal', idx % 2 === 0 ? 10 : -10);
+      });
+    };
+    add(0.4, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.56);
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#fb923c', 28, 0.56);
+    });
+    add(1.4, () => fireCornerBones(0));
+    add(2.4, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x + w / 2, y - 36, Math.PI / 2, '#ffffff', '#38bdf8', 28, 0.56);
+      addBlaster(b, x - 36, y + h / 2, 0, '#ffffff', '#38bdf8', 28, 0.56);
+    });
+    add(3.4, () => fireCornerBones(0.12));
+    add(4.5, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.52);
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#38bdf8', 28, 0.52);
+    });
+  } else if (pat === 'disbelief_p2_broken_barrage') {
+    // Phase 2 (Megalo Strike Back): Broken Twin Spinning Bones hurled from all 4 sides + Shrinking Box + Orange/Blue Slashes!
+    b.targetBox = { w: 235, h: 220 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('red');
+    b.activeVial = { id: 'BROKEN_BONES', color: '#fb923c', label: '⚔️ [PHASE 2] 부러진 쌍뼈 폭풍 & 박스 축소!!' };
+    for (let i = 0; i < 18; i++) {
+      add(0.2 + i * 0.30, () => {
+        if (i === 6) b.targetBox = { w: 205, h: 200 };
+        if (i === 12) b.targetBox = { w: 186, h: 186 };
+        const { x, y, w, h } = b.box;
+        const side = i % 4;
+        const ox = side === 0 ? x - 14 : side === 1 ? x + w + 14 : x + 16 + ((i * 53) % Math.max(20, w - 32));
+        const oy = side === 2 ? y - 14 : side === 3 ? y + h + 14 : y + 16 + ((i * 41) % Math.max(20, h - 32));
+        const ang = Math.atan2(b.soul.y - oy, b.soul.x - ox);
+        spawnRotBone(ox, oy, Math.cos(ang) * 240, Math.sin(ang) * 240, 30, i % 2 === 0 ? '#fb923c' : '#ffffff', 'normal', i % 2 === 0 ? 12 : -12);
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      add(1.15 + k * 1.25, () => {
+        const { x, y, w, h } = b.box;
+        if (k % 2 === 0) addSlashBeam(b, x - 6, b.soul.y, x + w + 6, b.soul.y, '#fb923c', 16);
+        else addSlashBeam(b, b.soul.x, y - 6, b.soul.x, y + h + 6, '#38bdf8', 16);
+      });
+    }
+  } else if (pat === 'disbelief_p2_platform_inferno') {
+    // 3 Moving Platforms + Floor Spikes + Authentic Color-Coded ORANGE (move!) / BLUE (stop!) Gaster Blasters!
+    b.targetBox = { w: 430, h: 195 };
+    b.turnDuration = 7.0;
+    b.turnTimer = 7.0;
+    setSoul('blue', 'down');
+    b.soul.y = b.box.y + b.box.h - 76;
+    b.soul.onGround = false;
+    b.activeVial = { id: 'COLOR_BLASTERS', color: '#fb923c', label: '🔥 [PHASE 2] 주황(이동)·파랑(정지) 컬러 블래스터!!' };
+    add(0.05, () => {
+      const { x, y, w, h } = b.box;
+      b.platforms = [
+        { x: x + 22, y: y + h - 54, w: 74, h: 8, vx: 82 },
+        { x: x + w / 2 - 37, y: y + h - 98, w: 74, h: 8, vx: -86 },
+        { x: x + w - 98, y: y + h - 62, w: 74, h: 8, vx: 76 },
+      ];
+    });
+    add(0.95, () => {
+      b.wallWarnings.push({ side: 'down', warn: 0.65, active: 5.0, thickness: 26 });
+    });
+    for (let i = 0; i < 6; i++) {
+      add(1.3 + i * 0.85, () => {
+        b.staffSwing = 0.28;
+        const { x, y, w } = b.box;
+        const fromL = i % 2 === 0;
+        const isOrange = i % 2 === 0;
+        const bx0 = fromL ? x - 34 : x + w + 34;
+        const by0 = Math.max(y + 24, Math.min(y + 115, b.soul.y));
+        addBlaster(b, bx0, by0, fromL ? 0 : Math.PI, '#ffffff', isOrange ? '#fb923c' : '#38bdf8', 32, 0.56, isOrange ? 'orange' : 'blue');
+      });
+    }
+  } else if (pat === 'disbelief_p2_four_slam_combo') {
+    b.targetBox = { w: 240, h: 240 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('blue', 'down');
+    const dirs = ['down', 'right', 'up', 'left', 'down', 'up'];
+    dirs.forEach((dir, idx) => {
+      add(0.2 + idx * 1.0, () => {
+        b.staffSwing = 0.34;
+        triggerGravitySlam(b, dir, 0.54, 0.25);
+        spawnTallBone(idx % 2 === 0, idx % 3 === 0 ? 'orange' : 'blue', 245);
+        if (idx % 2 === 1) {
+          const { x, y, w } = b.box;
+          spawnRotBone(x + w / 2, y - 10, (idx % 4 === 1 ? 1 : -1) * 120, 210, 32, '#ffffff', 'normal', 11);
+        }
+      });
+    });
+  } else if (pat === 'disbelief_p3_undyne_green_spears') {
+    b.targetBox = { w: 150, h: 150 };
+    b.turnDuration = 7.4;
+    b.turnTimer = 7.4;
+    setSoul('green');
+    b.activeVial = { id: 'BACKBONE', color: '#22c55e', label: '💚 [PHASE 3: BACKBONE] 언다인 환각 — 초록 영혼 창 방어전!!' };
+    const seq = [
+      { at: 0.4, d: 'up', rev: false, spd: 155 },
+      { at: 0.95, d: 'right', rev: false, spd: 160 },
+      { at: 1.5, d: 'down', rev: false, spd: 160 },
+      { at: 2.05, d: 'left', rev: true, spd: 155 },
+      { at: 2.75, d: 'up', rev: true, spd: 160 },
+      { at: 3.45, d: 'left', rev: false, spd: 170 },
+      { at: 3.95, d: 'right', rev: true, spd: 165 },
+      { at: 4.65, d: 'down', rev: false, spd: 175 },
+      { at: 5.15, d: 'up', rev: false, spd: 175 },
+      { at: 5.65, d: 'down', rev: true, spd: 170 },
+    ];
+    for (const item of seq) {
+      add(item.at, () => {
+        pulsePhantom('undyne', 0.55);
+        addGreenSpear(b, item.d, item.spd, item.rev);
+      });
+    }
+  } else if (pat === 'disbelief_p3_sans_bone_zone') {
+    b.targetBox = { w: 370, h: 180 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('blue', 'down');
+    b.activeVial = { id: 'SANS_PHANTOM', color: '#38bdf8', label: '💀 [PHASE 3: BACKBONE] 샌즈 환각 — 본 존 & 6연속 블래스터!!' };
+    add(0.25, () => {
+      pulsePhantom('sans', 0.9);
+      const { x, y, w, h } = b.box;
+      b.boneZones.push({ x, y: y + h - 54, w: w * 0.55, h: 54, warn: 0.7, active: 0.75, color: '#ffffff' });
+    });
+    add(1.6, () => {
+      pulsePhantom('sans', 0.9);
+      const { x, y, w, h } = b.box;
+      b.boneZones.push({ x: x + w * 0.45, y: y + h - 54, w: w * 0.55, h: 54, warn: 0.7, active: 0.75, color: '#38bdf8' });
+    });
+    add(3.0, () => {
+      pulsePhantom('sans', 0.9);
+      const { x, y, w, h } = b.box;
+      b.boneZones.push({ x, y, w: 68, h, warn: 0.7, active: 0.75, color: '#ffffff' });
+    });
+    for (let i = 0; i < 6; i++) {
+      add(1.0 + i * 0.85, () => {
+        pulsePhantom('sans', 0.5);
+        const { x, y, w } = b.box;
+        const bx0 = x + 30 + ((i * 77) % Math.max(40, w - 60));
+        addBlaster(b, bx0, y - 36, Math.atan2(b.soul.y - (y - 36), b.soul.x - bx0), '#ffffff', '#38bdf8', 26, 0.52);
+      });
+    }
+  } else if (pat === 'disbelief_p3_backbone_finale') {
+    b.targetBox = { w: 150, h: 150 };
+    b.turnDuration = 7.2;
+    b.turnTimer = 7.2;
+    setSoul('green');
+    b.activeVial = { id: 'TRIO_BACKBONE', color: '#fb923c', label: '🔥 [BACKBONE FINALE] 언다인 → 샌즈 → 파피루스 3단 합동!!' };
+    add(0.35, () => { pulsePhantom('undyne', 0.6); addGreenSpear(b, 'up', 165, false); });
+    add(0.85, () => { pulsePhantom('undyne', 0.6); addGreenSpear(b, 'right', 165, true); });
+    add(1.5, () => { pulsePhantom('undyne', 0.6); addGreenSpear(b, 'left', 170, false); });
+    add(1.95, () => { pulsePhantom('undyne', 0.6); addGreenSpear(b, 'down', 170, true); });
+    add(2.6, () => {
+      pulsePhantom('sans', 1.4);
+      b.spears = [];
+      b.targetBox = { w: 340, h: 185 };
+      triggerGravitySlam(b, 'down', 0.55, 0.28);
+    });
+    add(3.35, () => { pulsePhantom('sans', 0.9); triggerGravitySlam(b, 'left', 0.52, 0.24); });
+    add(4.2, () => {
+      pulsePhantom('both', 2.8);
+      setSoul('red');
+      b.staffSwing = 0.4;
+      b.spinWheel = { angle: 0, speed: 1.75, radius: Math.min(b.box.w, b.box.h) * 0.42 };
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.52);
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#38bdf8', 28, 0.52);
+      spawnRotBone(x - 10, y + h / 2, 210, 0, 34, '#fb923c', 'orange', 10);
+      spawnRotBone(x + w + 10, y + h / 2, -210, 0, 34, '#38bdf8', 'blue', -10);
+    });
+    add(5.35, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x + w / 2, y - 34, Math.PI / 2, '#ffffff', '#fb923c', 28, 0.52);
+      addBlaster(b, x - 34, y + h / 2, 0, '#ffffff', '#fb923c', 28, 0.52);
+    });
+  } else if (pat === 'disbelief_p4_desperation') {
+    b.targetBox = { w: 280, h: 180 };
+    b.turnDuration = 6.5;
+    b.turnTimer = 6.5;
+    setSoul('red');
+    b.activeVial = { id: 'FINAL_CHANCE', color: '#fde047', label: '💛 [PHASE 4: FINAL CHANCE] 최후의 반격 — 점점 느려진다...' };
+    for (let i = 0; i < 12; i++) {
+      add(0.25 + i * 0.38, () => {
+        const { x, y, w, h } = b.box;
+        const gapY = y + 26 + Math.sin(i * 0.65) * 28 + (h - 110) * 0.45;
+        const gapH = 66;
+        b.projectiles.push({ kind: 'bone', x: x + w + 10, y, w: 14, h: Math.max(12, gapY - y), vx: -220, vy: 0, color: '#ffffff', rule: 'normal' });
+        b.projectiles.push({ kind: 'bone', x: x + w + 10, y: gapY + gapH, w: 14, h: Math.max(12, y + h - (gapY + gapH)), vx: -220, vy: 0, color: '#ffffff', rule: 'normal' });
+        if (i % 3 === 1) spawnRotBone(x + w + 12, gapY + gapH / 2, -190, 0, 28, '#fb923c', 'orange', 7);
+      });
+    }
+    add(4.8, () => { b.projSpeedScale = 0.55; });
+    add(5.3, () => { b.projSpeedScale = 0.25; });
+    add(5.8, () => { b.projSpeedScale = 0.05; });
+  }
+
+  // ==================== 02. LAST BREATH SANS (9 TIMELINE PATTERNS, PHASE 1 ~ 3) ====================
+  else if (pat === 'ulb_p1_opening_slacker') {
+    b.targetBox = { w: 360, h: 170 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    add(0.08, () => triggerGravitySlam(b, 'down', 0.55, 0.28));
+    add(1.0, () => { setSoul('red'); });
+    for (let i = 0; i < 5; i++) {
+      add(1.05 + i * 0.42, () => spawnTallBone(i % 2 === 0, i % 2 === 0 ? 'orange' : 'blue', 245));
+    }
+    add(3.25, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 34, y - 34, Math.atan2(h, w), '#ffffff', '#38bdf8', 30, 0.48);
+      addBlaster(b, x + w + 34, y - 34, Math.atan2(h, -w), '#ffffff', '#38bdf8', 30, 0.48);
+    });
+    add(4.25, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x + w / 2, y - 36, Math.PI / 2, '#ffffff', '#38bdf8', 32, 0.46);
+      addBlaster(b, x - 36, y + h / 2, 0, '#ffffff', '#38bdf8', 32, 0.46);
+    });
+  } else if (pat === 'ulb_p1_menu_bone_pressure') {
+    b.targetBox = { w: 420, h: 160 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    for (let i = 0; i < 11; i++) {
+      add(0.2 + i * 0.48, () => {
+        const bh = 34 + (i % 3) * 11;
+        spawnFloorBone(i % 2 === 1, bh, 250, '#ffffff', 'normal');
+        if (i % 3 === 2) {
+          const { x, y, w } = b.box;
+          b.projectiles.push({ kind: 'bone', x: x + w + 10, y: y + 4, w: 14, h: 46, vx: -235, vy: 0, color: '#38bdf8', rule: 'blue' });
+        }
+      });
+    }
+  } else if (pat === 'ulb_p1_karma_corridor') {
+    b.targetBox = { w: 260, h: 200 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    for (let i = 0; i < 9; i++) {
+      add(0.2 + i * 0.55, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        const topH = 38 + ((i * 29) % Math.max(30, h - 110));
+        b.projectiles.push({ kind: 'bone', x: fromL ? x - 14 : x + w + 14, y, w: 14, h: topH, vx: (fromL ? 1 : -1) * 230, vy: 0, color: '#ffffff', rule: 'normal' });
+        b.projectiles.push({ kind: 'bone', x: fromL ? x - 14 : x + w + 14, y: y + topH + 68, w: 14, h: Math.max(12, h - topH - 68), vx: (fromL ? 1 : -1) * 230, vy: 0, color: '#ffffff', rule: 'normal' });
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      add(1.1 + k * 1.15, () => {
+        const { x, y, w } = b.box;
+        const bx0 = k % 2 === 0 ? x - 34 : x + w + 34;
+        addBlaster(b, bx0, y - 28, Math.atan2(b.soul.y - (y - 28), b.soul.x - bx0), '#ffffff', '#38bdf8', 26, 0.50);
+      });
+    }
+  } else if (pat === 'ulb_p2_screen_tilt_blaster') {
+    b.targetBox = { w: 240, h: 220 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('blue', 'down');
+    // 0.0s: Tilt screen 90° clockwise + slam to right wall!
+    add(0.15, () => {
+      b.targetScreenAngle = 90;
+      b.flashTimer = 0.12;
+      triggerGravitySlam(b, 'right', 0.58, 0.22);
+    });
+    for (let i = 0; i < 4; i++) {
+      add(0.85 + i * 0.56, () => {
+        const { x, y, w, h } = b.box;
+        b.projectiles.push({ kind: 'bone', x: x + w - 42, y: y - 14, w: 42, h: 14, vx: 0, vy: 245, color: '#ffffff', rule: 'normal' });
+        const bx0 = x - 36;
+        const by0 = y + 32 + ((i * 49) % Math.max(30, h - 64));
+        addBlaster(b, bx0, by0, Math.atan2(b.soul.y - by0, b.soul.x - bx0), '#ffffff', i % 2 === 0 ? '#fb923c' : '#38bdf8', 26, 0.52);
+      });
+    }
+    // 3.2s: Flip to 180° upside-down + slam upward + falling ceiling bones!
+    add(3.2, () => {
+      b.targetScreenAngle = 180;
+      b.flashTimer = 0.14;
+      triggerGravitySlam(b, 'up', 0.56, 0.24);
+    });
+    for (let i = 0; i < 5; i++) {
+      add(3.85 + i * 0.48, () => {
+        const { x, y, w } = b.box;
+        b.projectiles.push({ kind: 'bone', x: x + 16 + ((i * 53) % Math.max(24, w - 32)), y: y + b.box.h + 10, w: 12, h: 38, vx: 0, vy: -245, color: '#38bdf8', rule: 'normal' });
+      });
+    }
+  } else if (pat === 'ulb_p2_bone_block_barrage') {
+    b.targetBox = { w: 220, h: 220 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    // 3-hit white/blue/orange slash beam combo -> radial spinning bone orbs!
+    add(0.3, () => { const { x, y, w, h } = b.box; addSlashBeam(b, x, y, x + w, y + h, '#ffffff', 16); });
+    add(0.95, () => { const { x, y, w, h } = b.box; addSlashBeam(b, x + w, y, x, y + h, '#38bdf8', 16); });
+    add(1.6, () => { const { x, y, w, h } = b.box; addSlashBeam(b, x, y + h / 2, x + w, y + h / 2, '#fb923c', 16); });
+    for (let i = 0; i < 9; i++) {
+      add(2.2 + i * 0.42, () => {
+        const { x, y, w, h } = b.box;
+        const ang = i * 0.72;
+        const ox = x + w / 2 + Math.cos(ang) * (w * 0.62);
+        const oy = y + h / 2 + Math.sin(ang) * (h * 0.62);
+        const toSoul = Math.atan2(b.soul.y - oy, b.soul.x - ox);
+        b.projectiles.push({ kind: 'orb', x: ox, y: oy, r: 7, vx: Math.cos(toSoul) * 225, vy: Math.sin(toSoul) * 225, color: i % 2 === 0 ? '#38bdf8' : '#ffffff', rule: 'normal' });
+      });
+    }
+  } else if (pat === 'ulb_p2_gravity_slam_storm') {
+    b.targetBox = { w: 230, h: 230 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('blue', 'down');
+    const dirs = ['down', 'left', 'up', 'right', 'down', 'right'];
+    dirs.forEach((dir, idx) => {
+      add(0.15 + idx * 0.92, () => {
+        triggerGravitySlam(b, dir, 0.52, 0.24);
+        if (idx % 2 === 1) {
+          const { x, y, w, h } = b.box;
+          addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#38bdf8', 26, 0.50);
+          addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#38bdf8', 26, 0.50);
+        }
+      });
+    });
+  } else if (pat === 'ulb_p3_gaster_hands_wingdings') {
+    b.targetBox = { w: 260, h: 210 };
+    b.turnDuration = 7.4;
+    b.turnTimer = 7.4;
+    setSoul('red');
+    b.activeVial = { id: 'GASTER_HANDS', color: '#a855f7', label: '✋ [PHASE 3] W.D. 가스터 양손 레이저 & 윙딩 탄막!!' };
+    const glyphs = ['☠', '✋', '✡', '💣', '💧'];
+    add(0.05, () => {
+      const { x, y, w, h } = b.box;
+      b.gasterHands = [
+        { x: x - 56, y: y + 36, tx: x - 44, ty: y + 40, side: 'left', glow: 0.4, ttl: 7.4 },
+        { x: x + w + 56, y: y + h - 36, tx: x + w + 44, ty: y + h - 40, side: 'right', glow: 0.4, ttl: 7.4 },
+      ];
+    });
+    for (let i = 0; i < 6; i++) {
+      add(0.55 + i * 1.05, () => {
+        const { x, y, w, h } = b.box;
+        const leftH = b.gasterHands[0];
+        const rightH = b.gasterHands[1];
+        const ny1 = y + 28 + ((i * 57) % Math.max(30, h - 56));
+        const ny2 = y + h - 28 - ((i * 43) % Math.max(30, h - 56));
+        if (leftH) {
+          leftH.ty = ny1;
+          leftH.glow = 0.5;
+          addSlashBeam(b, x - 34, ny1, x + w + 12, ny1, '#a855f7', 16);
+          for (let k = -1; k <= 1; k++) {
+            const a = k * 0.28;
+            b.projectiles.push({ kind: 'wingding', glyph: glyphs[(i + k + 5) % glyphs.length], x: x + 4, y: ny1, r: 8, vx: Math.cos(a) * 185, vy: Math.sin(a) * 185, color: '#e9d5ff', rule: 'normal' });
+          }
+        }
+        if (rightH && i % 2 === 1) {
+          rightH.ty = ny2;
+          rightH.glow = 0.5;
+          const sx = x + 28 + ((i * 61) % Math.max(30, w - 56));
+          addSlashBeam(b, sx, y - 10, sx, y + h + 10, '#38bdf8', 16);
+          for (let k = -1; k <= 1; k++) {
+            const a = Math.PI + k * 0.28;
+            b.projectiles.push({ kind: 'wingding', glyph: glyphs[(i + k + 3) % glyphs.length], x: x + w - 4, y: ny2, r: 8, vx: Math.cos(a) * 185, vy: Math.sin(a) * 185, color: '#7dd3fc', rule: 'normal' });
+          }
+        }
+      });
+    }
+  } else if (pat === 'ulb_p3_spin_screen_hell') {
+    b.targetBox = { w: 215, h: 215 };
+    b.turnDuration = 7.4;
+    b.turnTimer = 7.4;
+    setSoul('red');
+    const angles = [0, 90, 180, 270, 0];
+    angles.forEach((deg, idx) => {
+      add(idx * 1.3, () => {
+        b.targetScreenAngle = deg;
+        if (idx > 0) {
+          b.flashTimer = 0.1;
+          auAudio.sfx('glitch');
+        }
+      });
+    });
+    for (let i = 0; i < 14; i++) {
+      add(0.35 + i * 0.44, () => {
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = (i * Math.PI) / 4;
+        const rx = cx + Math.cos(ang) * (w * 0.68);
+        const ry = cy + Math.sin(ang) * (h * 0.68);
+        addBlaster(b, rx, ry, ang + Math.PI, '#ffffff', i % 2 === 0 ? '#38bdf8' : '#a855f7', 28, 0.46);
+      });
+    }
+  } else if (pat === 'ulb_p3_final_breath') {
+    b.targetBox = { w: 380, h: 180 };
+    b.turnDuration = 7.2;
+    b.turnTimer = 7.2;
+    setSoul('blue', 'down');
+    b.soul.y = b.box.y + b.box.h - 72;
+    b.soul.onGround = false;
+    add(0.05, () => {
+      const { x, y, w, h } = b.box;
+      b.platforms = [
+        { x: x + 26, y: y + h - 54, w: 72, h: 8, vx: 82 },
+        { x: x + w - 98, y: y + h - 98, w: 72, h: 8, vx: -86 },
+      ];
+    });
+    for (let i = 0; i < 8; i++) {
+      add(0.25 + i * 0.45, () => {
+        spawnFloorBone(i % 2 === 0, 32, 240, '#ffffff', 'normal');
+        if (i % 2 === 1) spawnTallBone(i % 4 === 1, i % 4 === 1 ? 'orange' : 'blue', 230);
+      });
+    }
+    add(4.4, () => {
+      b.platforms = [];
+      setSoul('red');
+      b.targetBox = { w: 260, h: 190 };
+    });
+    add(4.9, () => {
+      const { x, y, w } = b.box;
+      addBlaster(b, x + w * 0.25, y - 38, Math.PI / 2, '#ffffff', '#38bdf8', 38, 0.56);
+      addBlaster(b, x + w * 0.75, y - 38, Math.PI / 2, '#ffffff', '#a855f7', 38, 0.56);
+    });
+    add(6.6, () => {
+      b.blackoutTimer = 0.24;
+    });
+  // ==================== 03. BAD TIME TRIO (TRIPLE THE THREAT ANIMATION — 5 TIMELINES) ====================
+  } else if (pat === 'btt_p1_triple_opener') {
+    b.targetBox = { w: 380, h: 180 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    const setTrio = (who, dur = 1.1) => { b.trioFocus = who; b.trioFocusTimer = dur; };
+    add(0.05, () => {
+      setTrio('sans', 1.05);
+      b.activeVial = { id: 'BTT_SANS', color: '#38bdf8', label: '💀 [클래식 샌즈] 중력 슬램 & 바닥 뼈!!' };
+      triggerGravitySlam(b, 'down', 0.52, 0.22);
+    });
+    for (let i = 0; i < 3; i++) {
+      add(0.45 + i * 0.24, () => spawnFloorBone(i % 2 === 0, 34, 240, '#ffffff', 'normal'));
+    }
+    add(1.15, () => {
+      setSoul('red');
+      setTrio('papyrus', 1.1);
+      b.activeVial = { id: 'BTT_PAPS', color: '#fb923c', label: '🚬 [스왑 파피루스] 주황(이동)·파랑(정지) 교차 뼈!!' };
+      spawnTallBone(true, 'orange', 250);
+    });
+    add(1.65, () => spawnTallBone(false, 'blue', 250));
+    add(2.25, () => {
+      setTrio('chara', 1.15);
+      b.activeVial = { id: 'BTT_CHARA', color: '#ef4444', label: '🔪 [스토리시프트 차라] 붉은 X자 참격 2연타!!' };
+      const { x, y, w, h } = b.box;
+      addSlashBeam(b, x - 16, y - 16, x + w + 16, y + h + 16, '#ef4444', 18);
+      addSlashBeam(b, x + w + 16, y - 16, x - 16, y + h + 16, '#ef4444', 18);
+    });
+    add(2.85, () => {
+      const { x, y, w, h } = b.box;
+      addSlashBeam(b, x - 16, y + h / 2, x + w + 16, y + h / 2, '#f43f5e', 18);
+      addSlashBeam(b, x + w / 2, y - 16, x + w / 2, y + h + 16, '#f43f5e', 18);
+    });
+    add(3.55, () => {
+      setTrio('all', 2.2);
+      b.activeVial = { id: 'BTT_ALL', color: '#f43f5e', label: '🔥 [TRIPLE THE THREAT!!] 3인 동시 합동 블래스터!!' };
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 44, y + h * 0.25, 0, '#ffffff', '#fb923c', 32, 0.56);
+      addBlaster(b, x + w / 2, y - 44, Math.PI / 2, '#ffffff', '#38bdf8', 34, 0.56);
+      addBlaster(b, x + w + 44, y + h * 0.75, Math.PI, '#ffffff', '#ef4444', 32, 0.56);
+    });
+    add(4.7, () => {
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x + w * 0.25, y - 42, Math.PI / 2, '#ffffff', '#fb923c', 30, 0.5);
+      addBlaster(b, x + w * 0.75, y - 42, Math.PI / 2, '#ffffff', '#ef4444', 30, 0.5);
+      spawnRotBone(x - 10, y + h * 0.5, 220, 0, 38, '#38bdf8', 'blue', 9);
+    });
+  } else if (pat === 'btt_p1_dual_platform') {
+    b.targetBox = { w: 430, h: 190 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    b.soul.y = b.box.y + b.box.h - 70;
+    b.soul.onGround = false;
+    b.trioFocus = 'all';
+    b.trioFocusTimer = 5.8;
+    b.activeVial = { id: 'BTT_PLAT', color: '#fb923c', label: '🔥 [TRIPLE PLATFORMS] 교차 발판 & 차라 수평 참격!!' };
+    add(0.05, () => {
+      const { x, y, w, h } = b.box;
+      b.platforms = [
+        { x: x + 22, y: y + h - 54, w: 72, h: 8, vx: 82 },
+        { x: x + w - 94, y: y + h - 54, w: 72, h: 8, vx: -82 },
+        { x: x + 65, y: y + h - 104, w: 70, h: 8, vx: -76 },
+        { x: x + w - 135, y: y + h - 104, w: 70, h: 8, vx: 76 },
+      ];
+    });
+    for (let i = 0; i < 8; i++) {
+      add(0.35 + i * 0.62, () => {
+        spawnFloorBone(i % 2 === 0, 26, 250, '#ffffff', 'normal');
+        if (i % 2 === 1) {
+          b.trioFocus = 'chara';
+          b.trioFocusTimer = 0.7;
+          const { x, y, w, h } = b.box;
+          const sy = i % 4 === 1 ? y + h - 68 : y + h - 118;
+          addSlashBeam(b, x - 14, sy, x + w + 14, sy, '#ef4444', 16);
+        }
+      });
+    }
+  } else if (pat === 'btt_p1_blaster_sandwich') {
+    b.targetBox = { w: 230, h: 230 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'BTT_SANDWICH', color: '#38bdf8', label: '⚡ [BLASTER SANDWICH] 시계(샌즈) × 반시계(파피루스) 이중 나선!!' };
+    for (let i = 0; i < 8; i++) {
+      add(0.25 + i * 0.34, () => {
+        b.trioFocus = 'sans';
+        b.trioFocusTimer = 0.5;
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = (i * Math.PI) / 4;
+        addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', '#38bdf8', 26, 0.48);
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      add(3.05 + i * 0.34, () => {
+        b.trioFocus = 'papyrus';
+        b.trioFocusTimer = 0.5;
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = -(i * Math.PI) / 4 + Math.PI / 8;
+        addBlaster(b, cx + Math.cos(ang) * (w * 0.68), cy + Math.sin(ang) * (h * 0.68), ang + Math.PI, '#ffffff', '#fb923c', 26, 0.46);
+      });
+    }
+  } else if (pat === 'btt_p2_screen_flash_cross') {
+    b.targetBox = { w: 225, h: 225 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    b.activeVial = { id: 'BTT_FLASH', color: '#f43f5e', label: '💥 [PHASE 2: TRIPLE OVERDRIVE] 암전 박자 합동 폭발!!' };
+    for (let beat = 0; beat < 5; beat++) {
+      add(0.2 + beat * 1.15, () => {
+        b.blackoutTimer = 0.14;
+        b.trioFocus = beat % 3 === 0 ? 'chara' : beat % 3 === 1 ? 'sans' : 'papyrus';
+        b.trioFocusTimer = 0.9;
+        const { x, y, w, h } = b.box;
+        if (beat % 2 === 0) {
+          addSlashBeam(b, x - 16, y - 16, x + w + 16, y + h + 16, '#ef4444', 18);
+          addBlaster(b, x + w + 42, y - 42, Math.PI * 0.75, '#ffffff', '#38bdf8', 32, 0.52);
+          spawnRotBone(x - 10, y + h * 0.5, 210, 0, 38, '#fb923c', 'orange', 10);
+        } else {
+          addSlashBeam(b, x + w + 16, y - 16, x - 16, y + h + 16, '#ef4444', 18);
+          addBlaster(b, x - 42, y - 42, Math.PI * 0.25, '#ffffff', '#fb923c', 32, 0.52);
+          spawnRotBone(x + w + 10, y + h * 0.5, -210, 0, 38, '#38bdf8', 'blue', -10);
+        }
+      });
+    }
+  } else if (pat === 'btt_p2_trio_overload') {
+    b.targetBox = { w: 320, h: 200 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('orange');
+    b.trioFocus = 'papyrus';
+    b.trioFocusTimer = 2.2;
+    b.activeVial = { id: 'BTT_OVERLOAD', color: '#fb923c', label: '🔥 [TRIO OVERLOAD] 주황 영혼 → 4방향 슬램 → 차라 칼날 비!!' };
+    for (let i = 0; i < 6; i++) {
+      add(0.35 + i * 0.3, () => {
+        const { x, y, w, h } = b.box;
+        spawnRotBone(x + (i % 2 === 0 ? -12 : w + 12), y + 25 + (i % 3) * (h * 0.3), i % 2 === 0 ? 235 : -235, 0, 36, '#fb923c', 'normal', 10);
+      });
+    }
+    const dirs = ['down', 'right', 'up', 'left'];
+    dirs.forEach((d, idx) => {
+      add(2.35 + idx * 0.65, () => {
+        setSoul('blue', d);
+        b.trioFocus = 'sans';
+        b.trioFocusTimer = 0.6;
+        triggerGravitySlam(b, d, 0.44, 0.2);
+      });
+    });
+    add(5.0, () => {
+      setSoul('red');
+      b.trioFocus = 'chara';
+      b.trioFocusTimer = 1.6;
+      const { x, y, w, h } = b.box;
+      for (let k = 0; k < 5; k++) {
+        b.projectiles.push({
+          kind: 'star',
+          x: x + 28 + k * ((w - 56) / 4),
+          y: y - 16 - (k % 2) * 24,
+          r: 8,
+          vx: 0,
+          vy: 290,
+          color: '#ef4444',
+          rule: 'normal',
+        });
+      }
+      addBlaster(b, x + w / 2, y - 44, Math.PI / 2, '#ffffff', '#ef4444', 38, 0.55);
+    });
+
+  // ==================== 04. BH! INK!SANS (TOKYOVANIA -> OVERDRIVE -> SHANGHAIVANIA) ====================
+  } else if (pat === 'ink_p1_broomie_splash') {
+    b.targetBox = { w: 340, h: 195 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    b.activeVial = { id: 'INK_BROOMIE', color: '#eab308', label: '🖌️ [BH! INK] 브루미 붓질 잉크 궤적 폭발!!' };
+    const cols = ['#ef4444', '#38bdf8', '#fb923c', '#a855f7', '#22c55e'];
+    for (let i = 0; i < 6; i++) {
+      add(0.25 + i * 0.85, () => {
+        b.staffSwing = 0.36;
+        const { x, y, w, h } = b.box;
+        const col = cols[i % cols.length];
+        const y1 = y + 24 + ((i * 43) % Math.max(40, h - 48));
+        const y2 = y + h - 24 - ((i * 37) % Math.max(40, h - 48));
+        addSlashBeam(b, x - 14, y1, x + w + 14, y2, col, 14);
+        for (let k = 0; k < 4; k++) {
+          const t = (k + 0.5) / 4;
+          const bx = x + w * t;
+          const by = y1 + (y2 - y1) * t;
+          const ang = (k % 2 === 0 ? -1 : 1) * (Math.PI * 0.38) + (Math.random() - 0.5) * 0.35;
+          spawnRotBone(bx, by, Math.cos(ang) * 195, Math.sin(ang) * 195, 30, col, 'normal', 11);
+        }
+      });
+    }
+  } else if (pat === 'ink_p1_vial_carousel') {
+    b.targetBox = { w: 245, h: 245 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('red');
+    const vials = [
+      { id: 'RED', col: '#ef4444', rule: 'normal', label: '🔴 [분노 물감] 고속 붉은 탄막!!' },
+      { id: 'BLUE', col: '#38bdf8', rule: 'blue', label: '🔵 [정직 물감] 파랑(정지) 뼈 웨이브!!' },
+      { id: 'ORANGE', col: '#fb923c', rule: 'orange', label: '🟠 [용기 물감] 주황(이동) 뼈 돌진!!' },
+      { id: 'PURPLE', col: '#a855f7', rule: 'normal', homing: true, label: '🟣 [집념 물감] 보라 추적 물방울!!' },
+      { id: 'YELLOW', col: '#facc15', rule: 'normal', label: '🟡 [정의 물감] 황금 사선 블래스터!!' },
+    ];
+    vials.forEach((v, idx) => {
+      add(0.15 + idx * 1.18, () => {
+        b.staffSwing = 0.32;
+        b.activeVial = { id: v.id, color: v.col, label: v.label };
+        const { x, y, w, h } = b.box;
+        if (v.rule === 'blue' || v.rule === 'orange') {
+          spawnTallBone(idx % 2 === 0, v.rule, 240);
+          spawnRotBone(x + (idx % 2 === 0 ? w + 10 : -10), y + h * 0.35, idx % 2 === 0 ? -200 : 200, 35, 36, v.col, v.rule, 10);
+        } else if (v.homing) {
+          for (let k = 0; k < 5; k++) {
+            const a = (k / 5) * Math.PI * 2;
+            b.projectiles.push({
+              kind: 'orb',
+              x: x + w / 2 + Math.cos(a) * (w * 0.48),
+              y: y + h / 2 + Math.sin(a) * (h * 0.48),
+              r: 6,
+              vx: Math.cos(a + Math.PI) * 90,
+              vy: Math.sin(a + Math.PI) * 90,
+              homing: true,
+              color: v.col,
+              rule: 'normal',
+            });
+          }
+        } else {
+          addBlaster(b, x - 38, y - 38, Math.PI * 0.25, '#ffffff', v.col, 30, 0.5);
+          addBlaster(b, x + w + 38, y - 38, Math.PI * 0.75, '#ffffff', v.col, 30, 0.5);
+        }
+      });
+    });
+  } else if (pat === 'ink_p1_summon_trio_au') {
+    b.targetBox = { w: 380, h: 180 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('blue', 'down');
+    add(0.1, () => {
+      b.staffSwing = 0.36;
+      b.activeVial = { id: 'INK_AU_1', color: '#38bdf8', label: '🎨 [잉크 소환 1/3] 클래식 샌즈 — 가스터 블래스터 릴레이!!' };
+      const { x, y, w } = b.box;
+      addBlaster(b, x + w * 0.22, y - 40, Math.PI / 2, '#ffffff', '#38bdf8', 30, 0.5);
+      addBlaster(b, x + w * 0.78, y - 40, Math.PI / 2, '#ffffff', '#38bdf8', 30, 0.5);
+      spawnFloorBone(false, 36, 250, '#ffffff', 'normal');
+    });
+    add(2.0, () => {
+      setSoul('red');
+      b.staffSwing = 0.34;
+      b.activeVial = { id: 'INK_AU_2', color: '#38bdf8', label: '🎨 [잉크 소환 2/3] 언더스왑 샌즈 — 파랑 뼈 & 별빛 탄막!!' };
+      spawnTallBone(true, 'blue', 240);
+      spawnTallBone(false, 'orange', 240);
+      const { x, y, w } = b.box;
+      for (let k = 0; k < 5; k++) {
+        b.projectiles.push({ kind: 'star', x: x + 28 + k * ((w - 56) / 4), y: y - 10, r: 7, vx: 0, vy: 215, color: '#38bdf8', rule: 'normal' });
+      }
+    });
+    add(4.0, () => {
+      setSoul('blue', 'down');
+      b.staffSwing = 0.38;
+      b.activeVial = { id: 'INK_AU_3', color: '#ef4444', label: '🎨 [잉크 소환 3/3] 언더펠 샌즈 — 진홍 슬램 & 붉은 블래스터!!' };
+      triggerGravitySlam(b, 'down', 0.48, 0.22);
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 42, y + h * 0.36, 0, '#ffffff', '#ef4444', 34, 0.54);
+    });
+  } else if (pat === 'ink_p2_ink_puddle_ambush') {
+    b.targetBox = { w: 270, h: 225 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('red');
+    b.activeVial = { id: 'INK_PUDDLE', color: '#eab308', label: '🖤 [BH! PHASE 2] 잉크 웅덩이 기습 & 추적 블래스터!!' };
+    const pCols = ['#eab308', '#ec4899', '#38bdf8', '#a855f7'];
+    for (let wave = 0; wave < 4; wave++) {
+      add(0.2 + wave * 1.45, () => {
+        b.staffSwing = 0.34;
+        const { x, y, w, h } = b.box;
+        for (let k = 0; k < 3; k++) {
+          b.inkPuddles.push({
+            x: x + 42 + Math.random() * Math.max(40, w - 84),
+            y: y + 40 + Math.random() * Math.max(40, h - 80),
+            r: 25,
+            warn: 0.62,
+            active: 0.32,
+            color: pCols[(wave + k) % pCols.length],
+          });
+        }
+        const bx = wave % 2 === 0 ? x - 44 : x + w + 44;
+        const by = y + h * 0.5;
+        addBlaster(b, bx, by, Math.atan2(b.soul.y - by, b.soul.x - bx), '#ffffff', pCols[wave % pCols.length], 28, 0.54);
+      });
+    }
+  } else if (pat === 'ink_p3_shanghaivania_finale') {
+    b.targetBox = { w: 230, h: 230 };
+    b.turnDuration = 7.6;
+    b.turnTimer = 7.6;
+    setSoul('red');
+    b.activeVial = { id: 'SHANGHAIVANIA', color: '#facc15', label: '🔥 [PHASE 3: SHANGHAIVANIA!!] 8방향 무지개 폭풍 & 브루미 참격!!' };
+    const rainbow = ['#ef4444', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#6366f1', '#a855f7', '#ec4899'];
+    for (let i = 0; i < 12; i++) {
+      add(0.2 + i * 0.52, () => {
+        b.staffSwing = 0.32;
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = (i * Math.PI) / 4;
+        const col = rainbow[i % rainbow.length];
+        addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', col, 28, 0.44);
+        if (i % 3 === 1) {
+          addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, col, 16);
+          addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, rainbow[(i + 4) % 8], 16);
+        }
+        if (i % 4 === 2) {
+          b.inkPuddles.push({ x: cx, y: cy, r: 34, warn: 0.55, active: 0.3, color: col });
+        }
+      });
+    }
+
+  // ==================== 06. DUSTTRUST!SANS (3 PHASES: MANIAC'S REVENGE & SPOTLIGHT) ====================
+  } else if (pat === 'dusttrust_p1_box_crush') {
+    b.targetBox = { w: 260, h: 210 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'DT_CRUSH', color: '#a855f7', label: '⚔️ [DUSTTRUST] 전투 박스 극한 압착!!' };
+    add(1.2, () => { b.targetBox = { w: 190, h: 175 }; });
+    add(2.6, () => { b.targetBox = { w: 152, h: 152 }; b.screenShake = 8; });
+    add(4.8, () => { b.targetBox = { w: 240, h: 190 }; });
+    for (let i = 0; i < 10; i++) {
+      add(0.35 + i * 0.52, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        spawnRotBone(fromL ? x - 12 : x + w + 12, y + 22 + ((i * 37) % Math.max(30, h - 44)), fromL ? 215 : -215, 0, 34, i % 3 === 0 ? '#a855f7' : '#ffffff', 'normal', 11);
+      });
+    }
+  } else if (pat === 'dusttrust_p1_twin_slashes') {
+    b.targetBox = { w: 240, h: 220 };
+    b.turnDuration = 5.8;
+    b.turnTimer = 5.8;
+    setSoul('red');
+    b.activeVial = { id: 'DT_SLASH', color: '#c084fc', label: '⚔️ [DUSTTRUST] 보라빛 쌍검 X · # 교차 참격!!' };
+    for (let i = 0; i < 5; i++) {
+      add(0.3 + i * 1.0, () => {
+        const { x, y, w, h } = b.box;
+        if (i % 2 === 0) {
+          addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, '#a855f7', 18);
+          addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, '#c084fc', 18);
+        } else {
+          addSlashBeam(b, x + w * 0.33, y - 14, x + w * 0.33, y + h + 14, '#a855f7', 16);
+          addSlashBeam(b, x + w * 0.67, y - 14, x + w * 0.67, y + h + 14, '#a855f7', 16);
+          addSlashBeam(b, x - 14, y + h * 0.5, x + w + 14, y + h * 0.5, '#c084fc', 16);
+        }
+      });
+    }
+  } else if (pat === 'dusttrust_p2_judgement_slash') {
+    b.targetBox = { w: 380, h: 190 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('red');
+    b.activeVial = { id: 'DT_JUDGE', color: '#c084fc', label: '⚖️ [심판의 참격] 보라(피해!) vs 파랑(정지)/주황(이동) 구역 판단!!' };
+    for (let wave = 0; wave < 4; wave++) {
+      add(0.3 + wave * 1.5, () => {
+        const { x, y, w, h } = b.box;
+        const purpleLeft = wave % 2 === 0;
+        const safeRule = wave % 4 < 2 ? 'blue' : 'orange';
+        const safeCol = safeRule === 'blue' ? '#38bdf8' : '#fb923c';
+        const safeLbl = safeRule === 'blue' ? '파랑: 여기서 정지!' : '주황: 여기서 이동!';
+        b.zoneWarnings.push({
+          x: purpleLeft ? x + 4 : x + w / 2 + 2,
+          y: y + 4,
+          w: w / 2 - 6,
+          h: h - 8,
+          warn: 0.78,
+          active: 0.32,
+          color: '#a855f7',
+          rule: 'normal',
+          label: '보라: 즉사 참격!',
+        });
+        b.zoneWarnings.push({
+          x: purpleLeft ? x + w / 2 + 2 : x + 4,
+          y: y + 4,
+          w: w / 2 - 6,
+          h: h - 8,
+          warn: 0.78,
+          active: 0.32,
+          color: safeCol,
+          rule: safeRule,
+          label: safeLbl,
+        });
+      });
+    }
+  } else if (pat === 'dusttrust_p2_clone_blasters') {
+    b.targetBox = { w: 235, h: 235 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'DT_CLONE', color: '#a855f7', label: '💀 [MANIAC\'S REVENGE] 2 → 4 → 8 복제 블래스터 연사!!' };
+    const counts = [2, 4, 8];
+    const starts = [0.25, 1.85, 3.65];
+    counts.forEach((cnt, idx) => {
+      add(starts[idx], () => {
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        for (let k = 0; k < cnt; k++) {
+          const ang = (k / cnt) * Math.PI * 2 + idx * 0.4;
+          addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', '#a855f7', cnt === 8 ? 22 : 30, 0.56);
+        }
+      });
+    });
+  } else if (pat === 'dusttrust_p2_maniac_slam') {
+    b.targetBox = { w: 245, h: 245 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    b.activeVial = { id: 'DT_SLAM', color: '#c084fc', label: '💥 [광기의 4방향 슬램] 슬램 직후 색깔 뼈 벽!!' };
+    const dirs = ['down', 'left', 'up', 'right'];
+    dirs.forEach((d, idx) => {
+      add(0.15 + idx * 1.35, () => {
+        setSoul('blue', d);
+        triggerGravitySlam(b, d, 0.48, 0.22);
+      });
+      add(0.85 + idx * 1.35, () => {
+        spawnTallBone(idx % 2 === 0, idx % 2 === 0 ? 'orange' : 'blue', 245);
+      });
+    });
+  } else if (pat === 'dusttrust_p3_spotlight_finale') {
+    b.targetBox = { w: 360, h: 185 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('blue', 'down');
+    b.activeVial = { id: 'DT_P3', color: '#c084fc', label: '🔦 [PHASE 3: SLAUGHTER IN THE SPOTLIGHT] 파피루스 환영 & DIE 탄막!!' };
+    for (let i = 0; i < 6; i++) {
+      add(0.3 + i * 0.72, () => {
+        const { x, y, w, h } = b.box;
+        spawnTallBone(i % 2 === 0, i % 2 === 0 ? 'blue' : 'orange', 235);
+        b.projectiles.push({
+          kind: 'text_bullet',
+          text: 'DIE',
+          tw: 22,
+          x: i % 2 === 0 ? x + w + 24 : x - 24,
+          y: y + 32 + (i % 3) * (h * 0.28),
+          vx: i % 2 === 0 ? -215 : 215,
+          vy: 0,
+          color: '#c084fc',
+          rule: 'normal',
+        });
+      });
+    }
+    add(5.0, () => {
+      setSoul('red');
+      const { x, y, w } = b.box;
+      addBlaster(b, x + w * 0.25, y - 42, Math.PI / 2, '#ffffff', '#a855f7', 42, 0.56);
+      addBlaster(b, x + w * 0.75, y - 42, Math.PI / 2, '#ffffff', '#a855f7', 42, 0.56);
+    });
+
+  // ==================== 08. ERROR!SANS (PUPPET PULL · ERROR POPUPS · ANTI-VOID DELETE) ====================
+  } else if (pat === 'error_p1_popup_barrage') {
+    b.targetBox = { w: 340, h: 200 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    b.activeVial = { id: 'ERR_POP', color: '#3b82f6', label: '⚠️ [ERROR!SANS] 크래시 팝업 & 글리치 뼈 습격!!' };
+    for (let i = 0; i < 4; i++) {
+      add(0.25 + i * 1.2, () => {
+        const { x, y, w, h } = b.box;
+        b.errorPopups.push({
+          x: x + 16 + ((i * 83) % Math.max(40, w - 126)),
+          y: y + 16 + ((i * 57) % Math.max(30, h - 68)),
+          w: 108,
+          h: 44,
+          title: i % 2 === 0 ? 'FATAL_ERROR.exe' : 'ANOMALY_0x04',
+          fatal: i % 2 === 0,
+          ttl: 2.0,
+        });
+        b.projectiles.push({
+          kind: 'bone',
+          x: i % 2 === 0 ? x - 12 : x + w + 2,
+          y: y + 20 + (i % 3) * 44,
+          w: 10,
+          h: 48,
+          vx: i % 2 === 0 ? 225 : -225,
+          vy: 0,
+          glitchShift: true,
+          shiftCd: 0.35,
+          color: i % 2 === 0 ? '#3b82f6' : '#ef4444',
+          rule: 'normal',
+        });
+      });
+    }
+  } else if (pat === 'error_p1_puppet_pull') {
+    b.targetBox = { w: 265, h: 220 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    for (let i = 0; i < 4; i++) {
+      add(0.25 + i * 1.4, () => {
+        const { x, y, w, h } = b.box;
+        const leftPull = i % 2 === 0;
+        const tx = leftPull ? x + 22 : x + w - 22;
+        const ty = y + h * 0.5;
+        b.pullForce = {
+          tx,
+          ty,
+          strength: 128,
+          color: '#3b82f6',
+          label: '🧵 [ERROR: 파란 꼭두각시 실] 반대 방향키로 버티며 블래스터를 피해라!!',
+        };
+        addBlaster(b, tx, y - 42, Math.PI / 2, '#18181b', '#3b82f6', 34, 0.72);
+      });
+      add(1.3 + i * 1.4, () => { b.pullForce = null; });
+    }
+  } else if (pat === 'error_p2_string_web') {
+    b.targetBox = { w: 245, h: 245 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'ERR_WEB', color: '#3b82f6', label: '🕸️ [ERROR! PHASE 2] 파란 실 거미줄 절단 & 다크 블래스터!!' };
+    for (let i = 0; i < 5; i++) {
+      add(0.3 + i * 1.05, () => {
+        const { x, y, w, h } = b.box;
+        addSlashBeam(b, x - 14, y + 36 + (i % 3) * 74, x + w + 14, y + 36 + (i % 3) * 74, '#3b82f6', 14);
+        addSlashBeam(b, x + 44 + ((i + 1) % 3) * 76, y - 14, x + 44 + ((i + 1) % 3) * 76, y + h + 14, '#ef4444', 14);
+        addBlaster(b, i % 2 === 0 ? x - 42 : x + w + 42, y + h / 2, i % 2 === 0 ? 0 : Math.PI, '#18181b', '#ef4444', 28, 0.56);
+      });
+    }
+  } else if (pat === 'error_p2_glitch_corridor') {
+    b.targetBox = { w: 400, h: 175 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('blue', 'down');
+    b.activeVial = { id: 'ERR_CORRIDOR', color: '#3b82f6', label: '⚡ [GLITCH CORRIDOR] 순간이동 변칙 뼈 통로!!' };
+    for (let i = 0; i < 9; i++) {
+      add(0.35 + i * 0.58, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        b.projectiles.push({
+          kind: 'bone',
+          x: fromL ? x - 12 : x + w + 2,
+          y: y + h - 42,
+          w: 11,
+          h: 42,
+          vx: fromL ? 245 : -245,
+          vy: 0,
+          glitchShift: i % 3 === 1,
+          shiftCd: 0.42,
+          color: i % 3 === 1 ? '#ef4444' : '#3b82f6',
+          rule: 'normal',
+        });
+      });
+    }
+  } else if (pat === 'error_p3_antivoid_erase') {
+    b.targetBox = { w: 280, h: 205 };
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
+    setSoul('red');
+    b.activeVial = { id: 'ERR_ERASE', color: '#ef4444', label: '🗑️ [PHASE 3: ANTI-VOID DELETION] [DELETE] 블록 낙하 & 중앙 속박!!' };
+    for (let i = 0; i < 10; i++) {
+      add(0.25 + i * 0.48, () => {
+        const { x, y, w } = b.box;
+        b.projectiles.push({
+          kind: 'text_bullet',
+          text: i % 2 === 0 ? '[DELETE]' : '[ERASE]',
+          tw: 30,
+          x: x + 34 + ((i * 61) % Math.max(40, w - 68)),
+          y: y - 16,
+          vx: 0,
+          vy: 195,
+          color: i % 2 === 0 ? '#ef4444' : '#3b82f6',
+          rule: 'normal',
+        });
+      });
+    }
+    add(3.5, () => {
+      const { x, y, w, h } = b.box;
+      b.pullForce = { tx: x + w / 2, ty: y + h / 2, strength: 115, color: '#3b82f6', label: '🧵 [ANTI-VOID 속박] 중앙에서 벗어나 대형 블래스터를 피해라!!' };
+      addBlaster(b, x + w / 2, y - 44, Math.PI / 2, '#18181b', '#ef4444', 44, 0.78);
+    });
+    add(5.3, () => { b.pullForce = null; });
+
+  // ==================== 13~21. MAJOR AU BOSS SIGNATURE TIMELINES ====================
+  } else if (pat === 'hacker_p1_time_freeze') {
+    b.targetBox = { w: 280, h: 205 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    for (let i = 0; i < 6; i++) {
+      add(0.2 + i * 0.32, () => {
+        const { x, y, w, h } = b.box;
+        spawnRotBone(i % 2 === 0 ? x - 10 : x + w + 10, y + 26 + (i % 3) * 60, i % 2 === 0 ? 220 : -220, 0, 34, '#4ade80', 'normal', 9);
+      });
+    }
+    add(2.0, () => {
+      b.timeFreeze = 1.15;
+      auAudio.sfx('glitch');
+      const { x, y, w, h } = b.box;
+      addBlaster(b, x - 40, y + h * 0.3, 0, '#18181b', '#4ade80', 30, 1.3);
+      addBlaster(b, x + w + 40, y + h * 0.7, Math.PI, '#18181b', '#4ade80', 30, 1.3);
+      addBlaster(b, x + w * 0.5, y - 40, Math.PI / 2, '#18181b', '#22c55e', 30, 1.3);
+    });
+  } else if (pat === 'hacker_p2_reverse_input') {
+    b.targetBox = { w: 290, h: 200 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    add(0.1, () => {
+      b.invertInputTimer = 5.4;
+      auAudio.sfx('glitch');
+    });
+    for (let i = 0; i < 8; i++) {
+      add(0.5 + i * 0.64, () => {
+        const { x, y, w, h } = b.box;
+        spawnRotBone(i % 2 === 0 ? x - 10 : x + w + 10, y + 28 + ((i * 49) % Math.max(40, h - 56)), i % 2 === 0 ? 200 : -200, 0, 32, '#4ade80', 'normal', 9);
+        if (i % 3 === 1) addBlaster(b, x + w * (i % 2 === 0 ? 0.28 : 0.72), y - 40, Math.PI / 2, '#18181b', '#4ade80', 28, 0.56);
+      });
+    }
+  } else if (pat === 'cross_p1_xblade_slash') {
+    b.targetBox = { w: 265, h: 215 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    b.activeVial = { id: 'CROSS_X', color: '#e879f9', label: '⚔️ [CROSS!SANS] X-블레이드 참격 & 2차 칼날 파편!!' };
+    for (let i = 0; i < 5; i++) {
+      add(0.25 + i * 1.05, () => {
+        const { x, y, w, h } = b.box;
+        if (i % 2 === 0) addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, '#e879f9', 18);
+        else addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, '#ef4444', 18);
+      });
+      add(0.72 + i * 1.05, () => {
+        const { x, y, w, h } = b.box;
+        for (let k = 0; k < 4; k++) {
+          const a = (k * Math.PI) / 2 + 0.4 + i * 0.3;
+          spawnRotBone(x + w / 2, y + h / 2, Math.cos(a) * 195, Math.sin(a) * 195, 28, '#e879f9', 'normal', 12);
+        }
+      });
+    }
+  } else if (pat === 'cross_p2_overwrite_reality') {
+    b.targetBox = { w: 320, h: 190 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('red');
+    const flips = [
+      { at: 0.15, w: 340, h: 175, mode: 'blue', label: '🟣 [OVERWRITE #1] 파란 영혼 중력 덮어쓰기!!' },
+      { at: 2.25, w: 230, h: 230, mode: 'orange', label: '🟣 [OVERWRITE #2] 주황 영혼 강제 질주 덮어쓰기!!' },
+      { at: 4.35, w: 300, h: 190, mode: 'red', label: '🟣 [OVERWRITE #3] X-나이프 & 블래스터 현실 재작성!!' },
+    ];
+    flips.forEach((fl) => {
+      add(fl.at, () => {
+        b.flashTimer = 0.16;
+        auAudio.sfx('glitch');
+        b.targetBox = { w: fl.w, h: fl.h };
+        setSoul(fl.mode, 'down');
+        b.activeVial = { id: 'OVERWRITE', color: '#a855f7', label: fl.label };
+        if (fl.mode === 'blue') triggerGravitySlam(b, 'down', 0.48, 0.22);
+        const { x, y, w, h } = b.box;
+        addSlashBeam(b, x - 14, y + h / 2, x + w + 14, y + h / 2, '#e879f9', 16);
+        addBlaster(b, x + w / 2, y - 40, Math.PI / 2, '#ffffff', '#a855f7', 30, 0.56);
+      });
+    });
+  } else if (pat === 'killer_p1_target_knives') {
+    b.targetBox = { w: 260, h: 220 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    b.activeVial = { id: 'KILLER_LOCK', color: '#ef4444', label: '🎯 [KILLER!SANS] 원형 단검 락온 순차 돌진!!' };
+    for (let wave = 0; wave < 3; wave++) {
+      for (let k = 0; k < 6; k++) {
+        add(0.25 + wave * 1.8 + k * 0.14, () => {
+          const ang = (k / 6) * Math.PI * 2 + wave * 0.5;
+          const ox = b.soul.x + Math.cos(ang) * 110;
+          const oy = b.soul.y + Math.sin(ang) * 110;
+          spawnRotBone(ox, oy, -Math.cos(ang) * 245, -Math.sin(ang) * 245, 28, '#ef4444', 'normal', 14);
+        });
+      }
+    }
+  } else if (pat === 'killer_p2_bloodlust_spiral') {
+    b.targetBox = { w: 235, h: 235 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'KILLER_SPIRAL', color: '#dc2626', label: '🩸 [STAGE 2] 붉은 단검 나선 & 블러드 블래스터!!' };
+    for (let i = 0; i < 14; i++) {
+      add(0.2 + i * 0.4, () => {
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = i * 0.65;
+        spawnRotBone(cx + Math.cos(ang) * 125, cy + Math.sin(ang) * 125, -Math.cos(ang) * 215, -Math.sin(ang) * 215, 30, '#ef4444', 'normal', 12);
+        if (i % 4 === 2) addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', '#dc2626', 30, 0.52);
+      });
+    }
+  } else if (pat === 'dust_p1_phantom_support') {
+    b.targetBox = { w: 360, h: 185 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    b.activeVial = { id: 'DUST_PHANTOM', color: '#ef4444', label: '👻 [DUSTTALE] 파피루스 환영(파랑/주황) × 더스트 붉은 뼈 협공!!' };
+    for (let i = 0; i < 8; i++) {
+      add(0.3 + i * 0.68, () => {
+        spawnTallBone(i % 2 === 0, i % 2 === 0 ? 'blue' : 'orange', 225);
+        spawnFloorBone(i % 2 === 1, 36, 255, '#ef4444', 'normal');
+      });
+    }
+  } else if (pat === 'horror_p1_cleaver_chop') {
+    b.targetBox = { w: 320, h: 195 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    b.activeVial = { id: 'HORROR_CHOP', color: '#dc2626', label: '🪓 [HORRORTALE] 거대 피묻은 도끼 내려찍기!!' };
+    for (let i = 0; i < 4; i++) {
+      add(0.25 + i * 1.35, () => {
+        const { x, y, w, h } = b.box;
+        const zx = x + 16 + ((i * 78) % Math.max(40, w - 108));
+        b.zoneWarnings.push({
+          x: zx,
+          y: y + 4,
+          w: 92,
+          h: h - 8,
+          warn: 0.7,
+          active: 0.3,
+          color: '#dc2626',
+          rule: 'normal',
+          label: '🪓 CHOP!',
+        });
+      });
+      add(0.95 + i * 1.35, () => {
+        const { x, y, w, h } = b.box;
+        spawnRotBone(x + w / 2, y + h - 20, -185, -135, 32, '#ef4444', 'normal', -10);
+        spawnRotBone(x + w / 2, y + h - 20, 185, -135, 32, '#ef4444', 'normal', 10);
+      });
+    }
+  } else if (pat === 'horror_p1_meat_hook_bones') {
+    b.targetBox = { w: 340, h: 195 };
+    b.turnDuration = 6.0;
+    b.turnTimer = 6.0;
+    setSoul('red');
+    b.activeVial = { id: 'HORROR_JAW', color: '#ef4444', label: '🦴 [HORRORTALE] 위아래 이빨 뼈 턱 압박!!' };
+    for (let i = 0; i < 6; i++) {
+      add(0.3 + i * 0.9, () => {
+        const { x, y, w, h } = b.box;
+        for (let k = 0; k < 5; k++) {
+          const bx = x + 22 + k * ((w - 44) / 4);
+          b.projectiles.push({ kind: 'bone', x: bx, y: y - 34, w: 12, h: 48, vx: 0, vy: 215, color: '#ef4444', rule: 'normal' });
+          b.projectiles.push({ kind: 'bone', x: bx + 18, y: y + h - 14, w: 12, h: 48, vx: 0, vy: -215, color: '#ffffff', rule: 'normal' });
+        }
+      });
+    }
+  } else if (pat === 'fell_p1_crimson_opener' || pat === 'fell_p2_crimson_ring') {
+    const isRing = pat === 'fell_p2_crimson_ring';
+    b.targetBox = isRing ? { w: 235, h: 235 } : { w: 360, h: 185 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul(isRing ? 'red' : 'blue', 'down');
+    b.activeVial = { id: 'FELL_CRIMSON', color: '#ef4444', label: isRing ? '🔥 [UNDERFELL P2] 진홍 링 블래스터 쇄도!!' : '🔥 [UNDERFELL] 무자비한 진홍 슬램 & 붉은 블래스터!!' };
+    if (!isRing) {
+      add(0.08, () => { triggerGravitySlam(b, 'down', 0.48, 0.22); b.screenShake = 12; });
+      for (let i = 0; i < 6; i++) {
+        add(0.75 + i * 0.72, () => {
+          spawnFloorBone(i % 2 === 0, 38, 275, '#ef4444', 'normal');
+          if (i % 2 === 1) {
+            const { x, y, w } = b.box;
+            addBlaster(b, x + w * (i % 4 === 1 ? 0.3 : 0.7), y - 42, Math.PI / 2, '#18181b', '#ef4444', 34, 0.48);
+          }
+        });
+      }
+    } else {
+      for (let i = 0; i < 10; i++) {
+        add(0.2 + i * 0.52, () => {
+          const { x, y, w, h } = b.box;
+          const cx = x + w / 2;
+          const cy = y + h / 2;
+          const ang = (i * Math.PI) / 5;
+          addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#18181b', '#ef4444', 32, 0.46);
+        });
+      }
+    }
+  } else if (pat === 'epic_p1_bruh_blasters' || pat === 'epic_p2_hyper_blaster_beam') {
+    b.targetBox = { w: 280, h: 210 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'EPIC_BRUH', color: '#a855f7', label: '💜 [EPIC!SANS] BRUH!! 초대형 에픽 블래스터!!' };
+    for (let i = 0; i < 7; i++) {
+      add(0.25 + i * 0.78, () => {
+        const { x, y, w, h } = b.box;
+        addBlaster(
+          b,
+          i % 2 === 0 ? x - 44 : x + w + 44,
+          y + 34 + (i % 3) * (h * 0.32),
+          i % 2 === 0 ? 0 : Math.PI,
+          '#ffffff',
+          '#a855f7',
+          pat === 'epic_p2_hyper_blaster_beam' ? 46 : 36,
+          0.52
+        );
+        b.projectiles.push({
+          kind: 'text_bullet',
+          text: 'BRUH!',
+          tw: 26,
+          x: x + 36 + ((i * 71) % Math.max(40, w - 72)),
+          y: y - 16,
+          vx: 0,
+          vy: 195,
+          color: '#c084fc',
+          rule: 'normal',
+        });
+      });
+    }
+  } else if (pat === 'e404_p1_dark_blasters') {
+    b.targetBox = { w: 270, h: 215 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'E404_DARK', color: '#3b82f6', label: '🔵 [ERROR 404] 예측 사격 다크 블래스터!!' };
+    for (let i = 0; i < 9; i++) {
+      add(0.25 + i * 0.6, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        const bx = fromL ? x - 44 : x + w + 44;
+        const by = y + 30 + ((i * 53) % Math.max(40, h - 60));
+        const predX = b.soul.x + (b.soul.vx || 0) * 0.25;
+        const predY = b.soul.y + (b.soul.vy || 0) * 0.25;
+        addBlaster(b, bx, by, Math.atan2(predY - by, predX - bx), '#18181b', '#3b82f6', 34, 0.52);
+      });
+    }
+  } else if (pat === 'e404_p2_god_ray') {
+    b.targetBox = { w: 340, h: 205 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    b.activeVial = { id: 'E404_GODRAY', color: '#60a5fa', label: '⚡ [ERROR 404: GOD RAY!!] 유일한 안전 구역으로 피신하라!!' };
+    for (let wave = 0; wave < 4; wave++) {
+      add(0.3 + wave * 1.45, () => {
+        const { x, y, w, h } = b.box;
+        const safeW = 78;
+        const safeX = x + 16 + ((wave * 89) % Math.max(40, w - safeW - 32));
+        if (safeX > x + 6) {
+          b.zoneWarnings.push({ x: x + 4, y: y + 4, w: safeX - x - 6, h: h - 8, warn: 0.78, active: 0.34, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
+        }
+        if (safeX + safeW < x + w - 6) {
+          b.zoneWarnings.push({ x: safeX + safeW + 2, y: y + 4, w: x + w - (safeX + safeW) - 6, h: h - 8, warn: 0.78, active: 0.34, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
+        }
+      });
+    }
+  } else if (pat === 'reaper_p1_boomerang_scythe') {
+    b.targetBox = { w: 320, h: 205 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    b.activeVial = { id: 'REAPER_SCYTHE', color: '#c084fc', label: '🌙 [REAPER!SANS] 사신의 거대 낫 부메랑!!' };
+    for (let i = 0; i < 6; i++) {
+      add(0.25 + i * 0.92, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        b.projectiles.push({
+          kind: 'scythe',
+          x: fromL ? x - 16 : x + w + 16,
+          y: y + 36 + (i % 3) * (h * 0.3),
+          vx: fromL ? 320 : -320,
+          vy: 0,
+          ax: fromL ? -220 : 220,
+          ay: 0,
+          r: 20,
+          angle: 0,
+          spin: fromL ? 14 : -14,
+          color: '#c084fc',
+          rule: 'normal',
+        });
+      });
+    }
+  } else if (pat === 'reaper_p2_soul_harvest') {
+    b.targetBox = { w: 260, h: 230 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    add(0.15, () => {
+      const { x, y, w, h } = b.box;
+      b.pullForce = {
+        tx: x + w / 2,
+        ty: y + h / 2,
+        strength: 95,
+        color: '#a855f7',
+        label: '💀 [SOUL HARVEST] 영혼 흡수 중력 & 사신의 낫 쇄도!!',
+      };
+    });
+    for (let i = 0; i < 8; i++) {
+      add(0.4 + i * 0.7, () => {
+        const { x, y, w, h } = b.box;
+        const ang = (i * Math.PI) / 4;
+        b.projectiles.push({
+          kind: 'scythe',
+          x: x + w / 2 + Math.cos(ang) * 145,
+          y: y + h / 2 + Math.sin(ang) * 145,
+          vx: -Math.cos(ang) * 185,
+          vy: -Math.sin(ang) * 185,
+          r: 18,
+          angle: 0,
+          spin: 13,
+          color: '#e879f9',
+          rule: 'normal',
+        });
+      });
+    }
+  } else {
+    return false;
+  }
+
+  q.sort((a, c) => a.at - c.at);
+  b.timeline = q;
+  b.timelineIdx = 0;
+  b.patternTimer = 0;
+  return true;
+}
+
 function spawnPatternTick(b) {
   const { x, y, w, h } = b.box;
   const cx = x + w / 2;
   const cy = y + h / 2;
   const step = b.patternStep++;
-  const spdMul = (b.phase >= 2 ? 1.18 : b.phase >= 1 ? 1.06 : 0.94) * (b.weakenNext ? 0.82 : 1.0);
-  const boneSpd = spdMul * 1.68; // Blistering fast authentic Sans bone velocity!
+  const inkBoost = b.boss.id === 'ink' ? 1.48 : 1.0;
+  const spdMul = (b.phase >= 2 ? 1.18 : b.phase >= 1 ? 1.06 : 0.94) * (b.weakenNext ? 0.82 : 1.0) * inkBoost;
+  const boneSpd = spdMul * (b.boss.id === 'ink' ? 1.92 : 1.68); // Blistering fast authentic Sans bone velocity (5× EXTREME for Ink!)
   const pat = b.patternId;
 
   if (pat === 'sans_opening_combo') {
@@ -925,16 +2665,17 @@ function spawnPatternTick(b) {
       });
     }
 
-    // Co-op Gaster Blasters & Ink Broomie Slash Beams!
-    if (step % 2 === 0) {
+    // Co-op Gaster Blasters & Ink Broomie Slash Beams! (5× EXTREME Ink fires double co-op blasters + rainbow slashes!)
+    if (step % 2 === 0 || b.boss.id === 'ink') {
       const bx0 = fromRight ? x + w + 34 : x - 34;
       const by0 = y + 26 + ((step * 41) % Math.max(24, h - 52));
-      addBlaster(b, bx0, by0, Math.atan2(b.soul.y - by0, b.soul.x - bx0), '#ffffff', activeAlly.accent, 28, 0.50);
-    } else if (step % 3 === 1) {
-      const sy = y + 20 + ((step * 53) % Math.max(24, h - 40));
-      addSlashBeam(b, x, sy, x + w, y + h - (sy - y), activeAlly.accent, 14);
+      addBlaster(b, bx0, by0, Math.atan2(b.soul.y - by0, b.soul.x - bx0), '#ffffff', activeAlly.accent, 28, b.boss.id === 'ink' ? 0.42 : 0.50);
     }
-    b.spawnTimer = 0.40 / Math.sqrt(spdMul);
+    if (step % 3 === 1 || (b.boss.id === 'ink' && step % 2 === 1)) {
+      const sy = y + 20 + ((step * 53) % Math.max(24, h - 40));
+      addSlashBeam(b, x, sy, x + w, y + h - (sy - y), activeAlly.accent, 15);
+    }
+    b.spawnTimer = (b.boss.id === 'ink' ? 0.25 : 0.40) / Math.sqrt(spdMul);
     return;
   }
 
@@ -1019,50 +2760,72 @@ function spawnPatternTick(b) {
     return;
   }
 
-  // ===== 4C. CROSS!SANS (X-TALE): GIANT X-KNIFE OVERWRITE SLASHES + HIGH-SPEED BONES =====
+  // ===== 4C. CROSS!SANS (X-TALE / DUDELPA STYLE): OVERWRITE BLACKOUT + GIANT X-KNIFE + HIGH-SPEED BONE WAVES =====
   if (pat === 'cross_overwrite_slash') {
-    if (step % 3 === 0) {
-      // Giant X-Event Cross Knife Slashes!
+    const sub = step % 4;
+    if (sub === 0) {
+      b.blackoutTimer = 0.07;
+      b.flashTimer = 0.08;
+      // Giant X-Event Cross Hack-Knife Slashes!
       addSlashBeam(b, x, y, x + w, y + h, '#ef4444', 18);
-      addSlashBeam(b, x + w, y, x, y + h, '#ffffff', 16);
-      b.activeVial = { id: 'OVERWRITE', color: '#a855f7', label: '⚔️ [CROSS: OVERWRITE] X-나이프 참격!!' };
+      addSlashBeam(b, x + w, y, x, y + h, '#a855f7', 16);
+      b.activeVial = { id: 'OVERWRITE', color: '#a855f7', label: '⚔️ [CROSS: OVERWRITE] X-핵나이프 현실 절단!!' };
+    } else if (sub === 2) {
+      // Aimed X-Blaster + Horizontal Crimson Slash!
+      const sideX = step % 8 < 4 ? x - 34 : x + w + 34;
+      addBlaster(b, sideX, b.soul.y, sideX < cx ? 0 : Math.PI, '#ffffff', '#ef4444', 30, 0.46);
+      addSlashBeam(b, x, b.soul.y, x + w, b.soul.y, '#ef4444', 14);
     } else {
       const fromRight = step % 2 === 0;
       b.projectiles.push({
         kind: 'bone',
         x: fromRight ? x + w + 14 : x - 14,
-        y: y + 10 + ((step * 43) % Math.max(24, h - 56)),
+        y: y + 8 + ((step * 43) % Math.max(24, h - 54)),
         w: 14,
-        h: 46,
-        vx: (fromRight ? -1 : 1) * 260 * boneSpd,
+        h: 48,
+        vx: (fromRight ? -1 : 1) * 270 * boneSpd,
         vy: 0,
         color: step % 2 === 0 ? '#ef4444' : '#ffffff',
         rule: step % 4 === 1 ? 'orange' : 'normal',
       });
     }
-    b.spawnTimer = 0.38 / Math.sqrt(spdMul);
+    b.spawnTimer = 0.36 / Math.sqrt(spdMul);
     return;
   }
 
-  // ===== 4D. KILLER!SANS: TRACKING CRIMSON TARGET RETICLES + KNIFE BEAMS + FAST BONES =====
+  // ===== 4D. KILLER!SANS (DUDELPA SOMETHING NEW STYLE): LOCK-ON TARGET + KNIFE FAN + FLOOR BONES =====
   if (pat === 'killer_target_knives') {
-    b.reticles.push({ x: b.soul.x, y: b.soul.y, warn: 0.54, fired: false });
+    b.reticles.push({ x: b.soul.x, y: b.soul.y, warn: 0.48, fired: false });
     const fromLeft = step % 2 === 0;
     b.projectiles.push({
       kind: 'bone',
       x: fromLeft ? x - 14 : x + w + 14,
-      y: y + h - 48,
+      y: step % 4 < 2 ? y + h - 50 : y,
       w: 14,
-      h: 48,
-      vx: (fromLeft ? 1 : -1) * 255 * boneSpd,
+      h: 50,
+      vx: (fromLeft ? 1 : -1) * 265 * boneSpd,
       vy: 0,
       color: '#dc2626',
       rule: 'normal',
     });
     if (step % 2 === 1) {
       addSlashBeam(b, x, b.soul.y, x + w, b.soul.y, '#dc2626', 15);
+      const ox = fromLeft ? x + 16 : x + w - 16;
+      const aim = Math.atan2(b.soul.y - (y + 10), b.soul.x - ox);
+      for (const sp of [-0.22, 0, 0.22]) {
+        b.projectiles.push({
+          kind: 'orb',
+          x: ox,
+          y: y + 10,
+          r: 6,
+          vx: Math.cos(aim + sp) * 215 * spdMul,
+          vy: Math.sin(aim + sp) * 215 * spdMul,
+          color: '#ef4444',
+          rule: 'normal',
+        });
+      }
     }
-    b.spawnTimer = 0.40 / Math.sqrt(spdMul);
+    b.spawnTimer = 0.38 / Math.sqrt(spdMul);
     return;
   }
 
@@ -1654,103 +3417,564 @@ function spawnPatternTick(b) {
       b.spawnTimer = 0.62 / spdMul;
     }
   } else if (pat === 'dust_phantom_barrage') {
-    // Dust!Sans: Red/Blue Phantom Bones + Crimson Gaster Blasters!
+    // Dust!Sans (Dudelpa Dusttale LV19): Phantom Papyrus Tall Orange/Blue Bones + Red/Cyan Blasters + Bone Corridor!
     const fromL = step % 2 === 0;
-    b.projectiles.push({
-      kind: 'bone',
-      x: fromL ? x - 14 : x + w + 14,
-      y: y + 10 + ((step * 41) % Math.max(20, h - 58)),
-      w: 13,
-      h: 48,
-      vx: (fromL ? 1 : -1) * 265 * boneSpd,
-      vy: 0,
-      color: step % 3 === 0 ? '#38bdf8' : '#ef4444',
-      rule: step % 3 === 0 ? 'blue' : 'normal',
-    });
+    if (step % 4 === 2) {
+      const isBlue = step % 8 === 2;
+      b.projectiles.push({
+        kind: 'bone',
+        x: fromL ? x - 14 : x + w + 14,
+        y: y + 6,
+        w: 14,
+        h: h - 12,
+        vx: (fromL ? 1 : -1) * 245 * boneSpd,
+        vy: 0,
+        color: isBlue ? '#38bdf8' : '#fb923c',
+        rule: isBlue ? 'blue' : 'orange',
+      });
+    } else {
+      b.projectiles.push({
+        kind: 'bone',
+        x: fromL ? x - 14 : x + w + 14,
+        y: y + 10 + ((step * 41) % Math.max(20, h - 58)),
+        w: 13,
+        h: 48,
+        vx: (fromL ? 1 : -1) * 270 * boneSpd,
+        vy: 0,
+        color: step % 3 === 0 ? '#38bdf8' : '#ef4444',
+        rule: step % 3 === 0 ? 'blue' : 'normal',
+      });
+    }
     if (step % 3 === 0) {
       const bx0 = fromL ? x - 34 : x + w + 34;
-      addBlaster(b, bx0, b.soul.y, fromL ? 0 : Math.PI, '#ffffff', '#ef4444', 28, 0.48);
+      addBlaster(b, bx0, b.soul.y, fromL ? 0 : Math.PI, '#ffffff', step % 6 === 0 ? '#ef4444' : '#38bdf8', 28, 0.45);
     }
-    b.spawnTimer = 0.36 / Math.sqrt(spdMul);
+    b.spawnTimer = 0.34 / Math.sqrt(spdMul);
   } else if (pat === 'horror_cleaver_chop') {
-    // Horror!Sans: Heavy Crimson Cleaver Chops + Jagged Floor Spikes!
+    // Horror!Sans (Dudelpa Horrortale): Heavy Floor Slam + Giant Crimson Cleaver Chops + Jagged Floor Spikes!
+    if (step % 5 === 0) {
+      b.slamDir = 'down';
+      b.slamTimer = 0.42;
+      b.screenShake = 11;
+      auAudio.sfx('slam');
+      b.wallWarnings.push({ side: 'down', warn: 0.56, active: 0.28, thickness: Math.round(h * 0.24) });
+    }
     const sx = x + 22 + ((step * 71) % Math.max(30, w - 44));
-    addSlashBeam(b, sx - 18, y - 10, sx + 18, y + h + 10, '#dc2626', 24);
+    addSlashBeam(b, sx - 20, y - 10, sx + 20, y + h + 10, '#dc2626', 24);
     b.projectiles.push({
       kind: 'bone',
       x: step % 2 === 0 ? x - 12 : x + w + 12,
-      y: y + h - 46,
+      y: y + h - 48,
       w: 14,
-      h: 46,
-      vx: (step % 2 === 0 ? 1 : -1) * 240 * boneSpd,
+      h: 48,
+      vx: (step % 2 === 0 ? 1 : -1) * 255 * boneSpd,
       vy: 0,
       color: '#dc2626',
       rule: 'normal',
     });
-    b.spawnTimer = 0.5 / Math.sqrt(spdMul);
+    b.spawnTimer = 0.46 / Math.sqrt(spdMul);
   } else if (pat === 'fell_crimson_blasters') {
-    // Fell!Sans: Aggressive Crimson X-Blasters + Fast Red-Tipped Bones!
+    // Fell!Sans (Dudelpa Underfell): Aggressive Crimson X-Blasters + Staggered Red/Orange Bones!
     if (step % 2 === 0) {
-      addBlaster(b, x - 32, y - 28, Math.atan2(b.soul.y - (y - 28), b.soul.x - (x - 32)), '#ffffff', '#ef4444', 28, 0.46);
-      addBlaster(b, x + w + 32, y - 28, Math.atan2(b.soul.y - (y - 28), b.soul.x - (x + w + 32)), '#ffffff', '#ef4444', 28, 0.46);
+      addBlaster(b, x - 32, y - 28, Math.atan2(b.soul.y - (y - 28), b.soul.x - (x - 32)), '#ffffff', '#ef4444', 28, 0.44);
+      addBlaster(b, x + w + 32, y - 28, Math.atan2(b.soul.y - (y - 28), b.soul.x - (x + w + 32)), '#ffffff', '#ef4444', 28, 0.44);
     }
     b.projectiles.push({
       kind: 'bone',
       x: step % 2 === 0 ? x - 14 : x + w + 14,
-      y: y + 12,
-      w: 13,
-      h: h - 24,
-      vx: (step % 2 === 0 ? 1 : -1) * 245 * boneSpd,
+      y: y + 10,
+      w: 14,
+      h: h - 20,
+      vx: (step % 2 === 0 ? 1 : -1) * 255 * boneSpd,
       vy: 0,
       color: step % 2 === 0 ? '#fb923c' : '#ef4444',
       rule: step % 2 === 0 ? 'orange' : 'normal',
     });
-    b.spawnTimer = 0.46 / Math.sqrt(spdMul);
+    b.spawnTimer = 0.42 / Math.sqrt(spdMul);
   } else if (pat === 'epic_bruh_blasters') {
-    // Epic!Sans: Oversized Wide Royal-Purple Mega Blasters + Purple Energy Orbs!
+    // Epic!Sans (Dudelpa Epictale): Oversized Wide Royal-Purple Mega Blasters + Purple Shockwave Orbs + Fast Purple Bones!
     const ang = Math.atan2(b.soul.y - (y - 34), b.soul.x - cx);
-    addBlaster(b, cx + (step % 2 === 0 ? -95 : 95), y - 34, ang, '#e9d5ff', '#a855f7', 38, 0.5);
+    addBlaster(b, cx + (step % 2 === 0 ? -95 : 95), y - 34, ang, '#e9d5ff', '#a855f7', 40, 0.46);
     for (let k = 0; k < 4; k++) {
-      const a = step * 0.5 + (k * Math.PI) / 2;
+      const a = step * 0.55 + (k * Math.PI) / 2;
       b.projectiles.push({
         kind: 'orb',
         x: cx,
         y: y + 12,
         r: 7,
-        vx: Math.cos(a) * 185 * spdMul,
-        vy: Math.abs(Math.sin(a)) * 175 * spdMul + 55,
+        vx: Math.cos(a) * 195 * spdMul,
+        vy: Math.abs(Math.sin(a)) * 180 * spdMul + 55,
         color: '#a855f7',
         rule: 'normal',
       });
     }
-    b.spawnTimer = 0.56 / Math.sqrt(spdMul);
+    if (step % 2 === 1) {
+      b.projectiles.push({
+        kind: 'bone',
+        x: step % 4 === 1 ? x - 14 : x + w + 14,
+        y: y + h - 48,
+        w: 14,
+        h: 48,
+        vx: (step % 4 === 1 ? 1 : -1) * 265 * boneSpd,
+        vy: 0,
+        color: '#c084fc',
+        rule: 'normal',
+      });
+    }
+    b.spawnTimer = 0.50 / Math.sqrt(spdMul);
   } else if (pat === 'error404_dark_blaster') {
-    // Error!404: Electric-Blue Dark Blasters + Vertical God-Ray Beams + Blue Wires!
+    // Error!404 (Alphatale Mainframe): Vertical God-Ray Dark Blasters + Horizontal Blue Wires + 404 Popups!
     const gx = x + 24 + ((step * 63) % Math.max(30, w - 48));
-    addBlaster(b, gx, y - 36, Math.PI / 2, '#93c5fd', '#2563eb', 34, 0.46);
+    addBlaster(b, gx, y - 36, Math.PI / 2, '#93c5fd', '#2563eb', 34, 0.44);
     if (step % 2 === 1) {
       const sy = y + 22 + ((step * 47) % Math.max(24, h - 44));
       addSlashBeam(b, x - 8, sy, x + w + 8, sy, '#3b82f6', 14);
     }
-    b.spawnTimer = 0.44 / Math.sqrt(spdMul);
+    if (step % 4 === 0) {
+      b.errorPopups.push({
+        x: x + 10 + Math.random() * Math.max(20, w - 134),
+        y: y + 10 + Math.random() * Math.max(20, h - 52),
+        w: 124,
+        h: 40,
+        ttl: 1.25,
+        title: '404_GOD_RAY.sys',
+      });
+    }
+    b.spawnTimer = 0.40 / Math.sqrt(spdMul);
   } else if (pat === 'reaper_scythe_harvest') {
-    // Reaper!Sans: Sweeping Crescent Scythe Slashes + Swirling Pale-Cyan Soul Orbs!
+    // Reaper!Sans (Reapertale): Sweeping Crescent Scythe Slashes + Pale-Cyan Soul Harvest Orbs + Flanking Scythe Blaster!
     const fromL = step % 2 === 0;
-    addSlashBeam(b, fromL ? x - 8 : x + w + 8, y + 12, fromL ? x + w + 8 : x - 8, y + h - 12, '#7dd3fc', 20);
+    addSlashBeam(b, fromL ? x - 8 : x + w + 8, y + 10, fromL ? x + w + 8 : x - 8, y + h - 10, '#7dd3fc', 20);
     for (let k = 0; k < 5; k++) {
-      const a = step * 0.6 + (k * Math.PI * 2) / 5;
+      const a = step * 0.65 + (k * Math.PI * 2) / 5;
       b.projectiles.push({
         kind: 'orb',
         x: cx,
         y: y + 18,
         r: 7,
-        vx: Math.cos(a) * 170 * spdMul,
-        vy: Math.sin(a) * 170 * spdMul,
+        vx: Math.cos(a) * 175 * spdMul,
+        vy: Math.sin(a) * 175 * spdMul,
         color: k % 2 === 0 ? '#7dd3fc' : '#ffffff',
         rule: 'normal',
       });
     }
-    b.spawnTimer = 0.54 / Math.sqrt(spdMul);
+    if (step % 3 === 1) {
+      addBlaster(b, fromL ? x - 34 : x + w + 34, b.soul.y, fromL ? 0 : Math.PI, '#ffffff', '#38bdf8', 28, 0.46);
+    }
+    b.spawnTimer = 0.48 / Math.sqrt(spdMul);
+  } else if (pat === 'agem_dual_voltage') {
+    // AGEM!Sans (No AU / Dudelpa Reverse-Megalo Style):
+    const isJustice = step % 2 === 0;
+    const fromLeft = step % 4 < 2;
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromLeft ? x - 14 : x + w + 14,
+      y: y + 6,
+      w: 14,
+      h: h - 12,
+      vx: (fromLeft ? 1 : -1) * 260 * boneSpd,
+      vy: 0,
+      color: isJustice ? '#fb923c' : '#38bdf8',
+      rule: isJustice ? 'orange' : 'blue',
+    });
+    if (step % 3 === 0) {
+      addSlashBeam(b, x, y, x + w, y + h, '#facc15', 16);
+      addSlashBeam(b, x + w, y, x, y + h, '#38bdf8', 16);
+    }
+    if (step % 2 === 1) {
+      const bx0 = isJustice ? x - 34 : x + w + 34;
+      const by0 = y - 30;
+      addBlaster(b, bx0, by0, Math.atan2(b.soul.y - by0, b.soul.x - bx0), '#ffffff', isJustice ? '#facc15' : '#38bdf8', 30, 0.44);
+    }
+    b.spawnTimer = 0.36 / Math.sqrt(spdMul);
+  } else if (pat === 'satsujinki_four_arms') {
+    // Satsujinki!Sans (Murder Time Trio Phase 3 / Dudelpa 4-Arm Fusion Boss!):
+    const arm = step % 4;
+    if (arm === 0) {
+      const sx = x + 24 + ((step * 67) % Math.max(30, w - 48));
+      addSlashBeam(b, sx - 16, y - 10, sx + 16, y + h + 10, '#dc2626', 24);
+      b.projectiles.push({ kind: 'bone', x: x + w + 14, y: y + h - 52, w: 14, h: 52, vx: -275 * boneSpd, vy: 0, color: '#ef4444', rule: 'normal' });
+    } else if (arm === 1) {
+      b.reticles.push({ x: b.soul.x, y: b.soul.y, warn: 0.46, fired: false });
+      addSlashBeam(b, x, b.soul.y, x + w, b.soul.y, '#ef4444', 16);
+      addSlashBeam(b, b.soul.x, y, b.soul.x, y + h, '#dc2626', 14);
+    } else if (arm === 2) {
+      b.projectiles.push({ kind: 'bone', x: x - 14, y: y + 8, w: 14, h: h - 16, vx: 255 * boneSpd, vy: 0, color: '#38bdf8', rule: 'blue' });
+      addBlaster(b, x - 34, y - 30, Math.atan2(b.soul.y - (y - 30), b.soul.x - (x - 34)), '#ffffff', '#dc2626', 30, 0.42);
+      addBlaster(b, x + w + 34, y - 30, Math.atan2(b.soul.y - (y - 30), b.soul.x - (x + w + 34)), '#ffffff', '#a855f7', 30, 0.42);
+    } else {
+      b.blackoutTimer = 0.05;
+      b.screenShake = 10;
+      auAudio.sfx('slam');
+      for (let k = 0; k < 6; k++) {
+        const a = step * 0.45 + (k * Math.PI * 2) / 6;
+        b.projectiles.push({
+          kind: 'orb',
+          x: cx,
+          y: y + 14,
+          r: 7,
+          vx: Math.cos(a) * 195 * spdMul,
+          vy: Math.sin(a) * 195 * spdMul,
+          color: k % 2 === 0 ? '#a855f7' : '#ef4444',
+          rule: 'normal',
+        });
+      }
+    }
+    b.spawnTimer = 0.40 / Math.sqrt(spdMul);
+  } else if (pat === 'transcend_geometric_crisis') {
+    // Transcend!Sans (Void Time Trio Phase 4 / Geometric Never-Ending Crisis [GENESIS]!):
+    const sub = step % 4;
+    if (sub === 0) {
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#bae6fd', 30, 0.42);
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#fde047', 30, 0.42);
+    } else if (sub === 1) {
+      for (let k = 0; k < 6; k++) {
+        const a = step * 0.5 + (k * Math.PI) / 3;
+        b.projectiles.push({
+          kind: 'star',
+          x: cx,
+          y: y + 16,
+          r: 8,
+          vx: Math.cos(a) * 185 * spdMul,
+          vy: Math.sin(a) * 185 * spdMul,
+          color: k % 2 === 0 ? '#fde047' : '#bae6fd',
+          rule: 'normal',
+        });
+      }
+    } else if (sub === 2) {
+      addBlaster(b, cx, y - 36, Math.PI / 2, '#fef08a', '#fde047', 32, 0.42);
+      addSlashBeam(b, x - 8, cy, x + w + 8, cy, '#bae6fd', 16);
+      b.projectiles.push({
+        kind: 'bone',
+        x: step % 8 < 4 ? x - 14 : x + w + 14,
+        y: y + 6,
+        w: 14,
+        h: h - 12,
+        vx: (step % 8 < 4 ? 1 : -1) * 255 * boneSpd,
+        vy: 0,
+        color: step % 8 < 4 ? '#fb923c' : '#38bdf8',
+        rule: step % 8 < 4 ? 'orange' : 'blue',
+      });
+    } else {
+      b.reticles.push({ x: b.soul.x, y: b.soul.y, warn: 0.48, fired: false });
+      b.flashTimer = 0.08;
+    }
+    b.spawnTimer = 0.42 / Math.sqrt(spdMul);
+  } else if (pat === 'insanity_skull_chaos') {
+    // Insanity!Sans: Manic crimson/blue blasters + erratic red slashes + bloody bones!
+    const fromL = step % 2 === 0;
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromL ? x - 14 : x + w + 14,
+      y: y + 8 + ((step * 53) % Math.max(24, h - 56)),
+      w: 14,
+      h: 48,
+      vx: (fromL ? 1 : -1) * 275 * boneSpd,
+      vy: 0,
+      color: step % 3 === 0 ? '#38bdf8' : '#dc2626',
+      rule: step % 3 === 0 ? 'blue' : 'normal',
+    });
+    if (step % 2 === 0) {
+      addSlashBeam(b, fromL ? x : x + w, y + ((step * 37) % h), fromL ? x + w : x, b.soul.y, '#dc2626', 18);
+    } else {
+      addBlaster(b, fromL ? x - 34 : x + w + 34, b.soul.y, fromL ? 0 : Math.PI, '#ffffff', '#ef4444', 30, 0.44);
+    }
+    b.spawnTimer = 0.36 / Math.sqrt(spdMul);
+  } else if (pat === 'sudden_revolver_hell') {
+    // Sudden Changes (Orange Soul!): Rapid 6-shot aimed revolver bullet fan + cyan sniper blaster!
+    const ox = step % 2 === 0 ? x + 10 : x + w - 10;
+    const oy = y + 10;
+    const aim = Math.atan2(b.soul.y - oy, b.soul.x - ox);
+    for (const spread of [-0.26, 0, 0.26]) {
+      b.projectiles.push({
+        kind: 'orb',
+        x: ox,
+        y: oy,
+        r: 6,
+        vx: Math.cos(aim + spread) * 235 * spdMul,
+        vy: Math.sin(aim + spread) * 235 * spdMul,
+        color: spread === 0 ? '#fde047' : '#38bdf8',
+        rule: 'normal',
+      });
+    }
+    if (step % 3 === 1) {
+      addBlaster(b, ox, y - 34, Math.atan2(b.soul.y - (y - 34), b.soul.x - ox), '#ffffff', '#38bdf8', 26, 0.44);
+    }
+    b.spawnTimer = 0.38 / Math.sqrt(spdMul);
+  } else if (pat === 'green_chaos_wave') {
+    // Green Sans (Orange Soul!): Neon-green wave bones + emerald lasers + green blasters!
+    const fromL = step % 2 === 0;
+    const bh = 38 + Math.round((Math.sin(step * 0.9) + 1) * 18);
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromL ? x - 14 : x + w + 14,
+      y: step % 4 < 2 ? y + h - bh : y,
+      w: 14,
+      h: bh,
+      vx: (fromL ? 1 : -1) * 260 * boneSpd,
+      vy: 0,
+      color: step % 3 === 0 ? '#fb923c' : '#22c55e',
+      rule: step % 3 === 0 ? 'orange' : 'normal',
+    });
+    if (step % 3 === 0) {
+      addBlaster(b, x + 26 + ((step * 59) % Math.max(30, w - 52)), y - 34, Math.PI / 2, '#bbf7d0', '#22c55e', 30, 0.46);
+    }
+    b.spawnTimer = 0.34 / Math.sqrt(spdMul);
+  } else if (pat === 'alpha_sovereign_ring') {
+    // Alpha!Sans: Celestial cyan-gold blaster ring + radial starlight orbs!
+    const ang = (step * 0.58) % (Math.PI * 2);
+    const rx = cx + Math.cos(ang) * (w * 0.64);
+    const ry = cy + Math.sin(ang) * (h * 0.68);
+    addBlaster(b, rx, ry, ang + Math.PI, '#ffffff', step % 2 === 0 ? '#38bdf8' : '#facc15', 30, 0.44);
+    for (let k = 0; k < 4; k++) {
+      const a = ang + (k * Math.PI) / 2;
+      b.projectiles.push({
+        kind: 'star',
+        x: cx,
+        y: y + 12,
+        r: 7,
+        vx: Math.cos(a) * 180 * spdMul,
+        vy: Math.abs(Math.sin(a)) * 165 * spdMul + 50,
+        color: k % 2 === 0 ? '#38bdf8' : '#fde047',
+        rule: 'normal',
+      });
+    }
+    b.spawnTimer = 0.44 / Math.sqrt(spdMul);
+  } else if (pat === 'omni_divine_eye') {
+    // Omnipotent!Sans: Golden divine eye beams + 4-corner omnipotent blasters + golden reticles!
+    b.reticles.push({ x: b.soul.x, y: b.soul.y, warn: 0.46, fired: false });
+    if (step % 2 === 0) {
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#fef08a', '#fde047', 32, 0.42);
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#fef08a', '#ffffff', 32, 0.42);
+    } else {
+      const sy = y + 20 + ((step * 43) % Math.max(24, h - 40));
+      addSlashBeam(b, x - 8, sy, x + w + 8, sy, '#fde047', 16);
+    }
+    b.spawnTimer = 0.42 / Math.sqrt(spdMul);
+  } else if (pat === 'delta_bravery_rush') {
+    // Delta!Sans (Orange Soul!): Fiery gauntlet wall warnings + orange/blue bones + fiery twin blasters!
+    if (step % 4 === 0) {
+      const side = step % 8 === 0 ? 'down' : 'up';
+      b.slamDir = side;
+      b.slamTimer = 0.4;
+      auAudio.sfx('slam');
+      b.wallWarnings.push({ side, warn: 0.56, active: 0.28, thickness: Math.round(h * 0.24) });
+    }
+    const fromL = step % 2 === 0;
+    b.projectiles.push({
+      kind: 'bone',
+      x: fromL ? x - 14 : x + w + 14,
+      y: y + 8,
+      w: 14,
+      h: h - 16,
+      vx: (fromL ? 1 : -1) * 245 * boneSpd,
+      vy: 0,
+      color: '#fb923c',
+      rule: 'orange',
+    });
+    if (step % 2 === 1) {
+      addBlaster(b, fromL ? x - 34 : x + w + 34, b.soul.y, fromL ? 0 : Math.PI, '#ffffff', '#f97316', 28, 0.46);
+    }
+    b.spawnTimer = 0.40 / Math.sqrt(spdMul);
+  } else if (pat === 'jevil_carousel_chaos') {
+    // Jevil: Spinning card-suit orbs sweeping like THE WORLD REVOLVING carousel!
+    const cols = ['#a855f7', '#fde047', '#ef4444', '#ffffff'];
+    for (let k = 0; k < 5; k++) {
+      const a = step * 0.65 + (k * Math.PI * 2) / 5;
+      b.projectiles.push({
+        kind: 'star',
+        x: cx + Math.cos(a) * (w * 0.42),
+        y: y - 8,
+        r: 8,
+        vx: Math.sin(a) * 120 * spdMul,
+        vy: 185 * spdMul,
+        color: cols[(step + k) % cols.length],
+        rule: 'normal',
+      });
+    }
+    if (step % 3 === 0) {
+      addSlashBeam(b, x, y + ((step * 47) % h), x + w, y + h - ((step * 47) % h), '#a855f7', 16);
+    }
+    b.spawnTimer = 0.46 / Math.sqrt(spdMul);
+  } else if (pat === 'jevil_devilsknife') {
+    // Jevil: Spinning Devilsknife wheel + flanking crimson/purple scythe slashes!
+    const fromL = step % 2 === 0;
+    addSlashBeam(b, fromL ? x - 8 : x + w + 8, y + 12, fromL ? x + w + 8 : x - 8, y + h - 12, '#dc2626', 18);
+    b.projectiles.push({
+      kind: 'star',
+      x: x + 18 + Math.random() * (w - 36),
+      y: y - 10,
+      r: 9,
+      vx: (Math.random() - 0.5) * 140,
+      vy: 195 * spdMul,
+      color: step % 2 === 0 ? '#a855f7' : '#fde047',
+      rule: 'normal',
+    });
+    b.spawnTimer = 0.44 / Math.sqrt(spdMul);
+  } else if (pat === 'spamton_big_shot') {
+    // Spamton NEO: Pipis exploding star bombs + green puppet wires + pink/yellow BIG SHOT blasters!
+    b.projectiles.push({
+      kind: 'star',
+      x: x + 22 + Math.random() * (w - 44),
+      y: y + 6,
+      r: 9,
+      vx: (Math.random() - 0.5) * 120,
+      vy: 165 * spdMul,
+      color: step % 2 === 0 ? '#ec4899' : '#fde047',
+      rule: 'normal',
+      bounceExplode: true,
+    });
+    if (step % 2 === 0) {
+      const bx0 = step % 4 === 0 ? x - 34 : x + w + 34;
+      addBlaster(b, bx0, b.soul.y, bx0 < cx ? 0 : Math.PI, '#fef08a', step % 4 === 0 ? '#ec4899' : '#fde047', 32, 0.46);
+    } else {
+      const sx = x + 20 + ((step * 61) % Math.max(24, w - 40));
+      addSlashBeam(b, sx, y - 8, sx, y + h + 8, '#22c55e', 12);
+    }
+    b.spawnTimer = 0.46 / Math.sqrt(spdMul);
+  } else if (pat === 'knight_black_knife') {
+    // The Roaring Knight: Dark Fountain vertical pillars + rapid Black Knife X-slashes + void stars!
+    if (step % 3 === 0) {
+      b.blackoutTimer = 0.06;
+      addSlashBeam(b, x, y, x + w, y + h, '#ef4444', 18);
+      addSlashBeam(b, x + w, y, x, y + h, '#38bdf8', 18);
+    } else {
+      const px = x + 24 + ((step * 67) % Math.max(30, w - 48));
+      addBlaster(b, px, y - 36, Math.PI / 2, '#ffffff', step % 2 === 0 ? '#ef4444' : '#38bdf8', 30, 0.42);
+    }
+    b.projectiles.push({
+      kind: 'star',
+      x: step % 2 === 0 ? x - 12 : x + w + 12,
+      y: y + 18 + ((step * 37) % Math.max(24, h - 36)),
+      r: 8,
+      vx: (step % 2 === 0 ? 1 : -1) * 245 * spdMul,
+      vy: 0,
+      color: '#ffffff',
+      rule: 'normal',
+    });
+    b.spawnTimer = 0.38 / Math.sqrt(spdMul);
+  } else if (pat === 'undyne_spear_volley') {
+    // Undyne the Undying: Rapid glowing cyan magic spears shooting from all 4 directions aimed at soul!
+    const side = step % 4;
+    const sx = side === 0 ? x - 14 : side === 1 ? x + w + 14 : x + 20 + Math.random() * (w - 40);
+    const sy = side === 2 ? y - 14 : side === 3 ? y + h + 14 : y + 20 + Math.random() * (h - 40);
+    const ang = Math.atan2(b.soul.y - sy, b.soul.x - sx);
+    b.projectiles.push({
+      kind: 'orb',
+      x: sx,
+      y: sy,
+      r: 7,
+      vx: Math.cos(ang) * 265 * spdMul,
+      vy: Math.sin(ang) * 265 * spdMul,
+      color: '#22d3ee',
+      rule: 'normal',
+    });
+    if (step % 3 === 0) {
+      addSlashBeam(b, sx, sy, b.soul.x + Math.cos(ang) * 160, b.soul.y + Math.sin(ang) * 160, '#22d3ee', 14);
+    }
+    b.spawnTimer = 0.32 / Math.sqrt(spdMul);
+  } else if (pat === 'undyne_spear_ring') {
+    // Undyne the Undying: 6-spear contracting circle closing in around the player's soul!
+    const rad = 115;
+    const tx = b.soul.x;
+    const ty = b.soul.y;
+    for (let k = 0; k < 6; k++) {
+      const a = step * 0.35 + (k * Math.PI * 2) / 6;
+      const sx = tx + Math.cos(a) * rad;
+      const sy = ty + Math.sin(a) * rad;
+      b.projectiles.push({
+        kind: 'orb',
+        x: sx,
+        y: sy,
+        r: 7,
+        vx: -Math.cos(a) * 190 * spdMul,
+        vy: -Math.sin(a) * 190 * spdMul,
+        color: k % 2 === 0 ? '#22d3ee' : '#fde047',
+        rule: 'normal',
+      });
+    }
+    b.spawnTimer = 0.68 / Math.sqrt(spdMul);
+  } else if (pat === 'asgore_trident_fire') {
+    // Asgore (Orange Soul!): Blue(stop)/Orange(move) trident sweeps + gentle golden-orange fire waves!
+    const isOrange = step % 2 === 0;
+    b.projectiles.push({
+      kind: 'bone',
+      x: isOrange ? x - 14 : x + w + 14,
+      y: y + 6,
+      w: 16,
+      h: h - 12,
+      vx: (isOrange ? 1 : -1) * 230 * boneSpd,
+      vy: 0,
+      color: isOrange ? '#fb923c' : '#38bdf8',
+      rule: isOrange ? 'orange' : 'blue',
+    });
+    for (let k = 0; k < 4; k++) {
+      const a = step * 0.55 + (k * Math.PI) / 2;
+      b.projectiles.push({
+        kind: 'orb',
+        x: cx,
+        y: y + 10,
+        r: 7,
+        vx: Math.cos(a) * 160 * spdMul,
+        vy: Math.abs(Math.sin(a)) * 155 * spdMul + 45,
+        color: '#f97316',
+        rule: 'normal',
+      });
+    }
+    b.spawnTimer = 0.52 / Math.sqrt(spdMul);
+  } else if (pat === 'mettaton_glamour_show') {
+    // Mettaton EX: Hot-pink disco spotlight beams + bouncing star bombs + fabulous heart-core orbs!
+    const sy = y + 20 + ((step * 47) % Math.max(24, h - 40));
+    addSlashBeam(b, x - 8, sy, x + w + 8, sy, step % 2 === 0 ? '#ec4899' : '#fde047', 16);
+    b.projectiles.push({
+      kind: 'star',
+      x: x + 20 + Math.random() * (w - 40),
+      y: y + 8,
+      r: 8,
+      vx: (Math.random() - 0.5) * 140,
+      vy: 175 * spdMul,
+      color: '#f472b6',
+      rule: 'normal',
+      bounceExplode: step % 2 === 0,
+    });
+    b.spawnTimer = 0.44 / Math.sqrt(spdMul);
+  } else if (pat === 'asriel_star_blazing') {
+    // Asriel: Raining rainbow Star Blazing meteors that burst into 6-way stars at bottom!
+    const rainbow = ['#ef4444', '#f97316', '#fde047', '#4ade80', '#38bdf8', '#c084fc'];
+    for (let k = 0; k < 2; k++) {
+      b.projectiles.push({
+        kind: 'star',
+        x: x + 18 + Math.random() * (w - 36),
+        y: y - 10,
+        r: 9,
+        vx: (Math.random() - 0.5) * 110,
+        vy: 190 * spdMul,
+        color: rainbow[(step + k) % rainbow.length],
+        rule: 'normal',
+        bounceExplode: k === 0,
+      });
+    }
+    b.spawnTimer = 0.42 / Math.sqrt(spdMul);
+  } else if (pat === 'asriel_chaos_saber') {
+    // Asriel: Massive alternating left/right rainbow Chaos Saber slash sweeps + rainbow orbs!
+    const rainbow = ['#ef4444', '#f97316', '#fde047', '#4ade80', '#38bdf8', '#c084fc'];
+    const c = rainbow[step % rainbow.length];
+    const fromL = step % 2 === 0;
+    addSlashBeam(b, fromL ? x : x + w, y - 8, fromL ? x + w * 0.72 : x + w * 0.28, y + h + 8, c, 24);
+    for (let k = 0; k < 5; k++) {
+      const a = step * 0.5 + (k * Math.PI * 2) / 5;
+      b.projectiles.push({
+        kind: 'orb',
+        x: cx,
+        y: y + 16,
+        r: 7,
+        vx: Math.cos(a) * 175 * spdMul,
+        vy: Math.sin(a) * 175 * spdMul,
+        color: rainbow[(step + k) % rainbow.length],
+        rule: 'normal',
+      });
+    }
+    b.spawnTimer = 0.48 / Math.sqrt(spdMul);
   } else {
     b.spawnTimer = 0.7;
   }
@@ -1791,6 +4015,13 @@ function maybeTriggerInstantButtonDelete(b) {
     auAudio.sfx('glitch');
     return true;
   }
+  // Asgore canonically smashes ONLY the MERCY button with his crimson trident at battle start!
+  if (MERCY_ONLY_BREAK_IDS.has(b.boss.id) && !b.buttonsBrokenOnce) {
+    b.buttonsBrokenOnce = true;
+    b.buttonBreakCinematic = { t: 0, dur: 2.6, hitPlayed: false, shards: [], mode: 'mercy_only' };
+    auAudio.sfx('slash');
+    return true;
+  }
   return false;
 }
 
@@ -1803,13 +4034,19 @@ export function skipAuCinematic(b) {
     return true;
   }
   if (b.buttonBreakCinematic) {
-    const isAll = b.buttonBreakCinematic.mode === 'delete_all';
+    const mode = b.buttonBreakCinematic.mode;
+    const isAll = mode === 'delete_all';
+    const isMercyOnly = mode === 'mercy_only';
     b.buttonBreakCinematic = null;
     b.brokenButtons = isAll
       ? { fight: true, act: true, item: true, mercy: true }
+      : isMercyOnly
+      ? { fight: false, act: false, item: false, mercy: true }
       : { fight: false, act: true, item: true, mercy: false };
     b.message = isAll
       ? '* 💀 적이 모든 버튼(FIGHT · ACT · ITEM · MERCY)을 완전히 삭제해버렸다!!\n* 🔥 [R] 키로 결의의 공격을, ✨ [E] 키로 결의의 회복 아이템을 만들어 반격하라!!'
+      : isMercyOnly
+      ? '* 🔱 아스고어의 붉은 삼지창이 [MERCY] 버튼을 산산조각 냈다!! 정면 승부뿐이다!'
       : '* 💥 적이 [ACT / ITEM] 상호작용 버튼을 산산조각 냈다!\n* ✨ 이제 [E] 키를 눌러 결의의 회복 아이템을 직접 만들어라!!';
     b.flashTimer = 0.1;
     auAudio.sfx('menuSelect');
@@ -1831,17 +4068,30 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   if (b.flashTimer > 0) b.flashTimer = Math.max(0, b.flashTimer - dt);
   if (b.slamTimer > 0) b.slamTimer = Math.max(0, b.slamTimer - dt);
   if (b.attackPulse > 0) b.attackPulse = Math.max(0, b.attackPulse - dt);
+  if (b.staffSwing > 0) b.staffSwing = Math.max(0, b.staffSwing - dt);
+  if (b.phantomTimer > 0) {
+    b.phantomTimer = Math.max(0, b.phantomTimer - dt);
+    if (b.phantomTimer <= 0) b.phantomActive = null;
+  }
+  if (b.trioFocusTimer > 0) {
+    b.trioFocusTimer = Math.max(0, b.trioFocusTimer - dt);
+    if (b.trioFocusTimer <= 0) b.trioFocus = null;
+  }
+  if (b.invertInputTimer > 0) b.invertInputTimer = Math.max(0, b.invertInputTimer - dt);
   if (b.eSparkleTimer > 0) b.eSparkleTimer = Math.max(0, b.eSparkleTimer - dt);
 
-  // Enemy Interaction-Button Shatter / ALL-BUTTON DELETE Cutscene Update!
+  // Enemy Interaction-Button Shatter / MERCY-ONLY / ALL-BUTTON DELETE Cutscene Update!
   if (b.buttonBreakCinematic) {
     const bb = b.buttonBreakCinematic;
     const isAll = bb.mode === 'delete_all';
+    const isMercyOnly = bb.mode === 'mercy_only';
     bb.t += dt;
     if (!bb.hitPlayed && bb.t >= 0.62) {
       bb.hitPlayed = true;
       b.brokenButtons = isAll
         ? { fight: true, act: true, item: true, mercy: true }
+        : isMercyOnly
+        ? { fight: false, act: false, item: false, mercy: true }
         : { fight: false, act: true, item: true, mercy: false };
       auAudio.sfx('shatter');
       if (isAll) auAudio.sfx('glitch');
@@ -1851,7 +4101,11 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       for (let i = 0; i < count; i++) {
         const ang = -Math.PI * 0.08 - Math.random() * Math.PI * 0.84;
         const sp = 140 + Math.random() * (isAll ? 320 : 260);
-        const spreadX = isAll ? (Math.random() - 0.5) * 480 : (i % 2 === 0 ? -90 : 90) + (Math.random() - 0.5) * 90;
+        const spreadX = isAll
+          ? (Math.random() - 0.5) * 480
+          : isMercyOnly
+          ? 210 + (Math.random() - 0.5) * 70
+          : (i % 2 === 0 ? -90 : 90) + (Math.random() - 0.5) * 90;
         bb.shards.push({
           x: spreadX,
           y: 0,
@@ -1876,15 +4130,21 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       b.buttonBreakCinematic = null;
       b.brokenButtons = isAll
         ? { fight: true, act: true, item: true, mercy: true }
+        : isMercyOnly
+        ? { fight: false, act: false, item: false, mercy: true }
         : { fight: false, act: true, item: true, mercy: false };
       b.speech = isAll
         ? (b.boss.id === 'bad_time_trio'
           ? '파피루스: "시작하자마자 전부 박살냈지."\n클래식: "버튼 따윈 필요 없잖아?"\n차라: "이제 끝내주지."'
           : '[ ALL BUTTONS DELETED ]\nFIGHT도, MERCY도 전부 삭제했다!\n이제 네가 누를 버튼은 없어!!')
+        : isMercyOnly
+        ? '미안하구나, 인간...\n자비 버튼은 여기서 쓸 수 없다.'
         : '상호작용 버튼 따윈 부숴버렸어!\n이제 도망칠 곳은 없어!!';
       b.speechShown = 0;
       b.message = isAll
         ? '* 💀 적이 모든 버튼(FIGHT · ACT · ITEM · MERCY)을 완전히 삭제해버렸다!!\n* 🔥 [R] 키로 결의의 공격을, ✨ [E] 키로 결의의 회복 아이템을 만들어 반격하라!!'
+        : isMercyOnly
+        ? '* 🔱 아스고어의 붉은 삼지창이 [MERCY] 버튼을 산산조각 냈다!! 정면 승부뿐이다!'
         : '* 💥 적이 [ACT / ITEM] 상호작용 버튼을 산산조각 냈다!\n* ✨ 이제 [E] 키를 눌러 결의의 회복 아이템을 직접 만들어라!!';
     }
     return;
@@ -1951,6 +4211,13 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     if (justPressed.confirm || b.phaseCinematic.timer <= 0) {
       b.phaseCinematic = null;
       b.flashTimer = 0.1;
+      if (b.pendingPhase3ButtonBreak && !b.buttonsBrokenOnce) {
+        b.pendingPhase3ButtonBreak = false;
+        b.buttonsBrokenOnce = true;
+        b.buttonBreakCinematic = { t: 0, dur: 3.0, hitPlayed: false, shards: [], mode: 'delete_all' };
+        auAudio.sfx('glitch');
+        auAudio.sfx('slash');
+      }
     }
     return;
   }
@@ -1958,11 +4225,12 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   if (b.dodgeMotion) {
     const dm = b.dodgeMotion;
     dm.t += dt;
-    if (dm.mode === 'sidestep') {
-      // Authentic Undertale Sans Sidestep: 0.05-0.28s smooth glide left -> 0.28-0.92s smug hold -> 0.92-1.28s smooth glide back!
+    if (dm.mode === 'sidestep' || dm.mode === 'glitch_warp' || dm.mode === 'shadow_vanish') {
+      // Authentic Undertale Sidestep / Error Glitch Warp / Nightmare-Reaper Shadow Vanish!
       if (dm.t >= 0.04 && !dm.sfxPlayed) {
         dm.sfxPlayed = true;
-        auAudio.sfx('dodge');
+        auAudio.sfx(dm.mode === 'glitch_warp' ? 'glitch' : 'dodge');
+        if (dm.mode === 'glitch_warp') b.screenShake = 8;
       }
       if (dm.t < 0.05) {
         b.bossDodgeOffset = 0;
@@ -2093,19 +4361,65 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     }
   }
 
-  // Move Soul (Red 8-way OR Authentic 4-Directional Blue Gravity + Moving Platforms!)
+  // Smooth screenAngle interpolation (0° / 90° / 180° / 270°) + backward-compatible screenFlip!
+  const desiredAngle = b.targetScreenAngle !== 0 ? b.targetScreenAngle : b.screenFlip ? 180 : 0;
+  const angleDiff = desiredAngle - (b.screenAngle || 0);
+  if (Math.abs(angleDiff) < 0.4) b.screenAngle = desiredAngle;
+  else b.screenAngle = (b.screenAngle || 0) + angleDiff * Math.min(1, dt * 10);
+
+  // Move Soul (Red 8-way | Orange Bravery Non-Stop | Green 4-Direction Shield | Blue 4-Way Gravity + Platforms!)
   const s = b.soul;
   if (s.invuln > 0) s.invuln = Math.max(0, s.invuln - dt);
+  if (s.shieldFlash > 0) s.shieldFlash = Math.max(0, s.shieldFlash - dt);
   const speed = b.slowTimer > 0 ? 165 : 245;
-  const mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
-  const my = (keys.down ? 1 : 0) - (keys.up ? 1 : 0);
+  const rawMx = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) * (b.invertInputTimer > 0 ? -1 : 1);
+  const rawMy = ((keys.down ? 1 : 0) - (keys.up ? 1 : 0)) * (b.invertInputTimer > 0 ? -1 : 1);
+  // Rotate directional input smoothly when screenAngle is tilted (90/180/270) so controls feel visually intuitive!
+  const snapAngle = ((Math.round((b.screenAngle || 0) / 90) * 90) % 360 + 360) % 360;
+  let mx = rawMx;
+  let my = rawMy;
+  if (s.mode === 'red' || s.mode === 'orange') {
+    if (snapAngle === 90) { mx = rawMy; my = -rawMx; }
+    else if (snapAngle === 180) { mx = -rawMx; my = -rawMy; }
+    else if (snapAngle === 270) { mx = -rawMy; my = rawMx; }
+  }
   const prevX = s.x;
   const prevY = s.y;
 
-  if (s.mode === 'red') {
+  if (s.mode === 'green') {
+    // 💚 GREEN SOUL (4-Direction Shield): locked at exact center of box; Arrow/WASD/Joystick rotates shield direction!
+    s.x = b.box.x + b.box.w / 2;
+    s.y = b.box.y + b.box.h / 2;
+    if (Math.abs(rawMx) > Math.abs(rawMy)) {
+      if (rawMx > 0) s.shieldDir = 'right';
+      else if (rawMx < 0) s.shieldDir = 'left';
+    } else if (rawMy !== 0) {
+      if (rawMy < 0) s.shieldDir = 'up';
+      else if (rawMy > 0) s.shieldDir = 'down';
+    }
+  } else if (s.mode === 'red') {
     const mag = Math.hypot(mx, my) || 1;
     s.x += (mx / mag) * speed * (mx !== 0 || my !== 0 ? 1 : 0) * dt;
     s.y += (my / mag) * speed * (mx !== 0 || my !== 0 ? 1 : 0) * dt;
+  } else if (s.mode === 'orange') {
+    // 🧡 BRAVERY ORANGE SOUL: CANNOT STOP MOVING! Pressing directional keys steers continuous motion; releasing keeps moving & bounces cleanly off walls!
+    if (mx !== 0 || my !== 0) {
+      const mag = Math.hypot(mx, my) || 1;
+      s.orangeDirX = mx / mag;
+      s.orangeDirY = my / mag;
+    }
+    const oSpd = speed * 1.06;
+    s.x += (s.orangeDirX ?? 1) * oSpd * dt;
+    s.y += (s.orangeDirY ?? 0) * oSpd * dt;
+    if (s.x <= b.box.x + 11) { s.x = b.box.x + 11; s.orangeDirX = Math.abs(s.orangeDirX || 1); }
+    else if (s.x >= b.box.x + b.box.w - 11) { s.x = b.box.x + b.box.w - 11; s.orangeDirX = -Math.abs(s.orangeDirX || 1); }
+    if (s.y <= b.box.y + 11) { s.y = b.box.y + 11; s.orangeDirY = Math.abs(s.orangeDirY || 0.4); }
+    else if (s.y >= b.box.y + b.box.h - 11) { s.y = b.box.y + b.box.h - 11; s.orangeDirY = -Math.abs(s.orangeDirY || 0.4); }
+    if (!s.orangeTrail) s.orangeTrail = [];
+    s.orangeTrail.push({ x: s.x, y: s.y, life: 0.24 });
+    if (s.orangeTrail.length > 12) s.orangeTrail.shift();
+    for (const tr of s.orangeTrail) tr.life -= dt;
+    s.orangeTrail = s.orangeTrail.filter((tr) => tr.life > 0);
   } else {
     const gDir = s.gravDir || 'down';
     const grav = 1050;
@@ -2176,6 +4490,18 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   }
   b.wallWarnings = keepWalls;
 
+  // Apply Error Puppet-String Pull or Reaper Soul-Harvest Pull Force!
+  if (b.pullForce && s.mode !== 'green') {
+    const pf = b.pullForce;
+    const dxp = pf.tx - s.x;
+    const dyp = pf.ty - s.y;
+    const dist = Math.hypot(dxp, dyp) || 1;
+    if (dist > 6) {
+      s.x += (dxp / dist) * (pf.strength || 125) * dt;
+      s.y += (dyp / dist) * (pf.strength || 125) * dt;
+    }
+  }
+
   s.x = Math.max(b.box.x + 11, Math.min(b.box.x + b.box.w - 11, s.x));
   s.y = Math.max(b.box.y + 11, Math.min(b.box.y + b.box.h - 11, s.y));
   s.moving = Math.hypot(s.x - prevX, s.y - prevY) > 0.6;
@@ -2239,17 +4565,110 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   // Hacker!Sans Time-Freeze timer (pauses projectiles mid-air!)
   if (b.timeFreeze > 0) b.timeFreeze = Math.max(0, b.timeFreeze - dt);
 
-  // Spawn bullets
-  b.spawnTimer -= dt;
-  if (b.spawnTimer <= 0 && b.turnTimer > 0.55) {
-    spawnPatternTick(b);
+  // Timeline Sequence Runner (for Disbelief Phase 1~4 & Last Breath Phase 1~3!) vs Legacy Spawner (other 36 bosses untouched!)
+  b.patternTimer = (b.patternTimer || 0) + dt;
+  if (b.timeline) {
+    while (b.timelineIdx < b.timeline.length && b.timeline[b.timelineIdx].at <= b.patternTimer) {
+      const cue = b.timeline[b.timelineIdx];
+      b.timelineIdx += 1;
+      try {
+        cue.fn(b);
+      } catch {
+        // ignore isolated cue error
+      }
+    }
+  } else {
+    b.spawnTimer -= dt;
+    if (b.spawnTimer <= 0 && b.turnTimer > 0.55) {
+      spawnPatternTick(b);
+    }
   }
 
-  // Update projectiles (paused mid-air while Hacker!Sans timeFreeze > 0!)
+  // Update Green-Soul 4-Direction Spears (Blue = straight, Yellow = 180° reverse arc around soul at dist <= 55px!)
+  const oppDir = { up: 'down', down: 'up', left: 'right', right: 'left' };
+  const keepSpears = [];
+  for (const sp of b.spears || []) {
+    if (sp.reverse && !sp.reversed && sp.dist <= 55) {
+      sp.reversed = true;
+      sp.swingP = 0;
+      sp.activeDir = oppDir[sp.dir];
+      auAudio.sfx('menuMove');
+    }
+    if (sp.reversed && sp.swingP < 1) {
+      sp.swingP = Math.min(1, sp.swingP + dt / 0.26);
+      keepSpears.push(sp);
+      continue;
+    }
+    sp.dist -= sp.speed * dt;
+    if (sp.dist <= 27 && !sp.checkedShield) {
+      sp.checkedShield = true;
+      if (s.mode === 'green' && s.shieldDir === sp.activeDir) {
+        s.shieldFlash = 0.18;
+        auAudio.sfx('guardClang');
+        for (let i = 0; i < 6; i++) {
+          const a = Math.random() * Math.PI * 2;
+          b.shieldSparks.push({
+            x: s.x,
+            y: s.y,
+            vx: Math.cos(a) * (70 + Math.random() * 90),
+            vy: Math.sin(a) * (70 + Math.random() * 90),
+            col: sp.reverse ? '#fde047' : '#38bdf8',
+            life: 0.25,
+          });
+        }
+        continue;
+      }
+    }
+    if (sp.dist <= 10) {
+      damageSoul(b, b.boss.atk);
+      continue;
+    }
+    if (sp.dist > -10) keepSpears.push(sp);
+  }
+  b.spears = keepSpears;
+  for (const sk of b.shieldSparks || []) {
+    sk.x += sk.vx * dt;
+    sk.y += sk.vy * dt;
+    sk.life -= dt;
+  }
+  b.shieldSparks = (b.shieldSparks || []).filter((sk) => sk.life > 0);
+
+  // Update Bone Zones (Red warning rect -> erupting bones!)
+  const keepZones = [];
+  for (const bz of b.boneZones || []) {
+    if (bz.warn > 0) {
+      bz.warn -= dt;
+      if (bz.warn <= 0) {
+        auAudio.sfx('slash');
+        b.screenShake = Math.max(b.screenShake, 7);
+      }
+      keepZones.push(bz);
+    } else if (bz.active > 0) {
+      bz.active -= dt;
+      if (s.x + 5 > bz.x && s.x - 5 < bz.x + bz.w && s.y + 5 > bz.y && s.y - 5 < bz.y + bz.h) {
+        damageSoul(b, b.boss.atk + 1);
+      }
+      keepZones.push(bz);
+    }
+  }
+  b.boneZones = keepZones;
+
+  // Update Floating W.D. Gaster Hands (Last Breath Phase 3!)
+  const keepHands = [];
+  for (const gh of b.gasterHands || []) {
+    gh.x += (gh.tx - gh.x) * Math.min(1, dt * 7);
+    gh.y += (gh.ty - gh.y) * Math.min(1, dt * 7);
+    gh.ttl -= dt;
+    if (gh.glow > 0) gh.glow = Math.max(0, gh.glow - dt);
+    if (gh.ttl > 0) keepHands.push(gh);
+  }
+  b.gasterHands = keepHands;
+
+  // Update projectiles (paused mid-air while Hacker!Sans timeFreeze > 0, or slowed in Disbelief P4 Desperation!)
   if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
   const keepProj = [];
   const extraProj = [];
-  const projDt = b.timeFreeze > 0 ? 0 : dt;
+  const projDt = b.timeFreeze > 0 ? 0 : dt * (b.projSpeedScale ?? 1);
   for (const p of b.projectiles) {
     if (p.homing && projDt > 0) {
       const ang = Math.atan2(s.y - p.y, s.x - p.x);
@@ -2268,6 +4687,13 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     }
     p.x += p.vx * projDt;
     p.y += p.vy * projDt;
+    if (p.kind === 'rot_bone') {
+      p.angle = (p.angle || 0) + (p.spin || 8) * projDt;
+    } else if (p.kind === 'scythe') {
+      p.angle = (p.angle || 0) + (p.spin || 13) * projDt;
+      if (p.ax) p.vx += p.ax * projDt;
+      if (p.ay) p.vy += p.ay * projDt;
+    }
     if (p.bounceExplode && p.y >= b.box.y + b.box.h - 10) {
       // Dream Star fragment explodes into radial 6-way star burst!
       for (let k = 0; k < 6; k++) {
@@ -2295,6 +4721,15 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     let hit = false;
     if (p.kind === 'bone') {
       hit = s.x + 4 > p.x && s.x - 4 < p.x + p.w && s.y + 4 > p.y && s.y - 4 < p.y + p.h;
+    } else if (p.kind === 'rot_bone') {
+      const half = (p.len || 34) * 0.5;
+      const dx = Math.cos(p.angle || 0) * half;
+      const dy = Math.sin(p.angle || 0) * half;
+      hit = distToSegment(s.x, s.y, p.x - dx, p.y - dy, p.x + dx, p.y + dy) < 8.5;
+    } else if (p.kind === 'scythe') {
+      hit = Math.hypot(s.x - p.x, s.y - p.y) < (p.r || 19) + 3;
+    } else if (p.kind === 'text_bullet') {
+      hit = Math.abs(s.x - p.x) < (p.tw || 20) && Math.abs(s.y - p.y) < 11;
     } else {
       hit = Math.hypot(s.x - p.x, s.y - p.y) < (p.r || 7) + 4;
     }
@@ -2408,7 +4843,11 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       const ex = bl.x + Math.cos(bl.targetAngle) * 960;
       const ey = bl.y + Math.sin(bl.targetAngle) * 960;
       if (distToSegment(s.x, s.y, bl.x, bl.y, ex, ey) < bl.width * 0.38 + 4) {
-        damageSoul(b, b.boss.atk + 2);
+        const blockedByBlasterRule =
+          (bl.rule === 'blue' && !s.moving) || (bl.rule === 'orange' && s.moving);
+        if (!blockedByBlasterRule) {
+          damageSoul(b, b.boss.atk + 2);
+        }
       }
       keepBlasters.push(bl);
     }
@@ -2435,11 +4874,85 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   }
   b.slashes = keepSlashes;
 
+  // Update Ink!Sans BH Ink Puddles (warning puddle -> ink eruption + radial droplets!)
+  const keepPuddles = [];
+  for (const ip of b.inkPuddles || []) {
+    if (ip.warn > 0) {
+      ip.warn -= dt;
+      if (ip.warn <= 0) {
+        auAudio.sfx('slam');
+        b.screenShake = Math.max(b.screenShake, 7);
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * Math.PI * 2 + b.time;
+          b.projectiles.push({
+            kind: 'orb',
+            x: ip.x,
+            y: ip.y,
+            r: 5,
+            vx: Math.cos(a) * 165,
+            vy: Math.sin(a) * 165,
+            color: ip.color || '#eab308',
+            rule: 'normal',
+          });
+        }
+      }
+      keepPuddles.push(ip);
+    } else if (ip.active > 0) {
+      ip.active -= dt;
+      if (Math.hypot(s.x - ip.x, s.y - ip.y) < (ip.r || 24) + 3) {
+        damageSoul(b, b.boss.atk + 1);
+      }
+      keepPuddles.push(ip);
+    }
+  }
+  b.inkPuddles = keepPuddles;
+
+  // Update Reusable Zone Hazards (Dusttrust Judgement Slash / Error404 God Ray / Horror Cleaver / Error DELETE!)
+  const keepHazardZones = [];
+  for (const zw of b.zoneWarnings || []) {
+    if (zw.warn > 0) {
+      zw.warn -= dt;
+      if (zw.warn <= 0) {
+        auAudio.sfx('slash');
+        b.screenShake = Math.max(b.screenShake, 9);
+      }
+      keepHazardZones.push(zw);
+    } else if (zw.active > 0) {
+      zw.active -= dt;
+      const inZone = s.x + 4 > zw.x && s.x - 4 < zw.x + zw.w && s.y + 4 > zw.y && s.y - 4 < zw.y + zw.h;
+      if (inZone) {
+        const blockedByZoneRule =
+          (zw.rule === 'blue' && !s.moving) || (zw.rule === 'orange' && s.moving);
+        if (!blockedByZoneRule) {
+          damageSoul(b, b.boss.atk + 2);
+        }
+      }
+      keepHazardZones.push(zw);
+    }
+  }
+  b.zoneWarnings = keepHazardZones;
+
   // End enemy turn
   b.turnTimer -= dt;
   if (b.turnTimer <= 0 && b.state === 'enemyTurn') {
+    const finishedPat = b.patternId;
     b.weakenNext = false;
     b.screenFlip = false;
+    b.screenAngle = 0;
+    b.targetScreenAngle = 0;
+    b.targetBox = null;
+    b.timeline = null;
+    b.timelineIdx = 0;
+    b.patternTimer = 0;
+    b.projSpeedScale = 1;
+    b.spears = [];
+    b.shieldSparks = [];
+    b.boneZones = [];
+    b.gasterHands = [];
+    b.inkPuddles = [];
+    b.zoneWarnings = [];
+    b.pullForce = null;
+    b.invertInputTimer = 0;
     b.boxShrink = 0;
     b.slowTimer = 0;
     b.activeVial = null;
@@ -2449,9 +4962,26 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     b.errorPopups = [];
     b.reticles = [];
     b.dataStreams = [];
+    b.staffSwing = 0;
+    b.phantomActive = null;
+    b.phantomTimer = 0;
+    b.trioFocus = null;
+    b.trioFocusTimer = 0;
     b.state = 'menu';
-    if (!b.buttonsBrokenOnce && b.turnCount >= 2) {
-      // Trigger Dramatic Undertale Button-Shatter (or ALL-DELETE for Error/Fatal/404/Hacker/LastBreath/Cross!) on Turn 2!
+    if (finishedPat === 'disbelief_p4_desperation') {
+      // Disbelief Phase 4 Final Chance: Highlight Golden MERCY button for touching reconciliation spare ending!
+      b.mercyHighlight = true;
+      b.speech = '...이제... 그만 싸우자...\n난 아직도... 네가 변할 수 있다고\n믿어...';
+      b.speechShown = 0;
+      b.message = '* 💛 파피루스가 공격을 멈추고 손을 내밀었다! 황금빛 [MERCY] 버튼으로 화해할 수 있다!!';
+    } else if (
+      !b.buttonsBrokenOnce &&
+      b.turnCount >= 2 &&
+      b.boss.id !== 'last_breath' &&
+      !NO_BUTTON_BREAK_IDS.has(b.boss.id) &&
+      !MERCY_ONLY_BREAK_IDS.has(b.boss.id)
+    ) {
+      // Trigger Dramatic Undertale Button-Shatter (or ALL-DELETE for extreme bosses!) on Turn 2 — skipped for NO_BUTTON_BREAK_IDS!
       const deleteAll = ALL_BUTTON_DELETE_IDS.has(b.boss.id);
       b.buttonsBrokenOnce = true;
       b.buttonBreakCinematic = {
@@ -2751,6 +5281,82 @@ function renderCutsceneBackdrop(ctx, stage, vw, vh, t, accent) {
       ctx.lineWidth = 3;
       ctx.stroke();
     }
+  } else if (stage === 'x_overwrite') {
+    // Cross!Sans X-Tale Monochrome Shattered Reality + Purple [OVERWRITE] Grid!
+    ctx.fillStyle = '#090612';
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.25)';
+    ctx.lineWidth = 2;
+    for (let x = 0; x < vw; x += 48) {
+      ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, vh); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.42)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(0, 0); ctx.lineTo(vw, vh);
+    ctx.moveTo(vw, 0); ctx.lineTo(0, vh);
+    ctx.stroke();
+  } else if (stage === 'agem_voltage') {
+    // AGEM!Sans Split Gold (Justice) × Cyan (Patience) Crackling Lightning Stage!
+    const g = ctx.createLinearGradient(0, 0, vw, 0);
+    g.addColorStop(0, '#1f1402');
+    g.addColorStop(0.5, '#05070d');
+    g.addColorStop(1, '#021626');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, vw, vh);
+    for (let k = 0; k < 6; k++) {
+      const isLeft = k < 3;
+      const sx = isLeft ? vw * (0.12 + k * 0.12) : vw * (0.64 + (k - 3) * 0.12);
+      ctx.strokeStyle = isLeft ? 'rgba(250, 204, 21, 0.55)' : 'rgba(56, 189, 248, 0.55)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sx, 44);
+      for (let y = 90; y < vh * 0.65; y += 38) {
+        ctx.lineTo(sx + Math.sin(y * 0.1 + t * 22 + k) * 18, y);
+      }
+      ctx.stroke();
+    }
+  } else if (stage === 'satsujinki_abyss') {
+    // Satsujinki!Sans Murder Time Trio Phase 3 Crimson Blood-Dust Eclipse Abyss!
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.36, 20, vw / 2, vh * 0.36, vw * 0.6);
+    g.addColorStop(0, '#450a0a');
+    g.addColorStop(0.55, '#170408');
+    g.addColorStop(1, '#020104');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, vw, vh);
+    for (let i = 0; i < 44; i++) {
+      const dx = ((i * 89 + t * 260) % (vw + 60)) - 30;
+      const dy = ((i * 53 + t * 110) % vh);
+      ctx.fillStyle = i % 3 === 0 ? '#ef4444' : i % 3 === 1 ? '#a855f7' : 'rgba(226, 232, 240, 0.5)';
+      ctx.fillRect(Math.round(dx), Math.round(dy), i % 4 === 0 ? 5 : 3, 3);
+    }
+  } else if (stage === 'transcend_genesis') {
+    // Transcend!Sans Void Time Trio Phase 4 Divine Sacred Geometry Sanctum!
+    const g = ctx.createRadialGradient(vw / 2, vh * 0.35, 16, vw / 2, vh * 0.35, vw * 0.65);
+    g.addColorStop(0, '#0f2942');
+    g.addColorStop(0.5, '#070b1a');
+    g.addColorStop(1, '#010208');
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, vw, vh);
+    ctx.save();
+    ctx.translate(vw / 2, Math.round(vh * 0.36));
+    ctx.rotate(t * 0.45);
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.32)';
+    ctx.lineWidth = 2;
+    for (const r of [90, 150, 210]) {
+      ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.34)';
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      const px = Math.cos(a) * 165;
+      const py = Math.sin(a) * 165;
+      if (k === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
   } else {
     // Swap Starlight Snow / Dream Golden Heaven: radiant light rays + sparkling 4-point pixel stars!
     const isDream = stage === 'golden_heaven';
@@ -3057,6 +5663,77 @@ function renderYouTubeCutsceneFx(ctx, fx, b, vw, vh, bossCx, drawY, scale, beatT
       ctx.lineTo(bossCx + Math.cos(a) * (92 * p + 32), drawY + Math.sin(a) * (92 * p + 32));
       ctx.stroke();
     }
+  } else if (fx === 'hacker_code_rain') {
+    ctx.strokeStyle = '#22c55e';
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bossCx - Math.round(92 * scale), drawY - Math.round(92 * scale), Math.round(184 * scale), Math.round(184 * scale));
+    ctx.font = 'bold 12px monospace';
+    ctx.fillStyle = '#4ade80';
+    ctx.textAlign = 'center';
+    ctx.fillText('[ROOT_OVERRIDE // TIME_PAUSE]', bossCx, drawY - Math.round(100 * scale));
+  } else if (fx === 'agem_dual_spark' || fx === 'agem_lightning_cross') {
+    for (const [dir, col] of [[-1, '#facc15'], [1, '#38bdf8']]) {
+      ctx.strokeStyle = col;
+      ctx.lineWidth = fx === 'agem_lightning_cross' ? 8 : 4;
+      ctx.beginPath();
+      ctx.moveTo(bossCx + dir * 165 * p, drawY - 105 * p);
+      ctx.lineTo(bossCx + dir * 52, drawY - 18);
+      ctx.lineTo(bossCx - dir * 140 * p, drawY + 95 * p);
+      ctx.stroke();
+    }
+    if (fx === 'agem_lightning_cross') {
+      drawPixelBlaster(ctx, bossCx - Math.round(132 * scale), drawY - 12, 0.2, beatT > 0.3, '#facc15');
+      drawPixelBlaster(ctx, bossCx + Math.round(132 * scale), drawY - 12, Math.PI - 0.2, beatT > 0.3, '#38bdf8');
+    }
+  } else if (fx === 'satsujinki_merge' || fx === 'satsujinki_four_slash') {
+    const rad = Math.max(48, Math.round((136 - p * 74) * scale));
+    ctx.strokeStyle = '#dc2626';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(bossCx, drawY, rad, 0, Math.PI * 2);
+    ctx.stroke();
+    if (fx === 'satsujinki_four_slash') {
+      const slashes = [
+        [bossCx - 175 * p, drawY - 105 * p, bossCx + 175 * p, drawY + 105 * p, '#dc2626'],
+        [bossCx + 175 * p, drawY - 105 * p, bossCx - 175 * p, drawY + 105 * p, '#ef4444'],
+        [bossCx - 185 * p, drawY, bossCx + 185 * p, drawY, '#a855f7'],
+        [bossCx, drawY - 125 * p, bossCx, drawY + 125 * p, '#38bdf8'],
+      ];
+      for (const [x1, y1, x2, y2, col] of slashes) {
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 10;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+    }
+  } else if (fx === 'transcend_halo_bloom' || fx === 'transcend_genesis_beam') {
+    ctx.save();
+    ctx.translate(bossCx, drawY - Math.round(10 * scale));
+    ctx.rotate(b.time * 1.4);
+    const r = Math.round((64 + p * 68) * scale);
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    if (fx === 'transcend_genesis_beam') {
+      const rw = Math.round(68 * scale * p);
+      ctx.fillStyle = 'rgba(186, 230, 253, 0.34)';
+      ctx.fillRect(bossCx - rw, 44, rw * 2, vh - 88);
+      ctx.fillStyle = '#fef08a';
+      ctx.fillRect(bossCx - Math.round(rw * 0.28), 44, Math.round(rw * 0.56), vh - 88);
+    }
   }
   ctx.restore();
 }
@@ -3104,7 +5781,7 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     ctx.restore();
   };
 
-  if (['last_breath', 'disbelief', 'bad_time_trio', 'killer', 'fell', 'epic'].includes(bossId)) {
+  if (['last_breath', 'disbelief', 'bad_time_trio', 'killer', 'fell', 'epic', 'sudden_changes', 'hardmode', 'asgore'].includes(bossId)) {
     // Iconic Undertale Judgement Hall (Last Corridor) Arched Stained-Glass Windows + Pillars + Checkered Floor!
     const isCrimson = bossId === 'fell' || bossId === 'killer';
     const isPurple = bossId === 'epic';
@@ -3163,20 +5840,19 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     ctx.fillRect(framePadX + Math.round(frameW * 0.04), frameTop, pw, frameH);
     ctx.fillRect(framePadX + frameW - Math.round(frameW * 0.04) - pw, frameTop, pw, frameH);
     drawUtGrid(gridCol, 0.22);
-  } else if (bossId === 'swap' || bossId === 'fresh') {
-    // Classic Authentic Undertale Retro Green Battle Grid (Swap) / 90s Neon Grid (Fresh)!
-    const isFresh = bossId === 'fresh';
-    ctx.fillStyle = isFresh ? '#0c041c' : '#021208';
+  } else if (bossId === 'swap' || bossId === 'fresh' || bossId === 'green_sans' || bossId === 'mettaton_ex' || bossId === 'undyne_undying') {
+    // Classic Undertale Retro Green Grid (Swap / Green Sans) / Hot-Pink Disco Stage (Fresh / Mettaton EX) / Waterfall Cyan Grid (Undyne)!
+    const isPink = bossId === 'fresh' || bossId === 'mettaton_ex';
+    const isCyan = bossId === 'undyne_undying';
+    ctx.fillStyle = isPink ? '#18051e' : isCyan ? '#031524' : '#021208';
     ctx.fillRect(framePadX, frameTop, frameW, frameH);
-    drawUtGrid(isFresh ? '#ec4899' : '#22c55e', isCard ? 0.55 : 0.48, isCard ? 6 : 12, isCard ? 3 : 6);
-    if (isFresh) {
-      // Subtle animated 90s cyan horizontal VHS horizon bar
+    drawUtGrid(isPink ? '#ec4899' : isCyan ? '#22d3ee' : '#22c55e', isCard ? 0.55 : 0.48, isCard ? 6 : 12, isCard ? 3 : 6);
+    if (isPink) {
       const scanY = frameTop + ((Math.floor(t * 28)) % Math.max(10, frameH));
-      ctx.fillStyle = 'rgba(34, 211, 238, 0.16)';
+      ctx.fillStyle = 'rgba(236, 72, 153, 0.22)';
       ctx.fillRect(framePadX, scanY, frameW, isCard ? 4 : 8);
     } else {
-      // Twinkling Undertale Snowdin starlight specks
-      ctx.fillStyle = '#22d3ee';
+      ctx.fillStyle = isCyan ? '#22d3ee' : '#4ade80';
       for (let i = 0; i < (isCard ? 8 : 16); i++) {
         const sx = framePadX + ((i * 73) % Math.max(20, frameW - 8)) + 4;
         const sy = frameTop + ((i * 41) % Math.max(20, frameH - 8)) + 4;
@@ -3185,7 +5861,7 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
       }
       ctx.globalAlpha = 1;
     }
-  } else if (bossId === 'ink') {
+  } else if (bossId === 'ink' || bossId === 'asriel' || bossId === 'jevil') {
     // Ink!Sans Doodle Sphere: floating monochrome-bordered AU parchment canvases + soft rainbow aura!
     const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
     bg.addColorStop(0, '#171526');
@@ -3208,7 +5884,7 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     }
     ctx.globalAlpha = 1;
     drawUtGrid('#e2e8f0', 0.16);
-  } else if (bossId === 'error' || bossId === 'fatal_error' || bossId === 'error404') {
+  } else if (bossId === 'error' || bossId === 'fatal_error' || bossId === 'error404' || bossId === 'spamton_neo') {
     // Anti-Void / Mainframe: hanging swaying electric-blue puppet strings + faint ERROR/404 glitch grid!
     const isFatal = bossId === 'fatal_error';
     const is404 = bossId === 'error404';
@@ -3332,6 +6008,71 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     }
     ctx.globalAlpha = 1;
     drawUtGrid('#0891b2', 0.22);
+  } else if (bossId === 'agem' || bossId === 'delta_sans') {
+    // AGEM!Sans: Split Golden Justice (Left) × Electric-Cyan Patience (Right) High-Voltage Grid!
+    const bg = ctx.createLinearGradient(framePadX, frameTop, framePadX + frameW, frameTop);
+    bg.addColorStop(0, '#261803');
+    bg.addColorStop(0.5, '#070912');
+    bg.addColorStop(1, '#031c2e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.42)';
+    ctx.lineWidth = isCard ? 1.5 : 2;
+    ctx.beginPath();
+    ctx.moveTo(framePadX + frameW * 0.22, frameTop);
+    ctx.lineTo(framePadX + frameW * 0.18 + Math.sin(t * 14) * 5, frameTop + frameH * 0.5);
+    ctx.lineTo(framePadX + frameW * 0.26, frameTop + frameH);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.42)';
+    ctx.beginPath();
+    ctx.moveTo(framePadX + frameW * 0.78, frameTop);
+    ctx.lineTo(framePadX + frameW * 0.82 - Math.sin(t * 14) * 5, frameTop + frameH * 0.5);
+    ctx.lineTo(framePadX + frameW * 0.74, frameTop + frameH);
+    ctx.stroke();
+    drawUtGrid('#facc15', 0.20);
+  } else if (bossId === 'satsujinki' || bossId === 'insanity' || bossId === 'roaring_knight') {
+    // Satsujinki!Sans (Murder Time Trio Phase 3): Crimson Blood-Eclipse + Violet Hate Spikes!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, '#2c050a');
+    bg.addColorStop(1, '#070206');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    ctx.fillStyle = 'rgba(220, 38, 38, 0.30)';
+    ctx.beginPath();
+    ctx.arc(framePadX + frameW * 0.5, frameTop + frameH * 0.42, Math.min(frameW, frameH) * 0.32, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(168, 85, 247, 0.42)';
+    ctx.lineWidth = isCard ? 1.5 : 2.5;
+    ctx.beginPath();
+    ctx.moveTo(framePadX, frameTop); ctx.lineTo(framePadX + frameW, frameTop + frameH);
+    ctx.moveTo(framePadX + frameW, frameTop); ctx.lineTo(framePadX, frameTop + frameH);
+    ctx.stroke();
+    drawUtGrid('#dc2626', 0.24);
+  } else if (bossId === 'transcend' || bossId === 'alpha' || bossId === 'omni') {
+    // Transcend!Sans (Void Time Trio Phase 4): Cosmic Void-Genesis Rotating Sacred Geometry!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, '#091b33');
+    bg.addColorStop(1, '#04060e');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    ctx.save();
+    ctx.translate(framePadX + frameW / 2, frameTop + frameH * 0.48);
+    ctx.rotate(t * 0.4);
+    const r = Math.min(frameW, frameH) * 0.38;
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.38)';
+    ctx.lineWidth = isCard ? 1.5 : 2;
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.38)';
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      if (k === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+    drawUtGrid('#bae6fd', 0.20);
   } else {
     // Dream!Sans: Radiant Golden-Indigo Starlight Sky + Twinkling 4-Point Stars!
     const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
@@ -3366,10 +6107,11 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
 export function renderAuBattle(ctx, b, vw, vh) {
   ctx.save();
   ctx.imageSmoothingEnabled = false;
-  if (b.screenFlip && b.state === 'enemyTurn') {
-    // Authentic Last Breath Phase 2 180° Screen Flip!
+  const rotDeg = b.state === 'enemyTurn' ? (b.screenAngle || (b.screenFlip ? 180 : 0)) : 0;
+  if (Math.abs(rotDeg) > 0.2) {
+    // Smooth 0° / 90° / 180° / 270° Screen Manipulation (Last Breath Phase 2/3!)
     ctx.translate(vw / 2, vh / 2);
-    ctx.rotate(Math.PI);
+    ctx.rotate((rotDeg * Math.PI) / 180);
     ctx.translate(-vw / 2, -vh / 2);
   }
   if (b.screenShake > 0.2) {
@@ -3635,10 +6377,12 @@ export function renderAuBattle(ctx, b, vw, vh) {
 
     // Iconic Last Breath YouTube Phase 2/3 Cutscene: Massive Diagonal Red Slash -> '9999999' -> Gaster Hand & Wingdings Intervention!
     if (isLastBreath) {
+      const isP15 = pc.mode === 'ulb_p15_refused';
+      const isP25 = pc.mode === 'ulb_p25_gaster_block';
       ctx.save();
-      // 1. Diagonal Crimson Chest Slash Scar across Sans
+      // 1. Diagonal Slash (Crimson Chest Scar in P1.5 / Cyan Blocked Slash in P2.5!)
       const slashP = Math.min(1, elapsed / 0.35);
-      ctx.strokeStyle = '#dc2626';
+      ctx.strokeStyle = isP25 ? '#38bdf8' : '#dc2626';
       ctx.lineWidth = 10;
       ctx.beginPath();
       ctx.moveTo(bossCx - 58, bossCy - 54);
@@ -3648,28 +6392,99 @@ export function renderAuBattle(ctx, b, vw, vh) {
       ctx.lineWidth = 3;
       ctx.stroke();
 
-      // 2. Iconic '9999999' Blocky Undertale Damage Number bouncing above Sans (0.2s - 1.5s)
-      if (elapsed >= 0.18 && elapsed < 1.55) {
+      if (isP25) {
+        // Solid W.D. Gaster Hand blocking the strike at center -> 0 DMG!
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(bossCx - 26, bossCy - 26, 52, 52);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(bossCx - 22, bossCy - 22, 44, 44);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(bossCx - 8, bossCy - 8, 16, 16);
+      }
+
+      // 2. Iconic 'HP 0.000001' (P1.5) / '0 (BLOCKED!)' (P2.5) / '9999999' Pop-up!
+      if (elapsed >= 0.18 && elapsed < 1.85) {
         const hop = Math.sin(Math.min(1, (elapsed - 0.18) / 0.35) * Math.PI) * 28;
-        ctx.font = "900 32px 'DungGeunMo', 'Galmuri11', monospace";
+        ctx.font = `900 ${isP15 ? 26 : 32}px 'DungGeunMo', 'Galmuri11', monospace`;
         ctx.textAlign = 'center';
         ctx.lineWidth = 6;
         ctx.strokeStyle = '#000000';
-        ctx.strokeText('9999999', bossCx, Math.round(bossCy - 72 - hop));
-        ctx.fillStyle = '#ff1e1e';
-        ctx.fillText('9999999', bossCx, Math.round(bossCy - 72 - hop));
+        const tag = isP25 ? '0 (BLOCKED!)' : isP15 ? 'HP 0.000001' : '9999999';
+        ctx.strokeText(tag, bossCx, Math.round(bossCy - 72 - hop));
+        ctx.fillStyle = isP25 ? '#38bdf8' : isP15 ? '#fde047' : '#ff1e1e';
+        ctx.fillText(tag, bossCx, Math.round(bossCy - 72 - hop));
       }
-      // 3. W.D. Gaster Hand Intervention & Wingdings (after 0.9s!)
-      if (elapsed >= 0.85) {
-        renderYouTubeCutsceneFx(ctx, 'gaster_whisper', b, vw, vh, bossCx, bossCy, sc, elapsed - 0.85);
+      // 3. W.D. Gaster Hand Intervention & Wingdings (after 0.7s!)
+      if (elapsed >= 0.7) {
+        renderYouTubeCutsceneFx(ctx, 'gaster_whisper', b, vw, vh, bossCx, bossCy, sc, elapsed - 0.7);
       }
       ctx.restore();
     } else if (b.boss.id === 'cross') {
       renderYouTubeCutsceneFx(ctx, 'overwrite_press', b, vw, vh, bossCx, bossCy, sc, elapsed);
     } else if (b.boss.id === 'disbelief') {
-      renderYouTubeCutsceneFx(ctx, 'disbelief_bone_slam', b, vw, vh, bossCx, bossCy, sc, elapsed);
+      if (pc.mode === 'disbelief_bone_snap') {
+        // Phase 1 -> Phase 2 Iconic Bone Staff SNAPS in Two!
+        const snapP = Math.min(1, Math.max(0, (elapsed - 0.4) / 0.5));
+        ctx.save();
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          ctx.translate(bossCx + dir * (22 + snapP * 68), bossCy - 12 + snapP * 18);
+          ctx.rotate(dir * (0.2 + snapP * 0.7));
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(-7, -44, 14, 88);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-5, -40, 10, 80);
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(-2, -36, 4, 72);
+          ctx.restore();
+        }
+        if (elapsed >= 0.35 && elapsed < 1.35) {
+          ctx.font = "900 30px 'Galmuri11', 'DungGeunMo', monospace";
+          ctx.textAlign = 'center';
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = '#000000';
+          ctx.strokeText('SNAP!!', bossCx, bossCy - 68);
+          ctx.fillStyle = '#fb923c';
+          ctx.fillText('SNAP!!', bossCx, bossCy - 68);
+        }
+        ctx.restore();
+      } else {
+        renderYouTubeCutsceneFx(ctx, 'disbelief_bone_slam', b, vw, vh, bossCx, bossCy, sc, elapsed);
+      }
     } else if (b.boss.id === 'bad_time_trio') {
-      renderYouTubeCutsceneFx(ctx, 'trio_triple_flash', b, vw, vh, bossCx, bossCy, sc, elapsed);
+      if (pc.mode === 'btt_offguard_death') {
+        // Bad Time Trio Special Finale: Smug Off-Guard -> Surprise Crimson Double Slash + 9999999!
+        if (elapsed >= 1.35) {
+          const sp = Math.min(1, (elapsed - 1.35) / 0.35);
+          ctx.save();
+          ctx.strokeStyle = '#dc2626';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.moveTo(bossCx - 165 * sp, bossCy - 90 * sp);
+          ctx.lineTo(bossCx + 165 * sp, bossCy + 90 * sp);
+          if (elapsed >= 1.85) {
+            const sp2 = Math.min(1, (elapsed - 1.85) / 0.3);
+            ctx.moveTo(bossCx + 165 * sp2, bossCy - 90 * sp2);
+            ctx.lineTo(bossCx - 165 * sp2, bossCy + 90 * sp2);
+          }
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          if (elapsed >= 2.0) {
+            ctx.font = "900 42px 'Galmuri11', 'DungGeunMo', monospace";
+            ctx.textAlign = 'center';
+            ctx.lineWidth = 7;
+            ctx.strokeStyle = '#000000';
+            ctx.strokeText('9999999', bossCx, bossCy - 72);
+            ctx.fillStyle = '#ff1e1e';
+            ctx.fillText('9999999', bossCx, bossCy - 72);
+          }
+          ctx.restore();
+        }
+      } else {
+        renderYouTubeCutsceneFx(ctx, 'trio_triple_flash', b, vw, vh, bossCx, bossCy, sc, elapsed);
+      }
     } else if (b.boss.id === 'error404') {
       renderYouTubeCutsceneFx(ctx, 'e404_god_ray', b, vw, vh, bossCx, bossCy, sc, elapsed);
     } else if (b.boss.id === 'reaper') {
@@ -3710,6 +6525,11 @@ export function renderAuBattle(ctx, b, vw, vh) {
     slamDir: b.slamDir,
     slamTimer: b.slamTimer,
     attackPulse: b.attackPulse,
+    staffSwing: b.staffSwing,
+    phantomActive: b.phantomActive,
+    trioFocus: b.trioFocus,
+    turnCount: b.turnCount,
+    dodgeT: b.dodgeMotion ? b.dodgeMotion.t : 0,
     dodgesLeft: b.dodgesLeft,
   };
 
@@ -3726,7 +6546,12 @@ export function renderAuBattle(ctx, b, vw, vh) {
   drawAuBossSprite(ctx, b.boss.id, bossCx, bossCy, bossScale, b.time, b.phase, b.hurtFlash > 0, b.bossDodgeOffset, animState);
 
   // Authentic Raised Pixel Guard Weapon during Weapon-Parry Block (Disbelief Bone / Ink Broomie / Dusttrust Twin Swords / Last Breath Cracked Bone!)
-  if (b.dodgeMotion && b.dodgeMotion.mode !== 'sidestep') {
+  if (
+    b.dodgeMotion &&
+    b.dodgeMotion.mode !== 'sidestep' &&
+    b.dodgeMotion.mode !== 'glitch_warp' &&
+    b.dodgeMotion.mode !== 'shadow_vanish'
+  ) {
     const dm = b.dodgeMotion;
     const gx = Math.round(bossCx + b.bossDodgeOffset + 4);
     const gy = Math.round(bossCy + 4);
@@ -4093,27 +6918,27 @@ export function renderAuBattle(ctx, b, vw, vh) {
       ctx.textAlign = 'center';
 
       const baseY = Math.round(bossCy - 52 - hopY);
-      const dmgLabel = b.slashFx.dodged ? 'MISS' : `${b.slashFx.dmg}`;
+      const dmgLabel = b.slashFx.dodged ? (b.slashFx.popLabel || 'MISS') : `${b.slashFx.dmg}`;
+      const subTag = b.slashFx.dodged ? (b.slashFx.subTag || (isGuard ? 'GUARD!' : '')) : '';
 
-      if (isGuard) {
+      if (subTag) {
         ctx.font = "bold 12px 'Galmuri11', 'DungGeunMo', monospace";
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#000000';
-        ctx.strokeText('GUARD!', bossCx, baseY - 26);
-        ctx.fillStyle = '#fef08a';
-        ctx.fillText('GUARD!', bossCx, baseY - 26);
+        ctx.strokeText(subTag, bossCx, baseY - 28);
+        ctx.fillStyle = b.slashFx.popColor || '#fef08a';
+        ctx.fillText(subTag, bossCx, baseY - 28);
       }
 
-      // Authentic Undertale thick black-bordered silver/white blocky MISS (or red damage!)
-      ctx.font = "900 32px 'Galmuri11', 'DungGeunMo', monospace";
+      // Authentic Undertale thick black-bordered pixel MISS / BLOCKED / IMMUNE / ERR / OVERWRITE / VANISH / Damage!
+      ctx.font = `900 ${dmgLabel.length >= 6 ? 24 : 32}px 'Galmuri11', 'DungGeunMo', monospace`;
       ctx.lineWidth = 6;
       ctx.lineJoin = 'miter';
       ctx.strokeStyle = '#000000';
       ctx.strokeText(dmgLabel, bossCx, baseY);
-      ctx.fillStyle = b.slashFx.dodged ? '#d4d4d8' : '#ff1e1e';
+      ctx.fillStyle = b.slashFx.dodged ? (b.slashFx.popColor || '#d4d4d8') : '#ff1e1e';
       ctx.fillText(dmgLabel, bossCx, baseY);
-      // Crisp top highlight bevel for Undertale pixel damage/MISS font authenticity!
-      if (b.slashFx.dodged) {
+      if (b.slashFx.dodged && dmgLabel === 'MISS') {
         ctx.fillStyle = '#ffffff';
         ctx.fillText(dmgLabel, bossCx, baseY - 1);
       }
@@ -4332,7 +7157,118 @@ export function renderAuBattle(ctx, b, vw, vh) {
       }
     }
 
-    // Crisp Pixel Bones, Orbs & Stars!
+    // Bone Zones (Sans / Disbelief P3 Red Warning Box -> Erupting Bones!)
+    for (const bz of b.boneZones || []) {
+      if (bz.warn > 0) {
+        const blinkZ = Math.floor(b.time * 22) % 2 === 0;
+        ctx.fillStyle = blinkZ ? 'rgba(239, 68, 68, 0.32)' : 'rgba(239, 68, 68, 0.12)';
+        ctx.fillRect(Math.round(bz.x), Math.round(bz.y), Math.round(bz.w), Math.round(bz.h));
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(bz.x) + 1, Math.round(bz.y) + 1, Math.round(bz.w) - 2, Math.round(bz.h) - 2);
+      } else {
+        ctx.fillStyle = bz.color || '#ffffff';
+        if (bz.w >= bz.h) {
+          for (let px = bz.x + 4; px < bz.x + bz.w - 6; px += 14) {
+            ctx.fillRect(Math.round(px), Math.round(bz.y), 8, Math.round(bz.h));
+            ctx.fillRect(Math.round(px) - 2, Math.round(bz.y), 12, 4);
+          }
+        } else {
+          for (let py = bz.y + 4; py < bz.y + bz.h - 6; py += 14) {
+            ctx.fillRect(Math.round(bz.x), Math.round(py), Math.round(bz.w), 8);
+            ctx.fillRect(Math.round(bz.x), Math.round(py) - 2, 4, 12);
+          }
+        }
+      }
+    }
+
+    // Render Ink!Sans BH Ink Puddles inside battle box!
+    for (const ip of b.inkPuddles || []) {
+      ctx.save();
+      if (ip.warn > 0) {
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.beginPath();
+        ctx.ellipse(Math.round(ip.x), Math.round(ip.y), ip.r || 24, Math.round((ip.r || 24) * 0.55), 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = ip.color || '#eab308';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 4]);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = ip.color || '#eab308';
+        ctx.globalAlpha = 0.85;
+        ctx.beginPath();
+        ctx.arc(Math.round(ip.x), Math.round(ip.y), (ip.r || 24) * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#09090b';
+        ctx.beginPath();
+        ctx.arc(Math.round(ip.x), Math.round(ip.y), (ip.r || 24) * 0.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Render Zone Hazards (Dusttrust Judgement Slash / Error404 God Ray / Horror Cleaver / Error [DELETE]!)
+    for (const zw of b.zoneWarnings || []) {
+      ctx.save();
+      const zx = Math.round(zw.x);
+      const zy = Math.round(zw.y);
+      const zW = Math.round(zw.w);
+      const zH = Math.round(zw.h);
+      if (zw.warn > 0) {
+        ctx.fillStyle = zw.color || '#a855f7';
+        ctx.globalAlpha = 0.16 + Math.sin(b.time * 28) * 0.08;
+        ctx.fillRect(zx, zy, zW, zH);
+        ctx.globalAlpha = 0.92;
+        ctx.strokeStyle = zw.color || '#a855f7';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([6, 4]);
+        ctx.strokeRect(zx + 1, zy + 1, zW - 2, zH - 2);
+        if (zw.label) {
+          ctx.setLineDash([]);
+          ctx.fillStyle = '#ffffff';
+          ctx.font = "bold 11px 'Galmuri11', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(zw.label, zx + zW / 2, zy + zH / 2 + 4);
+        }
+      } else {
+        ctx.fillStyle = zw.color || '#a855f7';
+        ctx.globalAlpha = 0.84;
+        ctx.fillRect(zx, zy, zW, zH);
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.45;
+        ctx.fillRect(zx + 4, zy + 4, Math.max(4, zW - 8), Math.max(4, zH - 8));
+        if (zw.label) {
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#09090b';
+          ctx.font = "bold 12px 'Galmuri11', monospace";
+          ctx.textAlign = 'center';
+          ctx.fillText(zw.label, zx + zW / 2, zy + zH / 2 + 4);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Render Error Puppet-String Pull or Reaper Soul-Harvest Tether!
+    if (b.pullForce) {
+      const pf = b.pullForce;
+      ctx.save();
+      ctx.strokeStyle = pf.color || '#3b82f6';
+      ctx.lineWidth = 2;
+      for (let st = -1; st <= 1; st++) {
+        ctx.beginPath();
+        ctx.moveTo(pf.tx + st * 10, pf.ty);
+        ctx.lineTo(b.soul.x + st * 4, b.soul.y);
+        ctx.stroke();
+      }
+      ctx.fillStyle = pf.color || '#3b82f6';
+      ctx.beginPath();
+      ctx.arc(pf.tx, pf.ty, 7 + Math.sin(b.time * 18) * 2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Crisp Pixel Bones, Orbs, Stars & W.D. Gaster Wingdings!
     for (const p of b.projectiles) {
       ctx.fillStyle = p.color;
       if (p.kind === 'bone') {
@@ -4343,6 +7279,71 @@ export function renderAuBattle(ctx, b, vw, vh) {
         ctx.fillRect(px, py, pw, ph);
         ctx.fillRect(px - 3, py, pw + 6, 4);
         ctx.fillRect(px - 3, py + ph - 4, pw + 6, 4);
+      } else if (p.kind === 'rot_bone') {
+        const half = Math.round((p.len || 34) * 0.5);
+        ctx.save();
+        ctx.translate(Math.round(p.x), Math.round(p.y));
+        ctx.rotate(p.angle || 0);
+        // 1px black pixel outline for crisp arcade clarity!
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(-half - 1, -4, half * 2 + 2, 8);
+        ctx.fillRect(-half - 2, -6, 7, 12);
+        ctx.fillRect(half - 5, -6, 7, 12);
+        // Main colored bone shaft & dual knuckle caps
+        ctx.fillStyle = p.color || '#ffffff';
+        ctx.fillRect(-half, -3, half * 2, 6);
+        ctx.fillRect(-half - 1, -5, 5, 10);
+        ctx.fillRect(half - 4, -5, 5, 10);
+        // Highlight inner core for white/colored bone pop
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(-half + 3, -1, Math.max(4, half * 2 - 6), 2);
+        ctx.restore();
+      } else if (p.kind === 'scythe') {
+        const r = Math.round(p.r || 19);
+        ctx.save();
+        ctx.translate(Math.round(p.x), Math.round(p.y));
+        ctx.rotate(p.angle || 0);
+        // Handle shaft
+        ctx.fillStyle = '#18181b';
+        ctx.fillRect(-r, -2, r * 2, 5);
+        // Glowing crescent Reaper blade
+        ctx.strokeStyle = p.color || '#c084fc';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.85, -Math.PI * 0.72, Math.PI * 0.35);
+        ctx.stroke();
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 0.9, -Math.PI * 0.65, Math.PI * 0.25);
+        ctx.stroke();
+        ctx.restore();
+      } else if (p.kind === 'text_bullet') {
+        ctx.save();
+        ctx.font = "bold 13px 'Galmuri11', monospace";
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const txt = p.text || 'DIE';
+        const tw = p.tw || 22;
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(Math.round(p.x - tw), Math.round(p.y - 10), tw * 2, 20);
+        ctx.strokeStyle = p.color || '#ef4444';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(Math.round(p.x - tw), Math.round(p.y - 10), tw * 2, 20);
+        ctx.fillStyle = p.color || '#ffffff';
+        ctx.fillText(txt, Math.round(p.x), Math.round(p.y + 1));
+        ctx.restore();
+      } else if (p.kind === 'wingding') {
+        ctx.save();
+        ctx.font = 'bold 16px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(p.glyph || '☠', Math.round(p.x) + 1, Math.round(p.y) + 1);
+        ctx.fillStyle = p.color || '#ffffff';
+        ctx.fillText(p.glyph || '☠', Math.round(p.x), Math.round(p.y));
+        ctx.restore();
       } else if (p.kind === 'star') {
         const px = Math.round(p.x);
         const py = Math.round(p.y);
@@ -4382,13 +7383,94 @@ export function renderAuBattle(ctx, b, vw, vh) {
       ctx.restore();
     }
 
-    // 100% 8-Bit Pixel Soul Heart (Red / Blue Gravity!)
+    // 100% 8-Bit Pixel Soul Heart (Red / Blue Gravity / Orange Bravery / Green 4-Direction Shield!)
     const s = b.soul;
+    if (s.mode === 'green') {
+      // Green Soul Shield Ring + 4-Direction Rotating Shield Arc!
+      const dirAng = { up: -Math.PI / 2, down: Math.PI / 2, left: Math.PI, right: 0 };
+      const sAng = dirAng[s.shieldDir || 'up'];
+      ctx.save();
+      ctx.strokeStyle = 'rgba(34, 197, 94, 0.38)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 24, 0, Math.PI * 2);
+      ctx.stroke();
+      // Active Shield Arc facing shieldDir!
+      ctx.strokeStyle = s.shieldFlash > 0 ? '#fef08a' : '#38bdf8';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 24, sAng - 0.72, sAng + 0.72);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 24, sAng - 0.55, sAng + 0.55);
+      ctx.stroke();
+
+      // Render Blue (straight) & Yellow (180° reverse-arcing) Spears!
+      for (const sp of b.spears || []) {
+        const baseAng = dirAng[sp.dir];
+        const drawAng = sp.reversed ? baseAng + Math.PI * (sp.swingP || 1) : baseAng;
+        const sx = s.x + Math.cos(drawAng) * sp.dist;
+        const sy = s.y + Math.sin(drawAng) * sp.dist;
+        const tipAng = drawAng + Math.PI; // pointing inward toward center soul!
+        ctx.save();
+        ctx.translate(Math.round(sx), Math.round(sy));
+        ctx.rotate(tipAng);
+        const col = sp.reverse ? '#fde047' : '#38bdf8';
+        ctx.fillStyle = col;
+        ctx.fillRect(-14, -2, 22, 4);
+        ctx.beginPath();
+        ctx.moveTo(14, 0);
+        ctx.lineTo(5, -6);
+        ctx.lineTo(5, 6);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-10, -1, 14, 2);
+        ctx.restore();
+      }
+      // Shield Deflect Sparks
+      for (const sk of b.shieldSparks || []) {
+        ctx.fillStyle = sk.col;
+        ctx.fillRect(Math.round(sk.x) - 2, Math.round(sk.y) - 2, 4, 4);
+      }
+      ctx.restore();
+    }
+    if (s.mode === 'orange' && s.orangeTrail?.length) {
+      for (const tr of s.orangeTrail) {
+        ctx.save();
+        ctx.globalAlpha = Math.max(0.1, tr.life * 2.4);
+        drawPixelHeart(ctx, tr.x, tr.y, '#fb923c', 1.6);
+        ctx.restore();
+      }
+    }
     const blink = s.invuln > 0 && Math.floor(b.time * 20) % 2 === 0;
     if (!blink) {
-      drawPixelHeart(ctx, s.x, s.y, s.mode === 'blue' ? '#003cff' : '#ff0000', 2);
+      const heartCol =
+        s.mode === 'blue' ? '#003cff' : s.mode === 'orange' ? '#fb923c' : s.mode === 'green' ? '#22c55e' : '#ff0000';
+      drawPixelHeart(ctx, s.x, s.y, heartCol, 2);
     }
     ctx.restore();
+
+    // Floating W.D. Gaster Hole-Palm Hands flanking the Battle Box (Last Breath Phase 3!)
+    for (const gh of b.gasterHands || []) {
+      ctx.save();
+      ctx.translate(Math.round(gh.x), Math.round(gh.y));
+      if (gh.glow > 0) {
+        ctx.fillStyle = 'rgba(168, 85, 247, 0.45)';
+        ctx.fillRect(-20, -20, 40, 40);
+      }
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-16, -16, 32, 32);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-14, -14, 28, 28);
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(-5, -5, 10, 10);
+      ctx.fillStyle = gh.glow > 0 ? '#a855f7' : '#38bdf8';
+      ctx.fillRect(-3, -3, 6, 6);
+      ctx.restore();
+    }
 
     // High-Detail 16-Bit Gaster Blasters (Whip-In Spin + Charging Sight + Pulsing Multi-Layer Beam + Muzzle Burst!)
     for (const bl of b.blasters) {
@@ -4421,8 +7503,8 @@ export function renderAuBattle(ctx, b, vw, vh) {
         ctx.globalAlpha = 0.95;
         ctx.fillStyle = bl.beamColor;
         ctx.fillRect(16, -beamW * 0.5, 820, beamW);
-        // Blinding pure-white hot core
-        ctx.fillStyle = '#ffffff';
+        // Blinding hot core (tinted lightly for orange/blue rule blasters so rule color stays crystal clear!)
+        ctx.fillStyle = bl.rule === 'orange' ? '#ffedd5' : bl.rule === 'blue' ? '#e0f2fe' : '#ffffff';
         ctx.fillRect(16, -beamW * 0.28, 820, beamW * 0.56);
         // Muzzle flash diamond burst right at the open jaws!
         const mR = Math.round(beamW * 0.82);
@@ -4459,17 +7541,41 @@ export function renderAuBattle(ctx, b, vw, vh) {
       ctx.fillText('0xDEADBEEF [X]', ep.x + 6, ep.y + 29);
     }
 
-    // Active Gimmick Status Badge above Battle Box (Ink Vial / Screen Flip / Hacker Time Freeze / Nightmare Slow!)
-    if (b.timeFreeze > 0 || b.activeVial || b.screenFlip || b.slowTimer > 0) {
+    // Active Gimmick Status Badge above Battle Box (Green Shield / Orange Non-Stop / Inverted Input / Pull Force / Screen Angle / Ink Vial / Hacker Time Freeze / Nightmare Slow!)
+    const curRot = Math.round(b.screenAngle || 0);
+    if (b.invertInputTimer > 0 || b.pullForce?.label || b.soul.mode === 'green' || b.soul.mode === 'orange' || b.timeFreeze > 0 || b.activeVial || b.screenFlip || Math.abs(curRot) >= 15 || b.slowTimer > 0) {
       ctx.font = "bold 11px 'Galmuri11', monospace";
       ctx.textAlign = 'center';
-      ctx.fillStyle = b.timeFreeze > 0 ? '#4ade80' : b.activeVial ? b.activeVial.color : b.screenFlip ? '#38bdf8' : '#06b6d4';
-      const badge = b.timeFreeze > 0
+      ctx.fillStyle =
+        b.invertInputTimer > 0
+          ? '#4ade80'
+          : b.timeFreeze > 0
+          ? '#4ade80'
+          : b.pullForce?.label
+          ? (b.pullForce.color || '#3b82f6')
+          : b.soul.mode === 'green'
+          ? '#4ade80'
+          : b.soul.mode === 'orange'
+          ? '#fb923c'
+          : b.activeVial
+          ? b.activeVial.color
+          : Math.abs(curRot) >= 15 || b.screenFlip
+          ? '#38bdf8'
+          : '#06b6d4';
+      const badge = b.invertInputTimer > 0
+        ? '⌨️ [HACKER: INPUT INVERTED!!] 이동 조작이 반전되었다!!'
+        : b.timeFreeze > 0
         ? '⏱️ [HACKER: TIME_PAUSE.exe] 탄막 시간 정지!!'
+        : b.pullForce?.label
+        ? b.pullForce.label
+        : b.soul.mode === 'green'
+        ? '💚 [초록 영혼] 방향키/WASD로 4방향 방패를 돌려 파랑(직진)·노랑(반전) 창을 막아라!'
+        : b.soul.mode === 'orange'
+        ? '🧡 [주황 영혼] 멈출 수 없다!! 방향만 틀며 계속 움직여라!!'
         : b.activeVial
         ? b.activeVial.label
-        : b.screenFlip
-        ? '🔄 [LAST BREATH] 화면 180° 반전 중!!'
+        : Math.abs(curRot) >= 15 || b.screenFlip
+        ? `🔄 [LAST BREATH] 화면 ${Math.round(b.targetScreenAngle || 180)}° 회전 조작 중!!`
         : '🌑 [NIGHTMARE] 부정의 저주 — 이동 감속!';
       ctx.fillText(badge, bx + bw / 2, by - 16);
     }
@@ -4478,7 +7584,8 @@ export function renderAuBattle(ctx, b, vw, vh) {
     const pct = Math.max(0, b.turnTimer / Math.max(0.1, b.turnDuration));
     ctx.fillStyle = '#27272a';
     ctx.fillRect(bx, by - 9, bw, 4);
-    ctx.fillStyle = b.soul.mode === 'blue' ? '#38bdf8' : '#ffffff';
+    ctx.fillStyle =
+      b.soul.mode === 'blue' ? '#38bdf8' : b.soul.mode === 'orange' ? '#fb923c' : b.soul.mode === 'green' ? '#22c55e' : '#ffffff';
     ctx.fillRect(bx, by - 9, Math.round(bw * pct), 4);
   } else {
     // Classic Undertale Narrative Text inside Black Battle Box (auto-fit font & pixel-exact wrap, ZERO overflow!)

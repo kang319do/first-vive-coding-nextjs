@@ -152,6 +152,108 @@ export const AU_YOUTUBE_TRACKS = {
     title: 'Decay (Reaper!Sans Theme)',
     artist: 'xXtha Original',
   },
+  agem: {
+    videoId: 'ElC5n24InTA',
+    fallbackId: 'jEc2sfwiwuU',
+    title: 'AGEM (No AU Sans Theme)',
+    artist: 'Boiled / Astrivoxx',
+  },
+  satsujinki: {
+    videoId: 'bSLAnRAsUNk',
+    fallbackId: 's4iPD5hiFp8',
+    title: 'The Satsujinki (Murder Time Trio Phase 3)',
+    artist: 'ToukenKamui / Sad Times All Around',
+  },
+  transcend: {
+    videoId: 'g6ekancnsPM',
+    fallbackId: 'Duq5Bv_n3Ok',
+    title: 'Geometric Never-Ending Crisis [GENESIS] (Void Time Trio P4)',
+    artist: 'Tの二乗 / T squared',
+  },
+  insanity: {
+    videoId: 'E7--uSsqehg',
+    fallbackId: 'E7--uSsqehg',
+    title: 'Your Fault / Insanity (Insanity!Sans Theme)',
+    artist: 'Starvalight',
+  },
+  sudden_changes: {
+    videoId: 'qoiv_vIHxh0',
+    fallbackId: 'yyA6CKMW1Rc',
+    title: 'Bullet Hell (Sudden Changes Sans Theme)',
+    artist: 'NIC80 / UT: Gaiden',
+  },
+  green_sans: {
+    videoId: '4_zH05abj40',
+    fallbackId: '4_zH05abj40',
+    title: 'Not So Serious / Green Sans Fight OST',
+    artist: 'Green Sans Fangame',
+  },
+  alpha: {
+    videoId: 'CuC6SEDeTyk',
+    fallbackId: 'Rd6poLxcMTw',
+    title: 'Alphatale Sovereign / Alpha!Sans Theme',
+    artist: 'Alphatale OST',
+  },
+  omni: {
+    videoId: 'qKHy5SrVpfI',
+    fallbackId: 'Rd6poLxcMTw',
+    title: 'Contrivance (Omnipotent!Sans Theme)',
+    artist: 'Jinify Original',
+  },
+  hardmode: {
+    videoId: 'V3SWSGP1rDg',
+    fallbackId: '78Lv0YHCf-c',
+    title: 'Hard Mode Megalovania (Undertale Hard Mode)',
+    artist: 'Sans Play',
+  },
+  delta_sans: {
+    videoId: 'aVAnHn6hrWI',
+    fallbackId: 'aVAnHn6hrWI',
+    title: 'Connected Force (Ultra!Tale Delta!Sans Theme)',
+    artist: 'Spaceboi',
+  },
+  jevil: {
+    videoId: 'cfxTZ0aw6iY',
+    fallbackId: 'cfxTZ0aw6iY',
+    title: 'THE WORLD REVOLVING (Deltarune Ch.1)',
+    artist: 'Toby Fox',
+  },
+  spamton_neo: {
+    videoId: 'V31PVkwzpEY',
+    fallbackId: 'V31PVkwzpEY',
+    title: 'BIG SHOT (Deltarune Ch.2)',
+    artist: 'Toby Fox',
+  },
+  roaring_knight: {
+    videoId: 'B8Us0DZgexw',
+    fallbackId: 'B8Us0DZgexw',
+    title: 'Black Knife (Deltarune Roaring Knight)',
+    artist: 'Toby Fox',
+  },
+  undyne_undying: {
+    videoId: 'xV4pZgTe94E',
+    fallbackId: 'xV4pZgTe94E',
+    title: 'Battle Against a True Hero (Undertale)',
+    artist: 'Toby Fox',
+  },
+  asgore: {
+    videoId: '42kI2lT0x6U',
+    fallbackId: '42kI2lT0x6U',
+    title: 'ASGORE (Undertale)',
+    artist: 'Toby Fox',
+  },
+  mettaton_ex: {
+    videoId: 'qeDIZCc6Cyo',
+    fallbackId: 'qeDIZCc6Cyo',
+    title: 'Death by Glamour (Undertale)',
+    artist: 'Toby Fox',
+  },
+  asriel: {
+    videoId: 'wbO3p7_Mf30',
+    fallbackId: 'wbO3p7_Mf30',
+    title: 'Hopes and Dreams (Undertale)',
+    artist: 'Toby Fox',
+  },
 };
 
 export function getAuTrackKey(bossId, phase = 0) {
@@ -859,6 +961,239 @@ const AU_THEMES = {
     bass: ['A1', null, 'A2', 'E2', 'F1', null, 'F2', 'C2', 'D2', null, 'D2', 'A2', 'E2', 'E2', 'Gs2', 'E2'],
     drums: ['K', null, 'H', 'K', 'S', null, 'H', 'H', 'K', 'K', 'H', null, 'S', null, 'K', 'O'],
   },
+
+  // 22. 아젬 샌즈 — AGEM (No AU · D minor, 162 BPM · 역방향 메갈로바니아 정의·인내 듀얼 신스 리프!)
+  agem: {
+    bpm: 162,
+    stepsPerBeat: 4,
+    leadInst: 'guitar_sq',
+    harmInst: 'metal_saw',
+    lead: [
+      'G4', 'F4', 'D4', null, 'F4', null, 'G4', 'Gs4', 'A4', null, 'D5', null, 'D4', 'D4', null, null,
+      'A4', 'Gs4', 'G4', 'F4', 'D4', 'F4', 'G4', 'A4', 'C5', null, 'D5', null, 'A4', null, null, null,
+      'Bb4', 'A4', 'G4', 'F4', 'G4', 'A4', 'Bb4', 'C5', 'D5', null, 'F5', null, 'E5', 'D5', 'C5', null,
+      'A4', 'C5', 'D5', 'E5', 'F5', 'G5', 'Gs5', 'A5', 'D6', null, 'A5', null, 'G5', 'F5', 'D5', null,
+      'D6', null, 'C6', 'Bb5', 'A5', null, 'Gs5', 'G5', 'F5', 'G5', 'A5', 'D6', 'C6', null, 'A5', null,
+      'Bb5', null, 'A5', 'G5', 'F5', 'E5', 'D5', 'F5', 'G5', 'Gs5', 'A5', 'C6', 'D6', null, 'A5', null,
+      'F5', 'G5', 'A5', 'Bb5', 'C6', 'Bb5', 'A5', 'G5', 'E5', 'F5', 'G5', 'A5', 'Bb5', 'A5', 'G5', 'F5',
+      'D5', 'F5', 'A5', 'D6', 'F6', null, 'E6', 'D6', 'Cs6', null, 'A5', null, 'D6', null, null, null,
+    ],
+    harmony: [
+      'D4', null, 'A4', null, 'F4', null, 'D4', null, 'C4', null, 'G4', null, 'E4', null, 'C4', null,
+      'Bb3', null, 'F4', null, 'D4', null, 'Bb3', null, 'A3', null, 'E4', null, 'Cs4', null, 'A3', null,
+      'G4', null, 'Bb4', null, 'D5', null, 'Bb4', null, 'A4', null, 'C5', null, 'E5', null, 'C5', null,
+      'F4', null, 'A4', null, 'D5', null, 'F5', null, 'A5', null, 'E5', null, 'D5', null, null, null,
+      'A5', null, 'F5', null, 'D5', null, 'F5', null, 'G5', null, 'E5', null, 'C5', null, 'E5', null,
+      'F5', null, 'D5', null, 'Bb4', null, 'D5', null, 'E5', null, 'Cs5', null, 'A4', null, 'Cs5', null,
+      'D5', null, 'F5', null, 'G5', null, 'Bb5', null, 'C5', null, 'E5', null, 'G5', null, 'E5', null,
+      'A4', null, 'D5', null, 'A5', null, 'F5', null, 'E5', null, 'Cs5', null, 'A5', null, null, null,
+    ],
+    arp: ['D3', 'F3', 'A3', 'D4', 'C3', 'E3', 'G3', 'C4', 'Bb2', 'D3', 'F3', 'Bb3', 'A2', 'Cs3', 'E3', 'A3'],
+    bass: ['D2', 'D2', 'A2', 'D2', 'C2', 'C2', 'G2', 'C2', 'Bb1', 'Bb1', 'F2', 'Bb1', 'A1', 'A1', 'E2', 'A2'],
+    drums: ['K', 'K', 'H', 'K', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'K', 'S', 'K', 'H', 'O'],
+  },
+
+  // 23. 사츠진키 샌즈 — The Satsujinki (Murder Time Trio Phase 3 · F# minor, 174 BPM · 극한 4팔 살인귀 메탈+오르간!)
+  satsujinki: {
+    bpm: 174,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'organ_lead',
+    glitchChance: 0.08,
+    lead: [
+      'Fs5', 'Fs5', 'A5', 'Gs5', 'Fs5', 'E5', 'Ds5', 'Cs5', 'Fs5', 'Gs5', 'A5', 'B5', 'Cs6', null, 'Gs5', null,
+      'A5', 'Gs5', 'Fs5', 'E5', 'D5', 'Cs5', 'B4', 'Cs5', 'D5', 'E5', 'Fs5', 'Gs5', 'F5', null, 'Cs5', null,
+      'Fs5', 'A5', 'Cs6', 'Fs6', 'E6', 'D6', 'Cs6', 'B5', 'A5', 'B5', 'Cs6', 'D6', 'Cs6', 'B5', 'A5', 'Gs5',
+      'Fs5', 'E5', 'D5', 'Cs5', 'B4', 'Cs5', 'D5', 'F5', 'Gs5', 'B5', 'Cs6', 'F6', 'Cs6', null, null, null,
+      'Fs6', null, 'E6', 'D6', 'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'Gs5', 'A5', 'B5', 'Cs6', null, 'A5', null,
+      'D6', null, 'Cs6', 'B5', 'A5', 'Gs5', 'Fs5', 'E5', 'D5', 'Fs5', 'A5', 'D6', 'Cs6', null, 'Gs5', null,
+      'B5', 'A5', 'Gs5', 'Fs5', 'E5', 'Fs5', 'Gs5', 'A5', 'B5', 'Cs6', 'D6', 'E6', 'F6', 'E6', 'D6', 'Cs6',
+      'Fs6', 'Cs6', 'A5', 'Fs5', 'Cs6', 'Gs5', 'F5', 'Cs5', 'Fs5', null, 'Cs6', null, 'Fs6', null, null, null,
+    ],
+    harmony: [
+      'Cs5', null, 'Fs5', null, 'A5', null, 'Fs5', null, 'B4', null, 'D5', null, 'Fs5', null, 'D5', null,
+      'D5', null, 'Fs5', null, 'A5', null, 'Fs5', null, 'Cs5', null, 'F5', null, 'Gs5', null, 'F5', null,
+      'A5', null, 'Fs5', null, 'Cs5', null, 'Fs5', null, 'D5', null, 'Fs5', null, 'A5', null, 'Fs5', null,
+      'B4', null, 'D5', null, 'Gs4', null, 'B4', null, 'Cs5', null, 'F5', null, 'Gs5', null, null, null,
+      'Cs6', null, 'A5', null, 'Fs5', null, 'A5', null, 'B5', null, 'Fs5', null, 'D5', null, 'Fs5', null,
+      'A5', null, 'Fs5', null, 'D5', null, 'Fs5', null, 'Gs5', null, 'F5', null, 'Cs5', null, 'F5', null,
+      'D5', null, 'Fs5', null, 'B4', null, 'D5', null, 'Cs5', null, 'F5', null, 'Gs5', null, 'B5', null,
+      'A5', null, 'Fs5', null, 'Gs5', null, 'F5', null, 'Cs5', null, 'A5', null, 'Cs6', null, null, null,
+    ],
+    arp: ['Fs3', 'A3', 'Cs4', 'Fs4', 'D3', 'Fs3', 'A3', 'D4', 'B2', 'D3', 'Fs3', 'B3', 'Cs3', 'F3', 'Gs3', 'Cs4'],
+    bass: ['Fs1', 'Fs2', 'Fs1', 'Cs2', 'D2', 'D2', 'A2', 'D2', 'B1', 'B2', 'B1', 'Fs2', 'Cs2', 'Cs2', 'Gs2', 'Cs2'],
+    drums: ['K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'K', 'K', 'S', 'K', 'S', 'K', 'S', 'O'],
+  },
+
+  // 24. 트랜샌트 샌즈 — Geometric Never-Ending Crisis [GENESIS] (Void Time Trio Phase 4 · E minor, 168 BPM · 신격 오케스트라 벨+피아노+신스!)
+  transcend: {
+    bpm: 168,
+    stepsPerBeat: 4,
+    leadInst: 'bell',
+    harmInst: 'grand_piano',
+    lead: [
+      'E5', 'G5', 'B5', 'E6', 'D6', 'B5', 'G5', 'B5', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'G5', 'A5', 'B5',
+      'E6', null, 'Ds6', 'E6', 'G6', null, 'Fs6', 'E6', 'D6', 'C6', 'B5', 'A5', 'B5', null, 'Fs5', null,
+      'G5', 'B5', 'D6', 'G6', 'Fs6', 'E6', 'D6', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'E5', 'Fs5', 'G5', 'A5',
+      'B5', 'Ds6', 'Fs6', 'B6', 'A6', 'G6', 'Fs6', 'Ds6', 'E6', null, 'B5', null, 'G5', null, null, null,
+      'E6', 'B5', 'G5', 'B5', 'C6', 'G5', 'E5', 'G5', 'D6', 'A5', 'Fs5', 'A5', 'B5', 'Fs5', 'Ds5', 'Fs5',
+      'E6', 'Fs6', 'G6', 'A6', 'B6', 'A6', 'G6', 'Fs6', 'E6', 'D6', 'C6', 'B5', 'A5', 'B5', 'C6', 'D6',
+      'E6', null, 'G6', null, 'Fs6', 'E6', 'D6', 'C6', 'B5', 'C6', 'D6', 'E6', 'Fs6', null, 'Ds6', null,
+      'E6', 'G6', 'B6', 'E6', 'Fs6', 'A6', 'B6', 'Ds6', 'E6', null, 'B5', null, 'E6', null, null, null,
+    ],
+    harmony: [
+      'B4', null, 'E5', null, 'G5', null, 'E5', null, 'E5', null, 'G5', null, 'C5', null, 'G5', null,
+      'G5', null, 'B5', null, 'E5', null, 'G5', null, 'Fs5', null, 'A5', null, 'Ds5', null, 'B4', null,
+      'D5', null, 'G5', null, 'B5', null, 'G5', null, 'C5', null, 'E5', null, 'G5', null, 'E5', null,
+      'Fs5', null, 'B5', null, 'Ds5', null, 'Fs5', null, 'G5', null, 'E5', null, 'B4', null, null, null,
+      'G5', null, 'E5', null, 'E5', null, 'C5', null, 'Fs5', null, 'D5', null, 'Ds5', null, 'B4', null,
+      'B5', null, 'G5', null, 'E5', null, 'G5', null, 'A5', null, 'E5', null, 'C5', null, 'E5', null,
+      'B5', null, 'G5', null, 'A5', null, 'Fs5', null, 'G5', null, 'E5', null, 'B5', null, 'Fs5', null,
+      'G5', null, 'B5', null, 'A5', null, 'Fs5', null, 'G5', null, 'E5', null, 'B5', null, null, null,
+    ],
+    arp: ['E3', 'G3', 'B3', 'E4', 'C3', 'E3', 'G3', 'C4', 'D3', 'Fs3', 'A3', 'D4', 'B2', 'Ds3', 'Fs3', 'B3'],
+    bass: ['E2', null, 'E2', 'B2', 'C2', null, 'C2', 'G2', 'D2', null, 'D2', 'A2', 'B1', 'B2', 'Fs2', 'B2'],
+    drums: ['K', 'H', 'H', 'K', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'K', 'S', 'H', 'K', 'O'],
+  },
+
+  // 25. 제빌 — THE WORLD REVOLVING (Deltarune · G minor, 190 BPM · 광란의 서커스 카오스 멜로디!)
+  jevil: {
+    bpm: 190,
+    stepsPerBeat: 4,
+    leadInst: 'chip_sq',
+    harmInst: 'bell',
+    lead: [
+      'G5', 'Bb5', 'D6', 'C6', 'Bb5', 'A5', 'G5', 'F5', 'Eb5', 'G5', 'Bb5', 'A5', 'G5', 'Fs5', 'G5', null,
+      'D5', 'G5', 'Bb5', 'D6', 'F6', 'Eb6', 'D6', 'C6', 'Bb5', 'A5', 'G5', 'Fs5', 'D5', null, null, null,
+      'Eb5', 'G5', 'Bb5', 'Eb6', 'D6', 'C6', 'Bb5', 'A5', 'G5', 'Bb5', 'D6', 'F6', 'E6', 'D6', 'Cs6', null,
+      'D6', 'C6', 'Bb5', 'A5', 'G5', 'Fs5', 'G5', 'A5', 'Bb5', 'C6', 'D6', 'Fs5', 'G5', null, null, null,
+    ],
+    harmony: [
+      'D5', null, 'G5', null, 'F5', null, 'D5', null, 'Bb4', null, 'Eb5', null, 'D5', null, 'Bb4', null,
+      'Bb4', null, 'D5', null, 'A5', null, 'F5', null, 'G5', null, 'D5', null, 'A4', null, null, null,
+      'Bb4', null, 'Eb5', null, 'G5', null, 'Eb5', null, 'D5', null, 'G5', null, 'Bb5', null, 'A5', null,
+      'Fs5', null, 'D5', null, 'Bb4', null, 'D5', null, 'G5', null, 'A5', null, 'D5', null, null, null,
+    ],
+    arp: ['G3', 'Bb3', 'D4', 'G4', 'Eb3', 'G3', 'Bb3', 'Eb4', 'C3', 'Eb3', 'G3', 'C4', 'D3', 'Fs3', 'A3', 'D4'],
+    bass: ['G2', null, 'D2', 'G2', 'Eb2', null, 'Bb2', 'Eb2', 'C2', null, 'G2', 'C2', 'D2', 'D2', 'Fs2', 'D2'],
+    drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'H', 'K', 'S', 'K', 'O'],
+  },
+
+  // 26. 스팸톤 NEO — BIG SHOT (Deltarune Ch.2 · C minor, 152 BPM · 펑키 브라스 + 네오 신스!)
+  spamton_neo: {
+    bpm: 152,
+    stepsPerBeat: 4,
+    leadInst: 'funk_brass',
+    harmInst: 'guitar_sq',
+    glitchChance: 0.08,
+    lead: [
+      'C5', null, 'Eb5', 'F5', 'G5', null, 'Bb5', 'G5', 'F5', 'Eb5', 'C5', 'Eb5', 'F5', null, 'D5', null,
+      'C5', 'Eb5', 'G5', 'C6', 'Bb5', null, 'G5', 'F5', 'Eb5', 'F5', 'G5', 'Bb5', 'C6', null, null, null,
+      'Ab5', null, 'G5', 'F5', 'G5', null, 'Eb5', 'C5', 'F5', 'G5', 'Ab5', 'Bb5', 'G5', null, 'D5', null,
+      'C6', 'Bb5', 'G5', 'F5', 'Eb5', 'F5', 'G5', 'B5', 'C6', null, 'G5', null, 'C6', null, null, null,
+    ],
+    harmony: [
+      'G4', null, 'C5', null, 'Eb5', null, 'C5', null, 'Ab4', null, 'C5', null, 'Bb4', null, 'G4', null,
+      'Eb4', null, 'G4', null, 'Bb4', null, 'G4', null, 'G4', null, 'B4', null, 'D5', null, null, null,
+      'C5', null, 'Ab4', null, 'Eb5', null, 'C5', null, 'Ab4', null, 'F4', null, 'B4', null, 'G4', null,
+      'Eb5', null, 'C5', null, 'G4', null, 'B4', null, 'Eb5', null, 'C5', null, 'G5', null, null, null,
+    ],
+    arp: ['C3', 'Eb3', 'G3', 'C4', 'Ab2', 'C3', 'Eb3', 'Ab3', 'F2', 'Ab2', 'C3', 'F3', 'G2', 'B2', 'D3', 'G3'],
+    bass: ['C2', null, 'C2', 'G2', 'Ab1', null, 'Ab1', 'Eb2', 'F1', null, 'F1', 'C2', 'G1', 'G2', 'B1', 'D2'],
+    drums: ['K', 'H', 'H', 'K', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'K', 'S', 'H', 'K', 'O'],
+  },
+
+  // 27. 언다인 더 언다잉 — Battle Against a True Hero (C minor, 150 BPM · 비장한 영웅 피아노+신스!)
+  undyne_undying: {
+    bpm: 150,
+    stepsPerBeat: 4,
+    leadInst: 'grand_piano',
+    harmInst: 'guitar_sq',
+    lead: [
+      'C5', null, 'G5', null, 'F5', 'G5', 'Ab5', 'G5', 'F5', null, 'Eb5', 'D5', 'C5', null, 'G4', null,
+      'Ab4', 'C5', 'Eb5', 'G5', 'F5', null, 'Eb5', 'D5', 'Eb5', 'F5', 'G5', 'Bb5', 'G5', null, null, null,
+      'C6', null, 'Bb5', 'Ab5', 'G5', null, 'F5', 'Eb5', 'F5', 'G5', 'Ab5', 'C6', 'Bb5', null, 'G5', null,
+      'Ab5', 'G5', 'F5', 'Eb5', 'D5', 'Eb5', 'F5', 'G5', 'C6', null, 'G5', null, 'C6', null, null, null,
+    ],
+    harmony: [
+      'G4', null, 'Eb5', null, 'C5', null, 'G4', null, 'Ab4', null, 'C5', null, 'G4', null, 'Eb4', null,
+      'F4', null, 'Ab4', null, 'Bb4', null, 'F4', null, 'G4', null, 'B4', null, 'D5', null, null, null,
+      'Eb5', null, 'C5', null, 'Eb5', null, 'C5', null, 'C5', null, 'Ab4', null, 'D5', null, 'Bb4', null,
+      'C5', null, 'Ab4', null, 'G4', null, 'B4', null, 'Eb5', null, 'C5', null, 'G5', null, null, null,
+    ],
+    arp: ['C3', 'Eb3', 'G3', 'C4', 'Ab2', 'C3', 'Eb3', 'Ab3', 'Bb2', 'D3', 'F3', 'Bb3', 'G2', 'B2', 'D3', 'G3'],
+    bass: ['C2', null, 'C2', 'G2', 'Ab1', null, 'Ab1', 'Eb2', 'Bb1', null, 'Bb1', 'F2', 'G1', 'G1', 'B1', 'D2'],
+    drums: ['K', null, 'H', 'K', 'S', null, 'H', 'K', 'K', 'K', 'H', null, 'S', 'K', 'H', 'O'],
+  },
+
+  // 28. 아스고어 — ASGORE (F# minor, 128 BPM · 웅장한 지하세계 왕의 오르간!)
+  asgore: {
+    bpm: 128,
+    stepsPerBeat: 4,
+    leadInst: 'organ_lead',
+    harmInst: 'grand_piano',
+    lead: [
+      'Fs4', 'A4', 'Cs5', null, 'B4', 'A4', 'Gs4', 'Fs4', 'E4', 'Gs4', 'B4', null, 'A4', 'Gs4', 'Fs4', 'E4',
+      'D4', 'Fs4', 'A4', null, 'Cs5', 'B4', 'A4', 'Gs4', 'Fs4', null, 'Cs5', null, 'Gs4', null, null, null,
+      'Fs5', null, 'E5', 'D5', 'Cs5', 'B4', 'A4', 'Gs4', 'A4', 'B4', 'Cs5', 'D5', 'Cs5', null, 'Gs4', null,
+      'D5', 'Cs5', 'B4', 'A4', 'Gs4', 'A4', 'B4', 'Cs5', 'Fs5', null, 'Cs5', null, 'Fs5', null, null, null,
+    ],
+    harmony: [
+      'Cs4', null, 'Fs4', null, 'A4', null, 'Fs4', null, 'B3', null, 'E4', null, 'Gs4', null, 'E4', null,
+      'A3', null, 'D4', null, 'Fs4', null, 'D4', null, 'Cs4', null, 'F4', null, 'Gs4', null, null, null,
+      'A4', null, 'Fs4', null, 'E4', null, 'Cs4', null, 'D4', null, 'Fs4', null, 'F4', null, 'Cs4', null,
+      'Fs4', null, 'D4', null, 'Cs4', null, 'F4', null, 'A4', null, 'Fs4', null, 'Cs5', null, null, null,
+    ],
+    arp: ['Fs3', 'A3', 'Cs4', 'Fs4', 'E3', 'Gs3', 'B3', 'E4', 'D3', 'Fs3', 'A3', 'D4', 'Cs3', 'F3', 'Gs3', 'Cs4'],
+    bass: ['Fs1', null, 'Fs2', 'Cs2', 'E1', null, 'E2', 'B1', 'D2', null, 'D2', 'A2', 'Cs2', 'Cs2', 'Gs2', 'Cs2'],
+    drums: ['K', null, 'H', null, 'S', null, 'H', 'K', 'K', null, 'H', 'K', 'S', null, 'K', 'O'],
+  },
+
+  // 29. 메타톤 EX — Death by Glamour (E minor, 148 BPM · 화려한 디스코 브라스+신스!)
+  mettaton_ex: {
+    bpm: 148,
+    stepsPerBeat: 4,
+    leadInst: 'funk_brass',
+    harmInst: 'bell',
+    lead: [
+      'E5', null, 'G5', 'A5', 'B5', null, 'D6', 'B5', 'A5', 'G5', 'E5', 'G5', 'A5', null, 'Fs5', null,
+      'E5', 'G5', 'B5', 'E6', 'D6', null, 'B5', 'A5', 'G5', 'A5', 'B5', 'D6', 'E6', null, null, null,
+      'C6', null, 'B5', 'A5', 'B5', null, 'G5', 'E5', 'A5', 'B5', 'C6', 'D6', 'B5', null, 'Fs5', null,
+      'E6', 'D6', 'B5', 'A5', 'G5', 'A5', 'B5', 'Ds6', 'E6', null, 'B5', null, 'E6', null, null, null,
+    ],
+    harmony: [
+      'B4', null, 'E5', null, 'G5', null, 'E5', null, 'C5', null, 'E5', null, 'D5', null, 'B4', null,
+      'G4', null, 'B4', null, 'D5', null, 'B4', null, 'B4', null, 'Ds5', null, 'Fs5', null, null, null,
+      'E5', null, 'C5', null, 'G5', null, 'E5', null, 'C5', null, 'A4', null, 'Ds5', null, 'B4', null,
+      'G5', null, 'E5', null, 'B4', null, 'Ds5', null, 'G5', null, 'E5', null, 'B5', null, null, null,
+    ],
+    arp: ['E3', 'G3', 'B3', 'E4', 'C3', 'E3', 'G3', 'C4', 'A2', 'C3', 'E3', 'A3', 'B2', 'Ds3', 'Fs3', 'B3'],
+    bass: ['E2', null, 'E2', 'B2', 'C2', null, 'C2', 'G2', 'A1', null, 'A1', 'E2', 'B1', 'B2', 'Ds2', 'Fs2'],
+    drums: ['K', 'H', 'H', 'K', 'S', 'H', 'K', 'H', 'K', 'H', 'H', 'K', 'S', 'H', 'K', 'O'],
+  },
+
+  // 30. 아스리엘 드리무어 — Hopes and Dreams (B minor, 171 BPM · 희망과 꿈의 하이퍼 기타+벨!)
+  asriel: {
+    bpm: 171,
+    stepsPerBeat: 4,
+    leadInst: 'guitar_sq',
+    harmInst: 'bell',
+    lead: [
+      'B5', null, 'Fs5', null, 'E5', null, 'Fs5', 'A5', 'B5', null, 'D6', null, 'Cs6', null, 'A5', null,
+      'G5', null, 'A5', null, 'B5', null, 'Cs6', 'D6', 'E6', null, 'D6', 'Cs6', 'B5', null, 'A5', null,
+      'B5', 'Cs6', 'D6', 'E6', 'Fs6', null, 'E6', 'D6', 'Cs6', 'D6', 'E6', 'Fs6', 'E6', null, 'Cs6', null,
+      'D6', 'Cs6', 'B5', 'A5', 'G5', 'A5', 'B5', 'Cs6', 'D6', null, 'A5', null, 'B5', null, null, null,
+    ],
+    harmony: [
+      'Fs5', null, 'D5', null, 'B4', null, 'D5', null, 'G5', null, 'D5', null, 'E5', null, 'Cs5', null,
+      'D5', null, 'G5', null, 'Fs5', null, 'A5', null, 'A5', null, 'E5', null, 'Fs5', null, 'D5', null,
+      'G5', null, 'B5', null, 'A5', null, 'Fs5', null, 'E5', null, 'A5', null, 'Cs5', null, 'A4', null,
+      'Fs5', null, 'D5', null, 'E5', null, 'G5', null, 'Fs5', null, 'D5', null, 'Fs5', null, null, null,
+    ],
+    arp: ['G3', 'B3', 'D4', 'G4', 'A3', 'Cs4', 'E4', 'A4', 'B3', 'D4', 'Fs4', 'B4', 'Fs3', 'A3', 'Cs4', 'Fs4'],
+    bass: ['G2', null, 'G2', 'D2', 'A2', null, 'A2', 'E2', 'B1', null, 'B1', 'Fs2', 'Fs1', 'A1', 'Cs2', 'Fs2'],
+    drums: ['K', 'H', 'H', 'K', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'K', 'S', 'H', 'K', 'O'],
+  },
 };
 
 class AuAudioEngine {
@@ -992,7 +1327,17 @@ class AuAudioEngine {
   playTheme(bossId, phase = 0, opts = {}) {
     // Last Breath (P1->P2->P3) & Error!Sans (P1->P2->P3 Anti-Void Collapse) phase track switching!
     const trackKey = getAuTrackKey(bossId, phase);
-    const theme = AU_THEMES[trackKey] || AU_THEMES.last_breath;
+    const synthAlias = {
+      insanity: 'satsujinki',
+      sudden_changes: 'agem',
+      green_sans: 'fresh',
+      alpha: 'error404',
+      omni: 'transcend',
+      hardmode: 'last_breath_p2',
+      delta_sans: 'disbelief',
+      roaring_knight: 'nightmare',
+    };
+    const theme = AU_THEMES[trackKey] || AU_THEMES[synthAlias[trackKey]] || AU_THEMES.last_breath;
     const key = `${trackKey}_${phase}`;
     const forceSynth = Boolean(opts && opts.forceSynth);
 
@@ -1292,6 +1637,29 @@ class AuAudioEngine {
       hacker: ['E4', 'G4', 'B4', 'E5'],
       cross: ['Fs4', 'A4', 'Cs5', 'Fs5'],
       killer: ['D4', 'F4', 'Gs4', 'D5'],
+      dust: ['D4', 'F4', 'Ab4', 'A4'],
+      horror: ['C4', 'Eb4', 'Gb4', 'C5'],
+      fell: ['D4', 'D4', 'F4', 'A4'],
+      epic: ['E4', 'G4', 'B4', 'D5'],
+      error404: ['C4', 'Eb4', 'G4', 'C5'],
+      reaper: ['A3', 'C4', 'E4', 'A4'],
+      agem: ['G4', 'F4', 'D4', 'D5'],
+      satsujinki: ['Fs4', 'A4', 'Cs5', 'Fs5'],
+      transcend: ['E5', 'G5', 'B5', 'E6'],
+      insanity: ['D4', 'Eb4', 'A4', 'Ab4'],
+      sudden_changes: ['D4', 'F4', 'A4', 'D5'],
+      green_sans: ['G4', 'B4', 'D5', 'G5'],
+      alpha: ['C4', 'G4', 'Bb4', 'C5'],
+      omni: ['E4', 'B4', 'E5', 'G5'],
+      hardmode: ['D4', 'D4', 'D5', 'A4'],
+      delta_sans: ['F4', 'A4', 'C5', 'F5'],
+      jevil: ['G4', 'Bb4', 'D5', 'G5'],
+      spamton_neo: ['C5', 'Eb5', 'G5', 'C6'],
+      roaring_knight: ['A3', 'C4', 'Eb4', 'A4'],
+      undyne_undying: ['C5', 'G5', 'Ab5', 'G5'],
+      asgore: ['Fs4', 'A4', 'Cs5', 'Fs5'],
+      mettaton_ex: ['E5', 'G5', 'B5', 'E6'],
+      asriel: ['B4', 'Fs5', 'A5', 'B5'],
     };
     const notes = cues[bossId] || cues.last_breath;
     notes.forEach((n, idx) => {
@@ -1362,6 +1730,9 @@ class AuAudioEngine {
       nightmare: { f: 96, w: 'sawtooth', d: 0.062 },
       dream: { f: 520, w: 'triangle', d: 0.05 },
       hacker: { f: 340 + Math.random() * 140, w: 'square', d: 0.042 },
+      agem: { f: 168, w: 'sawtooth', d: 0.048 },
+      satsujinki: { f: 98 + Math.random() * 65, w: 'sawtooth', d: 0.055 },
+      transcend: { f: 480, w: 'triangle', d: 0.052 },
     };
     const p = profiles[voice] || profiles.sans;
     this._tone(p.f * (0.94 + Math.random() * 0.12), p.d, p.w, 0.18, this.sfxGain);

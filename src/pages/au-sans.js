@@ -46,6 +46,7 @@ function BossPreviewCanvas({ boss }) {
 
 export default function AuSansPage({ playerName = '' }) {
   const [selectedBossId, setSelectedBossId] = useState(null);
+  const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'au' | 'deltarune' | 'undertale'
   const [previewBgmId, setPreviewBgmId] = useState(null);
   const [bgmMode, setBgmMode] = useState('youtube'); // 'youtube' (실제 원곡 OST) | 'synth' (내장 8비트 신스)
   const [muted, setMuted] = useState(false);
@@ -129,6 +130,7 @@ export default function AuSansPage({ playerName = '' }) {
         mercy: Boolean(b.brokenButtons?.mercy),
       },
       eCreateLeft: b.eCreateLeft ?? 0,
+      mercyHighlight: Boolean(b.mercyHighlight),
     });
     if (b.state === 'victory' || b.state === 'spare') {
       recordClear(b.boss.id);
@@ -482,9 +484,9 @@ export default function AuSansPage({ playerName = '' }) {
         <div className={styles.lobby}>
           <div className={styles.lobbyHeader}>
             <div>
-              <h1 className={styles.lobbyTitle}>💀 AU 샌즈 멀티버스 보스전</h1>
+              <h1 className={styles.lobbyTitle}>💀 AU 샌즈 & 멀티버스 보스전 (38종)</h1>
               <p className={styles.lobbySub}>
-                21종의 전설적인 AU 보스들(더스트·호러·언더펠·에픽·에러404·리퍼·크로스·킬러·해커 샌즈 포함!)과 실제 원곡 OST · 황금빛 심판의 복도 컷신 · 상호작용 버튼 파괴([E] 키 아이템 생성!) · 원작 패턴으로 맞서 싸우세요!
+                AU 샌즈 31종(잉크 5배 EXTREME · 아젬 · 사츠진키 · 트랜샌트 · 인새니티 · 서든체인지 · 그린 · 알파 · 옴니 · 하드모드 · 델타 등) + 델타룬 보스 3종(제빌 · 스팸톤 NEO · 포효하는 기사) + 언더테일 일반 보스 4종(언다인 · 아스고어 · 메타톤 EX · 아스리엘)! 실제 원곡 OST · 주황 영혼(멈출 수 없음!) · 비(非)MISS 특수 회피/방어 효과 · <strong>🙏 두델파님 감사합니다!</strong>
               </p>
             </div>
             <div className={styles.headerControls}>
@@ -513,8 +515,35 @@ export default function AuSansPage({ playerName = '' }) {
             </div>
           </div>
 
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            {[
+              { id: 'all', label: `🌐 전체 (${AU_BOSSES.length})` },
+              { id: 'au', label: `💀 AU 샌즈 (${AU_BOSSES.filter((x) => !x.category || x.category === 'au').length})` },
+              { id: 'deltarune', label: `🃏 델타룬 보스 (${AU_BOSSES.filter((x) => x.category === 'deltarune').length})` },
+              { id: 'undertale', label: `👑 언더테일 보스 (${AU_BOSSES.filter((x) => x.category === 'undertale').length})` },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={styles.btn}
+                style={
+                  categoryFilter === tab.id
+                    ? { borderColor: '#facc15', color: '#fef08a', background: 'rgba(250, 204, 21, 0.16)' }
+                    : undefined
+                }
+                onClick={() => setCategoryFilter(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
           <div className={styles.grid}>
-            {AU_BOSSES.map((boss) => {
+            {AU_BOSSES.filter((boss) => {
+              if (categoryFilter === 'all') return true;
+              const cat = boss.category || 'au';
+              return cat === categoryFilter;
+            }).map((boss) => {
               const cleared = clearedIds.includes(boss.id);
               const playingPreview = previewBgmId === boss.id;
               return (
@@ -884,9 +913,11 @@ export default function AuSansPage({ playerName = '' }) {
               { id: 'item', label: '🎒 ITEM', broken: Boolean(snap.brokenButtons?.item) },
               {
                 id: 'mercy',
-                label: activeBoss?.id === 'disbelief' ? '💛 MERCY' : '🚫 MERCY 불가',
+                label: ['disbelief', 'jevil', 'spamton_neo', 'mettaton_ex', 'asriel'].includes(activeBoss?.id)
+                  ? '💛 MERCY'
+                  : '🚫 MERCY 불가',
                 broken: Boolean(snap.brokenButtons?.mercy),
-                noMercy: activeBoss?.id !== 'disbelief',
+                noMercy: !['disbelief', 'jevil', 'spamton_neo', 'mettaton_ex', 'asriel'].includes(activeBoss?.id),
               },
             ].map((btn, idx) => {
               const active = !btn.broken && ((!subMenu && cmdIdx === idx) || subMenu === btn.id);
@@ -896,7 +927,13 @@ export default function AuSansPage({ playerName = '' }) {
                   key={btn.id}
                   type="button"
                   className={`${styles.cmdBtn} ${active ? styles.cmdBtnActive : ''} ${btn.broken ? styles.brokenBtn : ''}`}
-                  style={!btn.broken && btn.noMercy ? { borderColor: '#7f1d1d', color: '#f87171', opacity: 0.78 } : undefined}
+                  style={
+                  !btn.broken && btn.id === 'mercy' && snap.mercyHighlight
+                    ? { borderColor: '#fde047', color: '#fef08a', background: 'rgba(250, 204, 21, 0.28)', boxShadow: '0 0 14px rgba(250,204,21,0.65)' }
+                    : !btn.broken && btn.noMercy
+                    ? { borderColor: '#7f1d1d', color: '#f87171', opacity: 0.78 }
+                    : undefined
+                }
                   onMouseEnter={() => setCmdIdx(idx)}
                   onClick={() => {
                     setCmdIdx(idx);

@@ -22,9 +22,35 @@ const SPRITE_IMAGE_FILES = {
   fatal_error: '/images/ausans/fatal_error.jpg',
   swap: '/images/ausans/swap.jpg',
   nightmare: '/images/ausans/nightmare.jpg',
+  dream: '/images/ausans/dream.jpg',
+  hacker: '/images/ausans/hacker.jpg',
+  cross: '/images/ausans/cross.jpg',
+  killer: '/images/ausans/killer.jpg',
+  dust: '/images/ausans/dust.jpg',
+  horror: '/images/ausans/horror.jpg',
+  fell: '/images/ausans/fell.jpg',
+  epic: '/images/ausans/epic.jpg',
+  error404: '/images/ausans/error404.jpg',
+  reaper: '/images/ausans/reaper.jpg',
+  agem: '/images/ausans/agem.jpg',
+  satsujinki: '/images/ausans/satsujinki.jpg',
+  transcend: '/images/ausans/transcend.jpg',
+  insanity: '/images/ausans/insanity.jpg',
+  sudden_changes: '/images/ausans/sudden_changes.jpg',
+  green_sans: '/images/ausans/green_sans.jpg',
+  alpha: '/images/ausans/alpha.jpg',
+  omni: '/images/ausans/omni.jpg',
+  hardmode: '/images/ausans/hardmode.jpg',
+  delta_sans: '/images/ausans/delta_sans.jpg',
+  jevil: '/images/ausans/jevil.jpg',
+  spamton_neo: '/images/ausans/spamton_neo.jpg',
+  roaring_knight: '/images/ausans/roaring_knight.jpg',
+  undyne_undying: '/images/ausans/undyne_undying.jpg',
+  asgore: '/images/ausans/asgore.jpg',
+  asriel: '/images/ausans/asriel.jpg',
 };
 
-// 캐릭터별 원작 영상 기반 모션 프로파일 (호흡 속도, 스웨이 폭, 머리 틸트, 글리치/바운스 특성)
+// 캐릭터별 원작/두델파 영상 기반 모션 프로파일 (호흡 속도, 스웨이 폭, 머리 틸트, 글리치/바운스/부유/경련 특성)
 const MOTION_PROFILES = {
   classic: { bpm: 3.8, breathY: 3.0, swayX: 2.6, headTilt: 0.04, headSplit: 0.40, legSplit: 0.74, style: 'chill' },
   last_breath: { bpm: 5.2, breathY: 4.5, swayX: 2.2, headTilt: 0.055, headSplit: 0.42, legSplit: 0.74, style: 'tense' },
@@ -38,16 +64,33 @@ const MOTION_PROFILES = {
   fatal_error: { bpm: 5.6, breathY: 3.6, swayX: 3.0, headTilt: 0.09, headSplit: 0.42, legSplit: 0.75, style: 'glitch' },
   swap: { bpm: 6.2, breathY: 4.5, swayX: 3.8, headTilt: 0.065, headSplit: 0.40, legSplit: 0.74, style: 'bouncy' },
   nightmare: { bpm: 3.2, breathY: 3.8, swayX: 3.6, headTilt: 0.035, headSplit: 0.40, legSplit: 0.75, style: 'hover' },
-  dream: { bpm: 5.2, breathY: 3.8, swayX: 3.4, headTilt: 0.05, headSplit: 0.40, legSplit: 0.74, style: 'noble' },
-  hacker: { bpm: 5.5, breathY: 3.4, swayX: 2.8, headTilt: 0.06, headSplit: 0.40, legSplit: 0.74, style: 'hacker' },
-  cross: { bpm: 5.4, breathY: 3.8, swayX: 3.0, headTilt: 0.05, headSplit: 0.40, legSplit: 0.74, style: 'tense' },
-  killer: { bpm: 5.8, breathY: 4.2, swayX: 2.8, headTilt: 0.065, headSplit: 0.40, legSplit: 0.74, style: 'manic' },
-  dust: { bpm: 5.2, breathY: 4.0, swayX: 2.4, headTilt: 0.055, headSplit: 0.40, legSplit: 0.74, style: 'tense' },
-  horror: { bpm: 3.5, breathY: 3.6, swayX: 3.2, headTilt: 0.075, headSplit: 0.40, legSplit: 0.74, style: 'manic' },
-  fell: { bpm: 5.0, breathY: 3.8, swayX: 2.8, headTilt: 0.05, headSplit: 0.40, legSplit: 0.74, style: 'tense' },
-  epic: { bpm: 5.8, breathY: 4.4, swayX: 3.8, headTilt: 0.06, headSplit: 0.40, legSplit: 0.74, style: 'bouncy' },
-  error404: { bpm: 4.4, breathY: 3.4, swayX: 2.6, headTilt: 0.045, headSplit: 0.40, legSplit: 0.74, style: 'glitch' },
-  reaper: { bpm: 3.6, breathY: 4.0, swayX: 3.4, headTilt: 0.04, headSplit: 0.40, legSplit: 0.74, style: 'hover' },
+  dream: { bpm: 5.0, breathY: 3.6, swayX: 3.4, headTilt: 0.048, headSplit: 0.42, legSplit: 0.76, style: 'noble' },
+  hacker: { bpm: 5.6, breathY: 3.4, swayX: 3.0, headTilt: 0.062, headSplit: 0.36, legSplit: 0.72, style: 'hacker' },
+  cross: { bpm: 5.4, breathY: 4.0, swayX: 3.2, headTilt: 0.052, headSplit: 0.44, legSplit: 0.76, style: 'slash' },
+  killer: { bpm: 5.8, breathY: 4.4, swayX: 2.8, headTilt: 0.085, headSplit: 0.38, legSplit: 0.76, style: 'twitch' },
+  dust: { bpm: 5.0, breathY: 4.2, swayX: 2.4, headTilt: 0.058, headSplit: 0.46, legSplit: 0.76, style: 'tense' },
+  horror: { bpm: 3.4, breathY: 4.0, swayX: 3.6, headTilt: 0.095, headSplit: 0.44, legSplit: 0.76, style: 'twitch' },
+  fell: { bpm: 5.4, breathY: 4.2, swayX: 3.0, headTilt: 0.055, headSplit: 0.44, legSplit: 0.75, style: 'bouncy' },
+  epic: { bpm: 5.8, breathY: 4.4, swayX: 4.0, headTilt: 0.065, headSplit: 0.36, legSplit: 0.74, style: 'bouncy' },
+  error404: { bpm: 4.0, breathY: 3.8, swayX: 3.2, headTilt: 0.042, headSplit: 0.44, legSplit: 0.76, style: 'hover_glitch' },
+  reaper: { bpm: 3.3, breathY: 4.2, swayX: 3.6, headTilt: 0.04, headSplit: 0.38, legSplit: 0.74, style: 'hover' },
+  agem: { bpm: 6.2, breathY: 4.6, swayX: 3.6, headTilt: 0.072, headSplit: 0.48, legSplit: 0.78, style: 'electric' },
+  satsujinki: { bpm: 6.4, breathY: 4.8, swayX: 3.4, headTilt: 0.088, headSplit: 0.44, legSplit: 0.76, style: 'manic4' },
+  transcend: { bpm: 3.6, breathY: 4.4, swayX: 3.8, headTilt: 0.036, headSplit: 0.44, legSplit: 0.76, style: 'divine' },
+  insanity: { bpm: 6.0, breathY: 4.6, swayX: 3.2, headTilt: 0.095, headSplit: 0.46, legSplit: 0.76, style: 'twitch' },
+  sudden_changes: { bpm: 4.8, breathY: 3.4, swayX: 3.0, headTilt: 0.05, headSplit: 0.42, legSplit: 0.76, style: 'chill' },
+  green_sans: { bpm: 7.2, breathY: 5.0, swayX: 5.0, headTilt: 0.095, headSplit: 0.42, legSplit: 0.76, style: 'funky' },
+  alpha: { bpm: 4.0, breathY: 4.0, swayX: 3.4, headTilt: 0.04, headSplit: 0.42, legSplit: 0.76, style: 'divine' },
+  omni: { bpm: 3.5, breathY: 4.2, swayX: 3.6, headTilt: 0.035, headSplit: 0.44, legSplit: 0.76, style: 'divine' },
+  hardmode: { bpm: 5.8, breathY: 4.6, swayX: 2.8, headTilt: 0.065, headSplit: 0.42, legSplit: 0.76, style: 'tense' },
+  delta_sans: { bpm: 6.2, breathY: 4.6, swayX: 3.6, headTilt: 0.06, headSplit: 0.42, legSplit: 0.76, style: 'slash' },
+  jevil: { bpm: 7.4, breathY: 5.4, swayX: 5.6, headTilt: 0.11, headSplit: 0.44, legSplit: 0.76, style: 'bouncy' },
+  spamton_neo: { bpm: 5.6, breathY: 4.6, swayX: 4.4, headTilt: 0.085, headSplit: 0.42, legSplit: 0.72, style: 'hover_glitch' },
+  roaring_knight: { bpm: 3.6, breathY: 4.2, swayX: 3.4, headTilt: 0.038, headSplit: 0.36, legSplit: 0.72, style: 'hover' },
+  undyne_undying: { bpm: 5.4, breathY: 4.2, swayX: 3.4, headTilt: 0.048, headSplit: 0.40, legSplit: 0.74, style: 'slash' },
+  asgore: { bpm: 3.4, breathY: 3.8, swayX: 2.8, headTilt: 0.03, headSplit: 0.36, legSplit: 0.74, style: 'noble' },
+  mettaton_ex: { bpm: 6.4, breathY: 4.6, swayX: 4.8, headTilt: 0.075, headSplit: 0.32, legSplit: 0.64, style: 'funky' },
+  asriel: { bpm: 3.8, breathY: 4.4, swayX: 3.8, headTilt: 0.04, headSplit: 0.42, legSplit: 0.76, style: 'divine' },
 };
 
 // 픽셀아트 W.D. 가스터 두개골 (라스트 브레스 2~3페이즈 등 뒤 출현!)
@@ -225,6 +268,37 @@ function applyUndertaleMonochrome(d, cropW, cropH, bossId) {
       } else if (bossId === 'nightmare') {
         // ONLY piercing cyan single eye!
         keepColor = ny < 0.42 && nx >= 0.46 && nx <= 0.64 && b > r + 38 && g > 130;
+      } else if (
+        bossId === 'dream' ||
+        bossId === 'hacker' ||
+        bossId === 'cross' ||
+        bossId === 'killer' ||
+        bossId === 'dust' ||
+        bossId === 'horror' ||
+        bossId === 'fell' ||
+        bossId === 'epic' ||
+        bossId === 'error404' ||
+        bossId === 'reaper' ||
+        bossId === 'agem' ||
+        bossId === 'satsujinki' ||
+        bossId === 'transcend' ||
+        bossId === 'insanity' ||
+        bossId === 'sudden_changes' ||
+        bossId === 'green_sans' ||
+        bossId === 'alpha' ||
+        bossId === 'omni' ||
+        bossId === 'hardmode' ||
+        bossId === 'delta_sans' ||
+        bossId === 'jevil' ||
+        bossId === 'spamton_neo' ||
+        bossId === 'roaring_knight' ||
+        bossId === 'undyne_undying' ||
+        bossId === 'asgore' ||
+        bossId === 'asriel'
+      ) {
+        // Dedicated Undertale selective-color sprites: preserve ALL iconic accents (gold bow, cyan/green terminal, crimson hack knife, target soul, purple flame, blue halo, dual gold+cyan AGEM lightning, 4-arm Satsujinki weapons, Transcend crystal wings/halo)!
+        const sat = Math.max(r, g, b) - Math.min(r, g, b);
+        keepColor = sat > 24;
       }
 
       if (!keepColor) {
@@ -1101,39 +1175,161 @@ function buildDreamSpriteFromSwap(swapEntry) {
   return { canvas: cv, w, h, aspect: w / Math.max(1, h) };
 }
 
+/**
+ * 정통 언더테일 16비트 메타톤 EX (Mettaton EX) 고해상도 픽셀 스프라이트 캔버스!
+ * - 한쪽 눈을 덮은 흑발 헤어 + 화이트 페이스 + 넓은 갑옷 숄더패드 + 핫핑크 빛나는 벨트 하트 코어 + 세련된 부츠!
+ */
+function buildMettatonExCanvas() {
+  const w = 180;
+  const h = 230;
+  const cv = document.createElement('canvas');
+  cv.width = w;
+  cv.height = h;
+  const ctx = cv.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  const cx = Math.round(w / 2);
+
+  // Subtle pink starlight glow behind torso
+  ctx.fillStyle = 'rgba(236, 72, 153, 0.14)';
+  ctx.beginPath();
+  ctx.arc(cx, 118, 62, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Stylish long legs & high heeled boots (classic Undertale crisp B&W!)
+  const drawLeg = (lx, dir) => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(lx - 13, 140, 26, 76);
+    ctx.fillStyle = '#111116';
+    ctx.fillRect(lx - 10, 143, 20, 44);
+    // Shiny white boot shin & toe
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(lx - 11, 184, 22, 32);
+    ctx.fillStyle = '#ec4899';
+    ctx.fillRect(lx - 10, 185, 20, 5); // hot-pink boot cuff
+    ctx.fillStyle = '#111116';
+    ctx.fillRect(lx - 8, 194, 16, 14);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(lx - 13 + dir * 4, 212, 28, 10);
+  };
+  drawLeg(cx - 22, -1);
+  drawLeg(cx + 22, 1);
+
+  // Dramatic posed arms (left hand on hip, right hand pointing fabulously upward!)
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 10;
+  ctx.beginPath();
+  ctx.moveTo(cx - 38, 86);
+  ctx.lineTo(cx - 64, 112);
+  ctx.lineTo(cx - 30, 132);
+  ctx.moveTo(cx + 38, 86);
+  ctx.lineTo(cx + 68, 64);
+  ctx.lineTo(cx + 76, 36);
+  ctx.stroke();
+  ctx.strokeStyle = '#111116';
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  // Sparkling gloved hands
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx + 69, 24, 14, 16);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(cx + 73, 14, 6, 6);
+
+  // Wide Armored Metallic Shoulder Pads
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(cx - 56, 74);
+  ctx.lineTo(cx - 16, 68);
+  ctx.lineTo(cx + 16, 68);
+  ctx.lineTo(cx + 56, 74);
+  ctx.lineTo(cx + 46, 98);
+  ctx.lineTo(cx - 46, 98);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#18181b';
+  ctx.beginPath();
+  ctx.moveTo(cx - 49, 77);
+  ctx.lineTo(cx - 16, 72);
+  ctx.lineTo(cx + 16, 72);
+  ctx.lineTo(cx + 49, 77);
+  ctx.lineTo(cx + 42, 93);
+  ctx.lineTo(cx - 42, 93);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sleek Chest Plate & Metallic Waist
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 30, 88, 60, 56);
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(cx - 26, 92, 52, 48);
+  // Diagonal white chest armor trim
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 24, 96, 48, 6);
+  ctx.fillRect(cx - 18, 108, 36, 4);
+
+  // Iconic Glowing HOT-PINK Heart Core Belt!
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 32, 126, 64, 18);
+  ctx.fillStyle = '#18181b';
+  ctx.fillRect(cx - 28, 129, 56, 12);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(cx - 11, 127, 22, 16);
+  ctx.fillStyle = '#f9a8d4';
+  ctx.fillRect(cx - 7, 130, 14, 10);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 3, 132, 6, 6);
+
+  // Head + Glamorous Swept Black Hair covering one eye!
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 20, 26, 40, 42);
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(cx - 17, 29, 34, 36);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(cx - 14, 34, 28, 29);
+
+  // Dramatic Sweeping Hair Bangs (covering left side of face!)
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath();
+  ctx.moveTo(cx - 26, 18);
+  ctx.lineTo(cx + 22, 14);
+  ctx.lineTo(cx + 30, 32);
+  ctx.lineTo(cx + 16, 40);
+  ctx.lineTo(cx + 4, 28);
+  ctx.lineTo(cx - 2, 54);
+  ctx.lineTo(cx - 24, 60);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = '#09090b';
+  ctx.beginPath();
+  ctx.moveTo(cx - 22, 21);
+  ctx.lineTo(cx + 18, 18);
+  ctx.lineTo(cx + 25, 32);
+  ctx.lineTo(cx + 14, 37);
+  ctx.lineTo(cx + 2, 26);
+  ctx.lineTo(cx - 4, 51);
+  ctx.lineTo(cx - 20, 56);
+  ctx.closePath();
+  ctx.fill();
+
+  // Sharp Visible Right Eye & Confident Star Smirk!
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(cx + 3, 42, 10, 6);
+  ctx.fillStyle = '#ec4899';
+  ctx.fillRect(cx + 6, 43, 4, 4);
+  ctx.fillStyle = '#09090b';
+  ctx.fillRect(cx - 2, 54, 14, 3);
+  ctx.fillRect(cx + 10, 52, 3, 3);
+
+  return { canvas: cv, w, h, aspect: w / h };
+}
+
 function ensureSpriteLoaded(bossId) {
   if (typeof window === 'undefined') return null;
   if (_spriteCache.has(bossId)) return _spriteCache.get(bossId);
 
-  if (bossId === 'dream') {
-    const swapEntry = ensureSpriteLoaded('swap');
-    if (swapEntry) {
-      const dreamEntry = buildDreamSpriteFromSwap(swapEntry);
-      _spriteCache.set('dream', dreamEntry);
-      return dreamEntry;
-    }
-    return null;
-  }
-
-  const classicCompositeBuilders = {
-    hacker: buildHackerSpriteFromClassic,
-    cross: buildCrossSpriteFromClassic,
-    killer: buildKillerSpriteFromClassic,
-    dust: buildDustSpriteFromClassic,
-    horror: buildHorrorSpriteFromClassic,
-    fell: buildFellSpriteFromClassic,
-    epic: buildEpicSpriteFromClassic,
-    error404: buildError404SpriteFromClassic,
-    reaper: buildReaperSpriteFromClassic,
-  };
-  if (classicCompositeBuilders[bossId]) {
-    const classicEntry = ensureSpriteLoaded('classic');
-    if (classicEntry) {
-      const built = classicCompositeBuilders[bossId](classicEntry);
-      _spriteCache.set(bossId, built);
-      return built;
-    }
-    return null;
+  if (bossId === 'mettaton_ex') {
+    const built = buildMettatonExCanvas();
+    _spriteCache.set('mettaton_ex', built);
+    return built;
   }
 
   const src = SPRITE_IMAGE_FILES[bossId] || SPRITE_IMAGE_FILES.classic;
@@ -1146,13 +1342,7 @@ function ensureSpriteLoaded(bossId) {
     try {
       const processed = stripOuterBlackAndCrop(img, bossId === 'bad_time_trio', bossId);
       _spriteCache.set(bossId, processed);
-      if (bossId === 'swap' && !_spriteCache.has('dream')) {
-        _spriteCache.set('dream', buildDreamSpriteFromSwap(processed));
-      }
       if (bossId === 'classic') {
-        for (const [k, builder] of Object.entries(classicCompositeBuilders)) {
-          if (!_spriteCache.has(k)) _spriteCache.set(k, builder(processed));
-        }
         _usPapyrusCache = buildUnderswapPapyrusCanvas(processed, _spriteCache.get('disbelief'));
       }
       if (bossId === 'disbelief') {
@@ -1201,12 +1391,37 @@ function stampMatrix(ctx, mat, ox, oy, px, pal) {
 function drawArticulatedImageUnit(ctx, imgCanvas, sx, sw, sh, dstX, footY, dstW, dstH, time, phase, prof, phaseOffset = 0, anim = null) {
   const t = time * (prof.bpm * (phase >= 2 ? 1.32 : phase >= 1 ? 1.15 : 1.0)) + phaseOffset;
 
-  // Authentic Undertale / AU Fan-Game Figure-8 Breathing + Head Lag + Combat Action Lunge!
+  // Authentic Undertale / Dudelpa Fan-Game Video Figure-8 Breathing + Head Lag + Per-Style Signature Motion!
   const breath = (Math.sin(t) + 1) * 0.5; // 0..1 smooth chest rise
   const sway = Math.sin(t * 0.5) * prof.swayX;
-  const hoverOff = prof.style === 'hover' ? Math.sin(t * 0.7) * 5.5 : 0;
+  const isHoverStyle =
+    prof.style === 'hover' || prof.style === 'hover_glitch' || prof.style === 'divine';
+  const hoverOff = isHoverStyle
+    ? Math.sin(t * (prof.style === 'divine' ? 0.85 : 0.72)) * (prof.style === 'divine' ? 8.5 : 6.0)
+    : 0;
+  // Maniacal twitch / tremor for Killer, Horror, Satsujinki, AGEM!
+  const twitchPulse =
+    prof.style === 'twitch' && Math.sin(t * 2.7) > 0.84
+      ? Math.sin(t * 31) * 0.14
+      : prof.style === 'manic4'
+      ? Math.sin(t * 17) * 0.045
+      : prof.style === 'electric'
+      ? Math.sin(t * 19) * 0.032
+      : 0;
+  const tremorX =
+    prof.style === 'manic4'
+      ? Math.sin(t * 23) * (phase >= 1 ? 2.4 : 1.3)
+      : prof.style === 'electric'
+      ? Math.sin(t * 27) * 1.4
+      : prof.style === 'twitch' && Math.sin(t * 2.7) > 0.84
+      ? Math.sin(t * 37) * 2.6
+      : 0;
   const headLag = Math.sin(t - 0.55);
-  const headTilt = Math.sin(t * 0.5 - 0.35) * prof.headTilt + (prof.style === 'funky' ? Math.sin(t) * 0.05 : 0);
+  const headTilt =
+    Math.sin(t * 0.5 - 0.35) * prof.headTilt +
+    (prof.style === 'funky' ? Math.sin(t) * 0.05 : 0) +
+    (prof.style === 'slash' ? Math.sin(t * 0.5) * 0.03 : 0) +
+    twitchPulse;
 
   // Live Combat Action Modifiers (4-Way Slam Arm Whip + Attack Cast Lunge!)
   let slamDx = 0;
@@ -1220,8 +1435,8 @@ function drawArticulatedImageUnit(ctx, imgCanvas, sx, sw, sh, dstX, footY, dstW,
     else if (anim.slamDir === 'right') { slamDx = 14 * sp; slamRot = 0.10 * sp; }
   }
   const atkPulse = anim?.attackPulse > 0 ? Math.sin(Math.min(1, anim.attackPulse / 0.22) * Math.PI) : 0;
-  const atkScaleX = 1 + atkPulse * 0.045;
-  const atkScaleY = 1 - atkPulse * 0.035;
+  const atkScaleX = 1 + atkPulse * 0.055;
+  const atkScaleY = 1 - atkPulse * 0.038;
 
   const headEndSrc = Math.round(sh * prof.headSplit);
   const legStartSrc = Math.round(sh * prof.legSplit);
@@ -1237,23 +1452,29 @@ function drawArticulatedImageUnit(ctx, imgCanvas, sx, sw, sh, dstX, footY, dstW,
 
   const baseX = Math.round(dstX - dstW / 2);
 
-  // 1. ANCHORED LEGS / BOOTS (Planted solidly on the floor — slight hover only for Nightmare!)
+  // 1. ANCHORED LEGS / BOOTS (Planted solidly on the floor — smooth levitation for Nightmare/Reaper/Error404/Transcend!)
   ctx.drawImage(
     imgCanvas,
     sx, legStartSrc, sw, sh - legStartSrc,
-    Math.round(baseX + slamDx * 0.2),
-    Math.round(footY - legDstH + hoverOff * 0.65),
+    Math.round(baseX + slamDx * 0.2 + tremorX * 0.35),
+    Math.round(footY - legDstH + hoverOff * (prof.style === 'divine' ? 0.92 : 0.72)),
     Math.round(dstW),
     Math.round(legDstH + 1)
   );
 
   // 2. BREATHING & SWAYING TORSO / ARMS / WEAPON
-  const torsoOffX = sway + slamDx * 0.75;
+  const torsoOffX = sway + slamDx * 0.75 + tremorX * 0.8;
   const torsoOffY = -breath * prof.breathY + hoverOff + slamDy * 0.7;
   ctx.save();
   ctx.translate(Math.round(dstX + torsoOffX), Math.round(torsoDstY + torsoDstH * 0.6));
-  ctx.rotate(slamRot * 0.7 + (prof.style === 'bouncy' ? Math.sin(t * 0.5) * 0.035 : 0));
-  ctx.scale(atkScaleX, atkScaleY * (1 + breath * 0.028));
+  const torsoTilt =
+    slamRot * 0.7 +
+    (prof.style === 'bouncy' ? Math.sin(t * 0.5) * 0.038 : 0) +
+    (prof.style === 'slash' ? Math.sin(t * 0.5) * 0.042 + atkPulse * 0.09 : 0) +
+    (prof.style === 'manic4' ? Math.sin(t) * 0.045 : 0) +
+    (prof.style === 'divine' ? Math.sin(t * 0.5) * 0.025 : 0);
+  ctx.rotate(torsoTilt);
+  ctx.scale(atkScaleX, atkScaleY * (1 + breath * 0.03));
   ctx.drawImage(
     imgCanvas,
     sx, torsoSrcY, sw, torsoSrcH,
@@ -1264,8 +1485,8 @@ function drawArticulatedImageUnit(ctx, imgCanvas, sx, sw, sh, dstX, footY, dstW,
   );
   ctx.restore();
 
-  // 3. INDEPENDENT TILTING & BOBBING HEAD (Authentic Undertale 1-frame lag + tilt!)
-  const headOffX = sway * 1.2 + slamDx;
+  // 3. INDEPENDENT TILTING & BOBBING HEAD (Authentic Undertale 1-frame lag + tilt + manic twitch!)
+  const headOffX = sway * 1.2 + slamDx + tremorX;
   const headOffY = -((headLag + 1) * 0.5) * (prof.breathY * 1.25) + hoverOff + slamDy;
   const headPivotX = Math.round(dstX + headOffX);
   const headPivotY = Math.round(footY - dstH + headDstH * 0.85 + headOffY);
@@ -1292,17 +1513,112 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
 
   const drawCx = Math.round(cx + dodgeOffset);
   const targetH = Math.round((bossId === 'bad_time_trio' ? 148 : 162) * scale);
-  const footY = Math.round(cy + targetH * 0.48);
+  const disbeliefSlump = bossId === 'disbelief' && phase >= 3 ? Math.round(5 * scale) : 0;
+  const footY = Math.round(cy + targetH * 0.48 + disbeliefSlump);
 
   ctx.save();
   ctx.imageSmoothingEnabled = false;
 
-  // Last Breath Phase 2/3: Monochrome Spectral W.D. Gaster & Waving Hole-Palm Hands rising behind him!
+  // Disbelief Phase 3 (Backbone): Translucent Cyan Sans (Left) & Blue-Green Undyne (Right) Phantom Silhouettes synced to animState.phantomActive!
+  if (bossId === 'disbelief' && phase === 2) {
+    const sansPhantom = ensureSpriteLoaded('classic');
+    const undynePhantom = ensureSpriteLoaded('undyne_undying');
+    const phH = Math.round(targetH * 0.84);
+    const spread = Math.round(92 * scale);
+    const activePh = animState?.phantomActive || null;
+    const sansHot = activePh === 'sans' || activePh === 'both';
+    const undyneHot = activePh === 'undyne' || activePh === 'both';
+    const basePulse = 0.34 + Math.sin(time * 4.5) * 0.10;
+    if (sansPhantom) {
+      ctx.save();
+      ctx.globalAlpha = sansHot ? 0.86 : basePulse;
+      ctx.filter = sansHot
+        ? 'drop-shadow(0 0 14px #38bdf8) brightness(1.38)'
+        : 'drop-shadow(0 0 8px #38bdf8) brightness(1.15)';
+      const sw = Math.round(phH * sansPhantom.aspect);
+      const bobL = Math.round(Math.sin(time * 3.8) * 5 * scale) - (sansHot ? Math.round(13 * scale) : 0);
+      const sx = Math.round(drawCx - spread - sw / 2);
+      const sy = Math.round(footY - phH - 6 * scale + bobL);
+      ctx.drawImage(sansPhantom.canvas, sx, sy, sw, phH);
+      if (sansHot) {
+        // Glowing cyan phantom left-eye flare when Sans spirit attacks!
+        const ex = Math.round(drawCx - spread + 7 * scale);
+        const ey = Math.round(sy + phH * 0.24);
+        ctx.filter = 'none';
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(ex - 10, ey - 1, 20, 3);
+        ctx.fillRect(ex - 1, ey - 10, 3, 20);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(ex - 3, ey - 3, 6, 6);
+      }
+      ctx.restore();
+    }
+    if (undynePhantom) {
+      ctx.save();
+      ctx.globalAlpha = undyneHot ? 0.86 : basePulse;
+      ctx.filter = undyneHot
+        ? 'drop-shadow(0 0 14px #22c55e) brightness(1.38)'
+        : 'drop-shadow(0 0 8px #22c55e) brightness(1.15)';
+      const uw = Math.round(phH * undynePhantom.aspect);
+      const bobR = Math.round(Math.cos(time * 3.8) * 5 * scale) - (undyneHot ? Math.round(13 * scale) : 0);
+      const ux = Math.round(drawCx + spread - uw / 2);
+      const uy = Math.round(footY - phH - 6 * scale + bobR);
+      ctx.drawImage(undynePhantom.canvas, ux, uy, uw, phH);
+      if (undyneHot) {
+        // Raised glowing emerald-cyan phantom magic spear when Undyne spirit attacks!
+        ctx.filter = 'none';
+        ctx.translate(Math.round(drawCx + spread + 28 * scale), Math.round(uy + phH * 0.36));
+        ctx.rotate(-0.48 + Math.sin(time * 18) * 0.14);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-3, -34 * scale, 6, 64 * scale);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-1, -30 * scale, 2, 56 * scale);
+        ctx.fillStyle = '#22c55e';
+        ctx.beginPath();
+        ctx.moveTo(0, -44 * scale);
+        ctx.lineTo(-8 * scale, -30 * scale);
+        ctx.lineTo(8 * scale, -30 * scale);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
+
+  // Dust!Sans (Dusttale): Translucent Phantom Papyrus hovering gently beside him!
+  if (bossId === 'dust') {
+    const papsPhantom = ensureSpriteLoaded('disbelief');
+    if (papsPhantom) {
+      ctx.save();
+      const phH = Math.round(targetH * 0.86);
+      const pw = Math.round(phH * papsPhantom.aspect);
+      const bob = Math.round(Math.sin(time * 3.1) * 6 * scale);
+      ctx.globalAlpha = 0.28 + Math.sin(time * 4.2) * 0.08;
+      ctx.filter = 'drop-shadow(0 0 9px #ef4444) brightness(1.15)';
+      ctx.drawImage(papsPhantom.canvas, Math.round(drawCx + 84 * scale - pw / 2), Math.round(footY - phH - 8 * scale + bob), pw, phH);
+      ctx.restore();
+    }
+  }
+
+  // Last Breath Phase 2/3: Dark W.D. Gaster Robed Silhouette + Spectral Skull & Waving Hole-Palm Hands rising behind him!
   if (bossId === 'last_breath' && phase >= 1) {
-    const gAlpha = phase >= 2 ? 0.82 : 0.45;
+    const gAlpha = phase >= 2 ? 0.86 : 0.42;
     const gBob = Math.round(Math.sin(time * 3.5) * 6);
     ctx.save();
     ctx.globalAlpha = gAlpha;
+    if (phase >= 2) {
+      // Looming pitch-black W.D. Gaster robed cloak behind Sans in Phase 3!
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.moveTo(drawCx, Math.round(footY - targetH - 28 * scale + gBob));
+      ctx.lineTo(drawCx + Math.round(62 * scale), Math.round(footY - 6 * scale));
+      ctx.lineTo(drawCx - Math.round(62 * scale), Math.round(footY - 6 * scale));
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     const px = Math.max(2, Math.round(3.4 * scale));
     stampMatrix(ctx, GASTER_SKULL_PIXELS, drawCx - 7 * px, Math.round(footY - targetH - 22 * scale + gBob), px, {
       k: '#000000',
@@ -1345,16 +1661,82 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
     ctx.globalAlpha = 0.55 + Math.sin(time * 55) * 0.25;
   }
 
-  // Error / Fatal_Error Video Glitch Scanline Offset!
-  const isGlitchBoss = bossId === 'error' || bossId === 'fatal_error';
-  const glitchBurst = isGlitchBoss && Math.sin(time * (phase >= 2 ? 24 : 15)) > (phase >= 2 ? 0.55 : 0.72);
-  const gx = glitchBurst ? Math.round((Math.random() - 0.5) * 14) : 0;
+  // Error / Fatal_Error / Error404 / Hacker / Spamton NEO Video Glitch Scanline Offset!
+  const isGlitchBoss =
+    bossId === 'error' ||
+    bossId === 'fatal_error' ||
+    bossId === 'error404' ||
+    bossId === 'hacker' ||
+    bossId === 'spamton_neo';
+  const glitchBurst = isGlitchBoss && Math.sin(time * (phase >= 2 ? 24 : 15)) > (phase >= 2 ? 0.52 : 0.74);
+  const phaseJitterX =
+    (bossId === 'last_breath' && phase >= 2)
+      ? Math.round(Math.sin(time * 52) * 3 * scale)
+      : (bossId === 'disbelief' && phase === 1)
+      ? Math.round(Math.sin(time * 36) * 2 * scale)
+      : 0;
+  const gx = (glitchBurst ? Math.round((Math.random() - 0.5) * (bossId === 'hacker' ? 8 : 14)) : 0) + phaseJitterX;
+
+  // Disbelief Phase 4 (Final Chance): Subtle weary alpha tremble as Papyrus grows exhausted!
+  if (bossId === 'disbelief' && phase >= 3 && !hurtFlash) {
+    ctx.globalAlpha = 0.82 + Math.sin(time * 6) * 0.10;
+  }
+
+  // Per-Boss Live Video Aura Backdrop (Transcend Rotating Sacred Halo, Error404 Ring, AGEM Dual Lightning, Satsujinki Hate Aura!)
+  if (bossId === 'transcend' || bossId === 'omni' || bossId === 'alpha') {
+    ctx.save();
+    ctx.translate(drawCx, Math.round(cy - 18 * scale + Math.sin(time * 3.1) * 6));
+    ctx.rotate(time * (bossId === 'omni' ? -0.9 : 0.75));
+    ctx.strokeStyle = bossId === 'omni' ? 'rgba(250, 204, 21, 0.58)' : 'rgba(186, 230, 253, 0.55)';
+    ctx.lineWidth = Math.max(1.5, 2.2 * scale);
+    const rOuter = Math.round(64 * scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, rOuter, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.strokeStyle = bossId === 'alpha' ? 'rgba(56, 189, 248, 0.55)' : 'rgba(250, 204, 21, 0.55)';
+    ctx.beginPath();
+    for (let k = 0; k < 6; k++) {
+      const a = (k * Math.PI) / 3;
+      const px = Math.cos(a) * rOuter;
+      const py = Math.sin(a) * rOuter;
+      if (k === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.stroke();
+    ctx.restore();
+  } else if (bossId === 'error404') {
+    ctx.save();
+    ctx.translate(drawCx, Math.round(cy - 16 * scale + Math.sin(time * 2.8) * 5));
+    ctx.rotate(-time * 0.9);
+    ctx.strokeStyle = 'rgba(59, 130, 246, 0.45)';
+    ctx.setLineDash([8, 6]);
+    ctx.lineWidth = Math.max(1.5, 2.4 * scale);
+    ctx.beginPath();
+    ctx.arc(0, 0, Math.round(66 * scale), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  } else if (bossId === 'satsujinki') {
+    ctx.save();
+    const pulse = 0.25 + Math.sin(time * 8) * 0.14;
+    ctx.globalAlpha = pulse;
+    ctx.fillStyle = phase >= 2 ? '#a855f7' : '#dc2626';
+    ctx.beginPath();
+    ctx.arc(drawCx, cy, Math.round(68 * scale), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
 
   if (bossId === 'bad_time_trio') {
-    // Authentic Monochrome Bad Time Trio with ZERO crop slivers:
+    // Authentic Monochrome Bad Time Trio with 3-Way Focus Spotlight, Theme Telegraph '!', and Simultaneous 3-Direction Dodge Scatter!
     // LEFT = Standalone B&W Underswap Papyrus | CENTER = Standalone classic.jpg | RIGHT = Auto-isolated Storyshift Chara!
     const spacing = Math.round(92 * scale);
     const offsets = [0, 2.1, 4.2];
+    const focus = animState?.trioFocus || null;
+    const dodgeMag = Math.abs(dodgeOffset || 0);
+    const scatterPapX = dodgeMag > 2 ? -Math.round(dodgeMag * 0.65) : 0;
+    const scatterSansY = dodgeMag > 2 ? -Math.round(dodgeMag * 0.48) : 0;
+    const scatterCharaX = dodgeMag > 2 ? Math.round(dodgeMag * 1.45) : 0;
     const classicEntry = ensureSpriteLoaded('classic');
     const disbeliefEntry = ensureSpriteLoaded('disbelief');
     const usPap = _usPapyrusCache || (classicEntry && disbeliefEntry
@@ -1362,15 +1744,35 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
       : buildUnderswapPapyrusCanvas(classicEntry, disbeliefEntry));
     const charaEntry = _charaSplitCache || (_charaSplitCache = extractCharaFromTrio(entry));
 
-    // 1. LEFT: Underswap Papyrus (visibly taller than Sans + smoking lit cigarette with animated pixel smoke!)
-    const papH = Math.round(dstH * 1.25);
+    const drawTrioTelegraph = (tx, ty, col) => {
+      ctx.save();
+      ctx.fillStyle = col;
+      ctx.font = `bold ${Math.round(18 * scale)}px 'Galmuri11', monospace`;
+      ctx.textAlign = 'center';
+      ctx.fillText('!', tx, ty - Math.round(Math.sin(time * 24) * 3));
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(tx, ty - Math.round(6 * scale), Math.round(13 * scale), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    // 1. LEFT: Underswap Papyrus (visibly taller than Sans + smoking lit cigarette + Orange Focus Spotlight!)
+    const papFocus = focus === 'papyrus' || focus === 'all';
+    const papScale = papFocus ? 1.07 : 1.0;
+    const papH = Math.round(dstH * 1.25 * papScale);
     const papW = Math.round(papH * usPap.aspect);
+    const papCx = drawCx - spacing + scatterPapX;
+    const papFoot = footY + (papFocus ? Math.round(7 * scale) : 0);
     const papProf = { bpm: 3.6, breathY: 2.0, swayX: 1.8, headTilt: 0.028, headSplit: 0.34, legSplit: 0.72, style: 'chill' };
-    drawArticulatedImageUnit(ctx, usPap.canvas, 0, usPap.w, usPap.h, drawCx - spacing, footY, papW, papH, time, phase, papProf, offsets[0], animState);
+    drawArticulatedImageUnit(ctx, usPap.canvas, 0, usPap.w, usPap.h, papCx, papFoot, papW, papH, time, phase, papProf, offsets[0], animState);
+    if (papFocus) drawTrioTelegraph(papCx, papFoot - papH - Math.round(8 * scale), '#fb923c');
 
     // Animated drifting 8-bit pixel smoke wisps rising from Papyrus's cigarette tip!
-    const cigTipX = drawCx - spacing + Math.round(papW * 0.22);
-    const cigTipY = footY - Math.round(papH * 0.72);
+    const cigTipX = papCx + Math.round(papW * 0.22);
+    const cigTipY = papFoot - Math.round(papH * 0.72);
     ctx.save();
     for (let p = 0; p < 4; p++) {
       const prog = ((time * 0.65) + p * 0.25) % 1;
@@ -1383,17 +1785,26 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
     }
     ctx.restore();
 
-    // 2. CENTER: Standalone Classic Sans (ZERO neighbor sliver!)
+    // 2. CENTER: Standalone Classic Sans (Cyan Focus Spotlight + upward dodge hop!)
+    const sansFocus = focus === 'sans' || focus === 'all';
     if (classicEntry) {
-      const sansH = dstH;
+      const sansScale = sansFocus ? 1.08 : 1.0;
+      const sansH = Math.round(dstH * sansScale);
       const sansW = Math.round(sansH * classicEntry.aspect);
-      drawArticulatedImageUnit(ctx, classicEntry.canvas, 0, classicEntry.w, classicEntry.h, drawCx, footY, sansW, sansH, time, phase, MOTION_PROFILES.classic, offsets[1], animState);
+      const sansFoot = footY + scatterSansY + (sansFocus ? Math.round(8 * scale) : 0);
+      drawArticulatedImageUnit(ctx, classicEntry.canvas, 0, classicEntry.w, classicEntry.h, drawCx, sansFoot, sansW, sansH, time, phase, MOTION_PROFILES.classic, offsets[1], animState);
+      if (sansFocus) drawTrioTelegraph(drawCx, sansFoot - sansH - Math.round(8 * scale), '#38bdf8');
     }
 
-    // 3. RIGHT: Auto-isolated Storyshift Chara (ZERO neighbor sliver!)
-    const charaH = dstH;
+    // 3. RIGHT: Auto-isolated Storyshift Chara (Red Focus Spotlight + rightward dodge scatter!)
+    const charaFocus = focus === 'chara' || focus === 'all';
+    const charaScale = charaFocus ? 1.08 : 1.0;
+    const charaH = Math.round(dstH * charaScale);
     const charaW = Math.round(charaH * charaEntry.aspect);
-    drawArticulatedImageUnit(ctx, charaEntry.canvas, 0, charaEntry.w, charaEntry.h, drawCx + spacing, footY, charaW, charaH, time, phase, MOTION_PROFILES.dusttrust, offsets[2], animState);
+    const charaCx = drawCx + spacing + scatterCharaX;
+    const charaFoot = footY + (charaFocus ? Math.round(8 * scale) : 0);
+    drawArticulatedImageUnit(ctx, charaEntry.canvas, 0, charaEntry.w, charaEntry.h, charaCx, charaFoot, charaW, charaH, time, phase, MOTION_PROFILES.dusttrust, offsets[2], animState);
+    if (charaFocus) drawTrioTelegraph(charaCx, charaFoot - charaH - Math.round(8 * scale), '#ef4444');
   } else {
     // Error / Fatal Error chromatic glitch echo behind main sprite!
     if (glitchBurst) {
@@ -1405,7 +1816,7 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
 
     drawArticulatedImageUnit(ctx, entry.canvas, 0, entry.w, entry.h, drawCx + gx, footY, dstW, dstH, time, phase, prof, 0, animState);
 
-    // Error / Fatal Error Video Horizontal Glitch Scanline Strips!
+    // Error / Fatal Error / Error404 / Hacker Video Horizontal Glitch Scanline Strips!
     if (isGlitchBoss && Math.sin(time * 19) > 0.35) {
       const stripCount = phase >= 2 ? 4 : 2;
       for (let s = 0; s < stripCount; s++) {
@@ -1422,6 +1833,340 @@ export function drawAuBossSprite(ctx, bossId, cx, cy, scale = 1, time = 0, phase
         );
       }
     }
+
+    // Per-Boss Live Video Particle & Motion Overlay (Disbelief P1~P4, Last Breath P2~P3, AGEM Dual Lightning, Satsujinki Sparks, Transcend Prisms, etc.!)
+    ctx.save();
+    if (bossId === 'disbelief') {
+      const eyeX = drawCx + Math.round(10 * scale);
+      const eyeY = Math.round(footY - dstH * 0.80);
+      const leftEyeX = drawCx - Math.round(10 * scale);
+      const swingAmt = Math.min(1, (animState?.staffSwing || 0) / 0.32);
+      const attackKick = Math.min(1, Math.max(swingAmt, (animState?.attackPulse || 0) / 0.22, (animState?.slamTimer || 0) / 0.35));
+
+      if (phase === 0) {
+        // P1: Glowing Orange Right-Eye Flame + Rolling Pixel Tears + Live 16-Bit Bone-Staff Swing!
+        const arm = Math.round((13 + Math.sin(time * 12) * 4 + swingAmt * 6) * scale);
+        ctx.fillStyle = 'rgba(251, 146, 60, 0.88)';
+        ctx.fillRect(eyeX - arm, eyeY - 1, arm * 2, 3);
+        ctx.fillRect(eyeX - 1, eyeY - arm, 3, arm * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(eyeX - 3, eyeY - 3, 6, 6);
+        // Upward orange flame wisps from eye socket
+        for (let f = 0; f < 3; f++) {
+          const fp = (time * 3.2 + f * 0.33) % 1;
+          ctx.fillStyle = f % 2 === 0 ? 'rgba(251, 146, 60, 0.72)' : 'rgba(254, 240, 138, 0.65)';
+          const fw = Math.max(2, Math.round((5 - fp * 4) * scale));
+          ctx.fillRect(
+            Math.round(eyeX + Math.sin(time * 9 + f * 2) * 4 * scale - fw / 2),
+            Math.round(eyeY - 4 * scale - fp * 22 * scale),
+            fw,
+            fw
+          );
+        }
+        // Glistening animated pixel tears rolling down both cheekbones!
+        for (const [tx, phaseOff] of [[leftEyeX, 0], [eyeX, 0.45]]) {
+          for (let d = 0; d < 2; d++) {
+            const tp = (time * 0.95 + phaseOff + d * 0.5) % 1;
+            const ty = Math.round(eyeY + 5 * scale + tp * 26 * scale);
+            ctx.fillStyle = tp < 0.7 ? 'rgba(186, 230, 253, 0.92)' : 'rgba(255, 255, 255, 0.65)';
+            ctx.fillRect(tx - 1, ty, Math.max(2, Math.round(3 * scale)), Math.max(3, Math.round(4 * scale)));
+          }
+        }
+        // Live 16-Bit Bone-Staff gripped at right side, whipping smoothly on staffSwing!
+        ctx.save();
+        const staffX = drawCx + Math.round((46 - swingAmt * 18) * scale);
+        const staffY = Math.round(cy + (10 - swingAmt * 12) * scale + Math.sin(time * 4.5) * 3 * scale);
+        const staffAng = -0.32 + Math.sin(time * 3.8) * 0.06 - swingAmt * 1.15;
+        ctx.translate(staffX, staffY);
+        ctx.rotate(staffAng);
+        if (swingAmt > 0.1) {
+          // Orange-white kinetic motion smear arc when swinging Bone-Staff!
+          ctx.strokeStyle = `rgba(251, 146, 60, ${0.55 * swingAmt})`;
+          ctx.lineWidth = Math.max(4, Math.round(7 * scale));
+          ctx.beginPath();
+          ctx.arc(0, 0, Math.round(42 * scale), -Math.PI * 0.75, -Math.PI * 0.15);
+          ctx.stroke();
+        }
+        const halfL = Math.round(44 * scale);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(-5, -halfL - 2, 10, halfL * 2 + 4);
+        ctx.fillRect(-10, -halfL - 4, 20, 9);
+        ctx.fillRect(-10, halfL - 5, 20, 9);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-3, -halfL, 6, halfL * 2);
+        ctx.fillRect(-8, -halfL - 2, 16, 5);
+        ctx.fillRect(-8, halfL - 3, 16, 5);
+        ctx.fillStyle = swingAmt > 0.05 ? '#fb923c' : '#e2e8f0';
+        ctx.fillRect(-1, -halfL + 4, 2, halfL * 2 - 8);
+        ctx.restore();
+      } else if (phase === 1) {
+        // P2: Blazing Angry Orange-Red Eye + Rising Embers + Twin Broken Bone Blades Slashing on Attack!
+        const arm = Math.round((16 + Math.sin(time * 18) * 5 + attackKick * 7) * scale);
+        ctx.fillStyle = 'rgba(249, 115, 22, 0.92)';
+        ctx.fillRect(eyeX - arm, eyeY - 2, arm * 2, 4);
+        ctx.fillRect(eyeX - 2, eyeY - arm, 4, arm * 2);
+        ctx.fillStyle = '#fef08a';
+        ctx.fillRect(eyeX - 3, eyeY - 3, 6, 6);
+        for (const dir of [-1, 1]) {
+          ctx.save();
+          const slashIn = attackKick * 18 * scale;
+          ctx.translate(
+            drawCx + dir * Math.round(48 * scale - slashIn),
+            Math.round(cy + (12 - attackKick * 14) * scale + Math.sin(time * 14 + dir) * 3)
+          );
+          ctx.rotate(dir * (0.45 - attackKick * 0.85));
+          // Jagged broken bone blade with orange-hot inner edge
+          ctx.fillStyle = '#000000';
+          ctx.fillRect(-5, -26 * scale, 10, 50 * scale);
+          ctx.fillRect(-9, 16 * scale, 18, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-3, -24 * scale, 6, 46 * scale);
+          ctx.fillRect(-7, 18 * scale, 14, 4);
+          // Cracked diagonal jagged tip
+          ctx.fillStyle = '#fb923c';
+          ctx.fillRect(-1, -22 * scale, 2, 40 * scale);
+          if (attackKick > 0.15) {
+            ctx.fillStyle = `rgba(251, 146, 60, ${0.65 * attackKick})`;
+            ctx.fillRect(-6, -28 * scale, 12, 10 * scale);
+          }
+          ctx.restore();
+        }
+      } else if (phase === 2) {
+        // P3 (Backbone): Dual-Spirit Resonance Eye Flare (Orange + Sans Cyan / Undyne Emerald)!
+        const activePh = animState?.phantomActive || null;
+        const flareCol = activePh === 'sans' ? '#38bdf8' : activePh === 'undyne' ? '#22c55e' : '#fb923c';
+        const arm = Math.round((14 + Math.sin(time * 14) * 4) * scale);
+        ctx.fillStyle = flareCol;
+        ctx.fillRect(eyeX - arm, eyeY - 1, arm * 2, 3);
+        ctx.fillRect(eyeX - 1, eyeY - arm, 3, arm * 2);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(eyeX - 2, eyeY - 2, 4, 4);
+      } else if (phase >= 3) {
+        // P4 (Final Chance): Orange eye extinguished — quiet dark socket + faint single tear + weary breath!
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(eyeX - 5, eyeY - 4, 10, 8);
+        const tp = (time * 0.45) % 1;
+        ctx.fillStyle = 'rgba(186, 230, 253, 0.72)';
+        ctx.fillRect(leftEyeX - 1, Math.round(eyeY + 6 * scale + tp * 18 * scale), 2, 3);
+        // Subtle weary exhale mist puff
+        const bp = (time * 0.55) % 1;
+        if (bp < 0.65) {
+          ctx.fillStyle = `rgba(226, 232, 240, ${(0.65 - bp) * 0.48})`;
+          const mr = Math.round((4 + bp * 10) * scale);
+          ctx.fillRect(
+            Math.round(drawCx + (8 + bp * 18) * scale),
+            Math.round(eyeY + (16 - bp * 8) * scale),
+            mr,
+            Math.max(2, Math.round(mr * 0.6))
+          );
+        }
+      }
+    } else if (bossId === 'last_breath') {
+      if (phase === 1) {
+        // P2: Emphasized Crimson Diagonal Chest Slash + Mouth Blood Mark + White Bone Held in Hand!
+        ctx.strokeStyle = '#dc2626';
+        ctx.lineWidth = Math.max(3, Math.round(4 * scale));
+        ctx.beginPath();
+        ctx.moveTo(drawCx - Math.round(18 * scale), Math.round(cy - 10 * scale));
+        ctx.lineTo(drawCx + Math.round(20 * scale), Math.round(cy + 24 * scale));
+        ctx.stroke();
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(drawCx + Math.round(10 * scale), Math.round(footY - dstH * 0.69), Math.round(4 * scale), Math.round(7 * scale));
+        // Bone gripped in right hand ready to BLOCK!
+        ctx.save();
+        ctx.translate(drawCx + Math.round(44 * scale), Math.round(cy + 16 * scale));
+        ctx.rotate(-0.35);
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(-5, -26 * scale, 10, 52 * scale);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-3, -24 * scale, 6, 48 * scale);
+        ctx.restore();
+      } else if (phase >= 2) {
+        // P3: Two Prominent Jagged Skull Cracks across Both Eyes + Rapid B&W Flashing Pupils!
+        const headY = Math.round(footY - dstH * 0.80);
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = Math.max(2, Math.round(2.5 * scale));
+        ctx.beginPath();
+        // Left eye crack
+        ctx.moveTo(drawCx - Math.round(12 * scale), headY - Math.round(16 * scale));
+        ctx.lineTo(drawCx - Math.round(9 * scale), headY + Math.round(10 * scale));
+        // Right eye crack
+        ctx.moveTo(drawCx + Math.round(14 * scale), headY - Math.round(14 * scale));
+        ctx.lineTo(drawCx + Math.round(10 * scale), headY + Math.round(12 * scale));
+        ctx.stroke();
+        // Rapid B&W flashing pupils!
+        const flashWhite = Math.sin(time * 45) > 0;
+        ctx.fillStyle = flashWhite ? '#ffffff' : '#38bdf8';
+        ctx.fillRect(drawCx - Math.round(13 * scale), headY - 2, Math.round(5 * scale), Math.round(5 * scale));
+        ctx.fillStyle = flashWhite ? '#000000' : '#ffffff';
+        ctx.fillRect(drawCx + Math.round(9 * scale), headY - 2, Math.round(5 * scale), Math.round(5 * scale));
+      }
+    } else if (bossId === 'ink') {
+      // BH! Ink!Sans: Dynamic Shifting Pupils (Yellow Star ★ / Cyan Circle ● / Red Target ◎ -> P3 Emotionless White) + Swinging Giant Broomie Brush!
+      const headY = Math.round(footY - dstH * 0.78);
+      const lx = drawCx - Math.round(10 * scale);
+      const rx = drawCx + Math.round(10 * scale);
+      const eyeMode = phase >= 2 ? 3 : ((animState?.turnCount || 0) + Math.floor(time * 0.4)) % 3;
+      if (eyeMode === 3) {
+        // P3 Shanghaivania: Emotionless piercing white dot pupils + shattered rainbow glass shards!
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(lx - 2, headY - 2, 4, 4);
+        ctx.fillRect(rx - 2, headY - 2, 4, 4);
+        const cols = ['#ef4444', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#a855f7'];
+        for (let k = 0; k < 6; k++) {
+          const a = time * 2.4 + (k * Math.PI) / 3;
+          ctx.fillStyle = cols[k];
+          ctx.fillRect(Math.round(drawCx + Math.cos(a) * 58 * scale), Math.round(cy + Math.sin(a) * 34 * scale), 4, 4);
+        }
+      } else {
+        // Left eye: Cyan Circle (●), Right eye cycles Yellow Star (★) / Red Target (◎) / Blue Diamond!
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(lx - 3, headY - 3, 6, 6);
+        if (eyeMode === 0) {
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(rx - 6, headY - 1, 12, 2);
+          ctx.fillRect(rx - 1, headY - 6, 2, 12);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(rx - 2, headY - 2, 4, 4);
+        } else if (eyeMode === 1) {
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(rx, headY, 5, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = '#ef4444';
+          ctx.fillRect(rx - 1, headY - 1, 2, 2);
+        } else {
+          ctx.fillStyle = '#a855f7';
+          ctx.fillRect(rx - 4, headY - 4, 8, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(rx - 2, headY - 2, 4, 4);
+        }
+      }
+      // Giant Broomie Brush Swing synced to animState.staffSwing!
+      const sw = Math.min(1, (animState?.staffSwing || 0) / 0.34);
+      if (sw > 0.04) {
+        ctx.save();
+        ctx.translate(drawCx + Math.round((44 - sw * 34) * scale), Math.round(cy + (4 - sw * 14) * scale));
+        ctx.rotate(-0.55 - sw * 1.35);
+        // Rainbow ink trail arc
+        ctx.strokeStyle = `rgba(234, 179, 8, ${0.65 * sw})`;
+        ctx.lineWidth = Math.max(5, Math.round(8 * scale));
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.round(48 * scale), -Math.PI * 0.85, -Math.PI * 0.1);
+        ctx.stroke();
+        // Broomie wooden handle + black-ink-dipped tip
+        const hL = Math.round(48 * scale);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-3, -hL + 14, 6, hL * 2 - 14);
+        ctx.fillStyle = '#d4d4d8';
+        ctx.fillRect(-5, -hL + 8, 10, 8);
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(-7, -hL - 6, 14, 16);
+        ctx.fillStyle = phase >= 2 ? '#facc15' : '#38bdf8';
+        ctx.fillRect(-5, -hL - 4, 10, 6);
+        ctx.restore();
+      }
+    } else if (bossId === 'agem') {
+      // Crackling Dual Gold (Justice) & Cyan (Patience) Lightning Arcs around AGEM!
+      for (let k = 0; k < 4; k++) {
+        const isGold = k % 2 === 0;
+        const ang = time * (isGold ? 3.4 : -3.8) + k * 1.6;
+        const x1 = drawCx + Math.cos(ang) * 32 * scale;
+        const y1 = cy - 12 * scale + Math.sin(ang) * 34 * scale;
+        const x2 = x1 + Math.cos(ang + 0.5) * 26 * scale;
+        const y2 = y1 + Math.sin(ang - 0.6) * 26 * scale;
+        ctx.strokeStyle = isGold ? '#facc15' : '#38bdf8';
+        ctx.lineWidth = Math.max(1.5, 2 * scale);
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo((x1 + x2) / 2 + Math.sin(time * 28 + k) * 7 * scale, (y1 + y2) / 2 + Math.cos(time * 24 + k) * 7 * scale);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+    } else if (bossId === 'satsujinki') {
+      // Rising Crimson Blood & Violet Hate Sparks around 4-Armed Satsujinki!
+      for (let p = 0; p < 6; p++) {
+        const prog = (time * 1.15 + p * 0.17) % 1;
+        const px = drawCx + Math.sin(time * 4.5 + p * 2.1) * 52 * scale;
+        const py = footY - prog * dstH * 1.05;
+        ctx.globalAlpha = (1 - prog) * 0.85;
+        ctx.fillStyle = p % 3 === 0 ? '#a855f7' : p % 3 === 1 ? '#ef4444' : '#38bdf8';
+        const sz = Math.max(2, Math.round(4 * scale));
+        ctx.fillRect(Math.round(px), Math.round(py), sz, sz);
+      }
+    } else if (bossId === 'transcend' || bossId === 'asriel' || bossId === 'omni') {
+      // Floating Divine Diamond / Rainbow Star Shards orbiting Transcend, Omni, Asriel!
+      const rainbow = ['#ef4444', '#f97316', '#fde047', '#4ade80', '#38bdf8', '#c084fc'];
+      for (let p = 0; p < 6; p++) {
+        const a = time * 1.7 + (p * Math.PI * 2) / 6;
+        const px = Math.round(drawCx + Math.cos(a) * 62 * scale);
+        const py = Math.round(cy - 6 * scale + Math.sin(a * 1.5) * 28 * scale);
+        ctx.fillStyle = bossId === 'asriel' ? rainbow[p] : bossId === 'omni' ? '#fde047' : p % 2 === 0 ? '#fde047' : '#bae6fd';
+        ctx.globalAlpha = 0.82;
+        const sz = Math.max(2, Math.round(4 * scale));
+        ctx.fillRect(px - sz, py, sz * 2, 2);
+        ctx.fillRect(px, py - sz, 2, sz * 2);
+      }
+    } else if (
+      bossId === 'dream' ||
+      bossId === 'epic' ||
+      bossId === 'reaper' ||
+      bossId === 'dust' ||
+      bossId === 'fell' ||
+      bossId === 'hacker' ||
+      bossId === 'killer' ||
+      bossId === 'cross' ||
+      bossId === 'horror' ||
+      bossId === 'insanity' ||
+      bossId === 'sudden_changes' ||
+      bossId === 'green_sans' ||
+      bossId === 'alpha' ||
+      bossId === 'hardmode' ||
+      bossId === 'delta_sans' ||
+      bossId === 'jevil' ||
+      bossId === 'spamton_neo' ||
+      bossId === 'roaring_knight' ||
+      bossId === 'undyne_undying' ||
+      bossId === 'asgore' ||
+      bossId === 'mettaton_ex'
+    ) {
+      const colMap = {
+        dream: '#fde047',
+        epic: '#c084fc',
+        reaper: '#7dd3fc',
+        dust: '#d4d4d8',
+        fell: '#ef4444',
+        hacker: '#4ade80',
+        killer: '#dc2626',
+        cross: '#ef4444',
+        horror: '#b91c1c',
+        insanity: '#dc2626',
+        sudden_changes: '#38bdf8',
+        green_sans: '#22c55e',
+        alpha: '#38bdf8',
+        hardmode: '#facc15',
+        delta_sans: '#fb923c',
+        jevil: '#c084fc',
+        spamton_neo: '#f472b6',
+        roaring_knight: '#ef4444',
+        undyne_undying: '#22d3ee',
+        asgore: '#f97316',
+        mettaton_ex: '#ec4899',
+      };
+      const col = colMap[bossId];
+      for (let p = 0; p < 4; p++) {
+        const prog = (time * 0.95 + p * 0.25) % 1;
+        const dirY = bossId === 'killer' || bossId === 'horror' || bossId === 'insanity' ? 1 : -1;
+        const px = Math.round(drawCx + Math.sin(time * 3.2 + p * 1.9) * 44 * scale);
+        const py = Math.round((dirY < 0 ? footY - 12 * scale : footY - dstH * 0.72) + dirY * prog * dstH * 0.65);
+        ctx.globalAlpha = (1 - prog) * 0.75;
+        ctx.fillStyle = col;
+        const sz = Math.max(2, Math.round(3.5 * scale));
+        ctx.fillRect(px, py, sz, sz);
+      }
+    }
+    ctx.restore();
   }
 
   // 4-Way Gravity Slam Telekinesis Hand & Directional Shockwave Aura (Authentic Sans Slam Motion!)

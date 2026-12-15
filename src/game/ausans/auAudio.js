@@ -11,24 +11,42 @@ export const AU_YOUTUBE_TRACKS = {
   disbelief: {
     videoId: 'TbLJOfDXuIc',
     fallbackId: '1S3ekDrV9AM',
-    title: 'Interstellar Retribution (Disbelief Phase 1)',
+    title: 'Interstellar Retribution (Disbelief P1)',
     artist: 'DBOYD / Kommisar',
   },
+  disbelief_p2: {
+    videoId: 'NjeUyNJ8Nao',
+    fallbackId: 'pIKAxdzVesw',
+    title: 'Megalo Strike Back (Disbelief P2)',
+    artist: 'Jimmy The Bassist',
+  },
+  disbelief_p3: {
+    videoId: 'KokMR-gWT6M',
+    fallbackId: 'NjeUyNJ8Nao',
+    title: 'Backbone (Disbelief P3)',
+    artist: 'Lone / Sean Evans',
+  },
+  disbelief_p4: {
+    videoId: 'QNauBmhJOCE',
+    fallbackId: 'TbLJOfDXuIc',
+    title: 'Final Chance (Disbelief P4)',
+    artist: 'FlamesAtGames',
+  },
   last_breath: {
-    videoId: '78Lv0YHCf-c',
-    fallbackId: '9bEhMxWXO4M',
+    videoId: 'p0ec4wEEETY',
+    fallbackId: '78Lv0YHCf-c',
     title: 'Not A Slacker Anymore (Last Breath P1)',
     artist: 'Benlab',
   },
   last_breath_p2: {
-    videoId: 'nf0zINcwnZA',
-    fallbackId: '6C6yOKlhQik',
+    videoId: 'yPEyWzsDzw0',
+    fallbackId: 'nf0zINcwnZA',
     title: 'The Slaughter Continues (Last Breath P2)',
     artist: 'Benlab',
   },
   last_breath_p3: {
-    videoId: 'Ki3wYxWlohk',
-    fallbackId: 'bL93BqtMMYk',
+    videoId: 'dIWNltBsq10',
+    fallbackId: 'Ki3wYxWlohk',
     title: 'An Enigmatic Encounter (Last Breath P3)',
     artist: 'Benlab',
   },
@@ -101,7 +119,19 @@ export const AU_YOUTUBE_TRACKS = {
   hacker: {
     videoId: 'NAuoFRlO42w',
     fallbackId: 'hChKGyT4qYk',
-    title: "Now You'll Never Leave (VHS/Hacker Sans)",
+    title: "Now You'll Never Leave (VHS/Hacker P1)",
+    artist: 'Iamaboss0',
+  },
+  hacker_p2: {
+    videoId: 'hChKGyT4qYk',
+    fallbackId: 'NAuoFRlO42w',
+    title: "Better Start Running (VHS/Hacker P2)",
+    artist: 'Iamaboss0',
+  },
+  hacker_p3: {
+    videoId: 'NAuoFRlO42w',
+    fallbackId: 'ImPl082vsIk',
+    title: "Inner Torment (VHS/Hacker P3)",
     artist: 'Iamaboss0',
   },
   cross: {
@@ -254,11 +284,41 @@ export const AU_YOUTUBE_TRACKS = {
     title: 'Hopes and Dreams (Undertale)',
     artist: 'Toby Fox',
   },
+  geno: {
+    videoId: 'p0ec4wEEETY',
+    fallbackId: '9uqlQH96-tE',
+    title: 'The One Left Behind (Aftertale Geno!Sans)',
+    artist: 'Aftertale OST',
+  },
+  dustbelief: {
+    videoId: 'TbLJOfDXuIc',
+    fallbackId: 'NjeUyNJ8Nao',
+    title: 'Interstellar Annihilation (Dustbelief Papyrus)',
+    artist: 'Dustbelief OST',
+  },
+  king_multiverse: {
+    videoId: 'Rd6poLxcMTw',
+    fallbackId: 'lFKpn02yHRI',
+    title: 'Royal Decree (King Multiverse!Sans)',
+    artist: 'Alphatale OST',
+  },
+  seraphim: {
+    videoId: 'wbO3p7_Mf30',
+    fallbackId: 'lFKpn02yHRI',
+    title: 'Seraphim Judgement (Seraphim!Sans)',
+    artist: 'Seraphim OST',
+  },
 };
 
 export function getAuTrackKey(bossId, phase = 0) {
+  if (bossId === 'disbelief') {
+    return phase >= 3 ? 'disbelief_p4' : phase === 2 ? 'disbelief_p3' : phase === 1 ? 'disbelief_p2' : 'disbelief';
+  }
   if (bossId === 'last_breath') {
     return phase >= 2 ? 'last_breath_p3' : phase === 1 ? 'last_breath_p2' : 'last_breath';
+  }
+  if (bossId === 'hacker') {
+    return phase >= 2 ? 'hacker_p3' : phase === 1 ? 'hacker_p2' : 'hacker';
   }
   if (bossId === 'error' && phase >= 2) {
     return 'error_p3';
@@ -310,6 +370,75 @@ const AU_THEMES = {
     arp: ['Gs3', 'B3', 'Ds4', 'Gs4', 'E3', 'Gs3', 'B3', 'E4', 'Fs3', 'As3', 'Cs4', 'Fs4', 'Ds3', 'Fs3', 'As3', 'Ds4'],
     bass: ['Gs2', null, 'Gs2', 'Ds3', 'E2', null, 'E2', 'B2', 'Fs2', null, 'Fs2', 'Cs3', 'Ds2', 'Ds2', 'Fs2', 'Gs2'],
     drums: ['K', 'H', 'H', 'H', 'S', 'H', 'K', 'H', 'K', 'K', 'H', 'H', 'S', 'H', 'K', 'O'],
+  },
+
+  // 1B. 불신 파피루스 Phase 2 — Megalo Strike Back (E minor, 158 BPM · 분노의 부러진 쌍뼈 록 메탈!)
+  disbelief_p2: {
+    bpm: 158,
+    stepsPerBeat: 4,
+    leadInst: 'metal_saw',
+    harmInst: 'guitar_sq',
+    lead: [
+      'E5', null, 'E5', 'G5', 'A5', null, 'Bb5', 'A5', 'G5', null, 'E5', 'D5', 'E5', null, 'B4', null,
+      'E5', null, 'E5', 'G5', 'A5', null, 'B5', 'A5', 'G5', 'Fs5', 'E5', 'D5', 'B4', null, null, null,
+      'C5', null, 'C5', 'E5', 'G5', null, 'Fs5', 'E5', 'D5', null, 'D5', 'Fs5', 'A5', null, 'G5', 'Fs5',
+      'E5', 'G5', 'B5', 'E6', 'D6', 'C6', 'B5', 'A5', 'G5', 'Fs5', 'E5', 'Ds5', 'E5', null, null, null,
+    ],
+    harmony: [
+      'B4', null, 'B4', 'D5', 'E5', null, 'F5', 'E5', 'D5', null, 'B4', 'A4', 'B4', null, 'G4', null,
+      'B4', null, 'B4', 'D5', 'E5', null, 'Fs5', 'E5', 'D5', 'C5', 'B4', 'A4', 'G4', null, null, null,
+      'G4', null, 'G4', 'B4', 'D5', null, 'C5', 'B4', 'A4', null, 'A4', 'C5', 'E5', null, 'D5', 'C5',
+      'B4', 'D5', 'G5', 'B5', 'A5', 'G5', 'Fs5', 'E5', 'D5', 'C5', 'B4', 'A4', 'B4', null, null, null,
+    ],
+    arp: ['E3', 'G3', 'B3', 'E4', 'C3', 'E3', 'G3', 'C4', 'D3', 'Fs3', 'A3', 'D4', 'B2', 'Ds3', 'Fs3', 'B3'],
+    bass: ['E2', 'E2', 'E3', 'E2', 'C2', 'C2', 'C3', 'C2', 'D2', 'D2', 'D3', 'D2', 'B1', 'B1', 'B2', 'B1'],
+    drums: ['K', 'H', 'S', 'H', 'K', 'K', 'S', 'H', 'K', 'H', 'S', 'K', 'S', 'K', 'S', 'O'],
+  },
+
+  // 1C. 불신 파피루스 Phase 3 — Backbone (D minor, 166 BPM · 샌즈+언다인 환영 합동 결전!)
+  disbelief_p3: {
+    bpm: 166,
+    stepsPerBeat: 4,
+    leadInst: 'guitar_sq',
+    harmInst: 'grand_piano',
+    lead: [
+      'D5', 'F5', 'A5', null, 'G5', 'F5', 'E5', 'D5', 'Bb4', 'D5', 'F5', null, 'E5', 'D5', 'Cs5', 'A4',
+      'D5', 'F5', 'A5', 'D6', 'C6', 'Bb5', 'A5', 'G5', 'A5', null, 'E5', null, 'A5', null, null, null,
+      'F5', 'A5', 'C6', null, 'Bb5', 'A5', 'G5', 'F5', 'G5', 'Bb5', 'D6', null, 'C6', 'Bb5', 'A5', 'G5',
+      'A5', 'G5', 'F5', 'E5', 'D5', 'E5', 'F5', 'G5', 'A5', 'Cs6', 'E6', 'A6', 'D6', null, null, null,
+    ],
+    harmony: [
+      'A4', 'D5', 'F5', null, 'E5', 'D5', 'Cs5', 'A4', 'F4', 'Bb4', 'D5', null, 'Cs5', 'Bb4', 'A4', 'E4',
+      'A4', 'D5', 'F5', 'A5', 'G5', 'F5', 'E5', 'D5', 'E5', null, 'Cs5', null, 'E5', null, null, null,
+      'C5', 'F5', 'A5', null, 'G5', 'F5', 'E5', 'C5', 'D5', 'G5', 'Bb5', null, 'A5', 'G5', 'F5', 'D5',
+      'E5', 'D5', 'C5', 'Bb4', 'A4', 'Bb4', 'C5', 'D5', 'E5', 'A5', 'Cs6', 'E6', 'A5', null, null, null,
+    ],
+    arp: ['D3', 'F3', 'A3', 'D4', 'Bb2', 'D3', 'F3', 'Bb3', 'G2', 'Bb2', 'D3', 'G3', 'A2', 'Cs3', 'E3', 'A3'],
+    bass: ['D2', null, 'D2', 'A2', 'Bb1', null, 'Bb1', 'F2', 'G1', null, 'G1', 'D2', 'A1', 'A1', 'Cs2', 'E2'],
+    drums: ['K', 'H', 'S', 'H', 'K', 'H', 'S', 'K', 'K', 'K', 'S', 'H', 'K', 'S', 'S', 'O'],
+  },
+
+  // 1D. 불신 파피루스 Phase 4 — Final Chance (A minor, 96 BPM · 지쳐버린 파피루스의 애절한 피아노·벨!)
+  disbelief_p4: {
+    bpm: 96,
+    stepsPerBeat: 4,
+    leadInst: 'grand_piano',
+    harmInst: 'bell',
+    lead: [
+      'E5', null, null, null, 'C5', null, 'B4', null, 'A4', null, null, null, null, null, 'E4', null,
+      'F4', null, null, null, 'A4', null, 'C5', null, 'B4', null, null, null, 'E4', null, null, null,
+      'E5', null, 'D5', null, 'C5', null, 'B4', null, 'A4', null, 'G4', null, 'F4', null, 'E4', null,
+      'D4', null, 'F4', null, 'E4', null, 'Gs4', null, 'A4', null, null, null, null, null, null, null,
+    ],
+    harmony: [
+      'A4', null, null, null, 'E4', null, null, null, 'C4', null, null, null, null, null, null, null,
+      'D4', null, null, null, 'F4', null, null, null, 'E4', null, null, null, null, null, null, null,
+      'C5', null, 'B4', null, 'A4', null, 'G4', null, 'F4', null, 'E4', null, 'D4', null, 'C4', null,
+      'B3', null, 'D4', null, 'B3', null, 'E4', null, 'E4', null, null, null, null, null, null, null,
+    ],
+    arp: ['A3', 'C4', 'E4', 'A4', 'F3', 'A3', 'C4', 'F4', 'D3', 'F3', 'A3', 'D4', 'E3', 'Gs3', 'B3', 'E4'],
+    bass: ['A2', null, null, null, 'F2', null, null, null, 'D2', null, null, null, 'E2', null, null, null],
+    drums: ['K', null, null, null, null, null, null, null, 'H', null, null, null, null, null, null, null],
   },
 
   // 2A. 라스트 브레스 Phase 1 — Not A Slacker Anymore (D minor, 136 BPM · 정통 메갈로 A+B절!)
@@ -1235,12 +1364,12 @@ class AuAudioEngine {
       this.compressor.release.value = 0.14;
 
       this.master = this.ctx.createGain();
-      this.master.gain.value = this.muted ? 0 : 0.78;
+      this.master.gain.value = this.muted ? 0 : 0.86;
       this.compressor.connect(this.master);
       this.master.connect(this.ctx.destination);
 
       this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = 0.3;
+      this.bgmGain.gain.value = 0.45;
       this.bgmGain.connect(this.compressor);
 
       this.echoSend = this.ctx.createGain();
@@ -1293,7 +1422,7 @@ class AuAudioEngine {
 
   setMuted(m) {
     this.muted = Boolean(m);
-    if (this.master) this.master.gain.value = this.muted ? 0 : 0.78;
+    if (this.master) this.master.gain.value = this.muted ? 0 : 0.86;
     if (this.customAudioEl) this.customAudioEl.muted = this.muted;
   }
 
@@ -1336,6 +1465,12 @@ class AuAudioEngine {
       hardmode: 'last_breath_p2',
       delta_sans: 'disbelief',
       roaring_knight: 'nightmare',
+      hacker_p2: 'hacker',
+      hacker_p3: 'fatal_error',
+      geno: 'last_breath',
+      dustbelief: 'disbelief_p2',
+      king_multiverse: 'error404',
+      seraphim: 'asriel',
     };
     const theme = AU_THEMES[trackKey] || AU_THEMES[synthAlias[trackKey]] || AU_THEMES.last_breath;
     const key = `${trackKey}_${phase}`;
@@ -1369,7 +1504,7 @@ class AuAudioEngine {
     }
 
     const spb = theme.stepsPerBeat || 4;
-    const bpmBoost = bossId === 'last_breath' || trackKey === 'error_p3' ? 1.0 : phase >= 1 ? 1.1 : 1.0;
+    const bpmBoost = bossId === 'last_breath' || bossId === 'disbelief' || trackKey === 'error_p3' ? 1.0 : phase >= 1 ? 1.1 : 1.0;
     const stepMs = Math.max(65, Math.round(60000 / (theme.bpm * bpmBoost * spb)));
 
     const tick = () => {
@@ -1660,6 +1795,10 @@ class AuAudioEngine {
       asgore: ['Fs4', 'A4', 'Cs5', 'Fs5'],
       mettaton_ex: ['E5', 'G5', 'B5', 'E6'],
       asriel: ['B4', 'Fs5', 'A5', 'B5'],
+      geno: ['D4', 'F4', 'A4', 'Cs5'],
+      dustbelief: ['Gs4', 'B4', 'Ds5', 'Gs5'],
+      king_multiverse: ['C4', 'Eb4', 'G4', 'C5'],
+      seraphim: ['Fs4', 'A4', 'Cs5', 'Fs5'],
     };
     const notes = cues[bossId] || cues.last_breath;
     notes.forEach((n, idx) => {
@@ -1694,10 +1833,63 @@ class AuAudioEngine {
     } else if (name === 'heal') {
       this._tone(523, 0.1, 'triangle', 0.24, this.sfxGain, 880);
     } else if (name === 'blasterCharge') {
-      this._tone(220, 0.26, 'sawtooth', 0.18, this.sfxGain, 760);
+      // Authentic Undertale Gaster Blaster rising turbine charge whine + metallic harmonic lock-on!
+      this._tone(185, 0.34, 'sawtooth', 0.22, this.sfxGain, 1180);
+      this._tone(370, 0.32, 'triangle', 0.16, this.sfxGain, 1580);
+      setTimeout(() => {
+        if (!this.muted && this.ctx) this._tone(1240, 0.12, 'square', 0.14, this.sfxGain, 1680);
+      }, 170);
     } else if (name === 'blasterFire') {
-      this._tone(160, 0.32, 'sawtooth', 0.34, this.sfxGain, 48);
+      // Authentic Undertale Gaster Blaster MASSIVE plasma laser blast (sub-bass punch + sawtooth roar + filtered noise beam)!
+      this._tone(185, 0.44, 'sine', 0.44, this.sfxGain, 34);
+      this._tone(580, 0.38, 'sawtooth', 0.32, this.sfxGain, 72);
+      this._tone(290, 0.40, 'square', 0.22, this.sfxGain, 48);
+      if (this.noiseBuffer) {
+        const now = ctx.currentTime;
+        const src = ctx.createBufferSource();
+        src.buffer = this.noiseBuffer;
+        const bp = ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.setValueAtTime(1400, now);
+        bp.frequency.exponentialRampToValueAtTime(320, now + 0.38);
+        const ng = ctx.createGain();
+        ng.gain.setValueAtTime(0.32, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.40);
+        src.connect(bp);
+        bp.connect(ng);
+        ng.connect(this.sfxGain);
+        src.start(now);
+        src.stop(now + 0.42);
+      }
       this._drumSnare();
+    } else if (name === 'soulShift') {
+      // Classic Undertale soul color-change chime!
+      this._tone(520, 0.09, 'square', 0.18, this.sfxGain, 840);
+      this._tone(1040, 0.13, 'triangle', 0.16, this.sfxGain, 1320);
+    } else if (name === 'boneCast') {
+      // Crisp Undertale bone-summon snap/whoosh!
+      this._tone(320, 0.065, 'square', 0.14, this.sfxGain, 185);
+      this._tone(640, 0.055, 'triangle', 0.11, this.sfxGain, 420);
+    } else if (name === 'knifeSwing') {
+      // Sharp metallic blade slash swish!
+      this._tone(1480, 0.095, 'sawtooth', 0.16, this.sfxGain, 260);
+      this._tone(960, 0.075, 'triangle', 0.12, this.sfxGain, 380);
+    } else if (name === 'brushSplash') {
+      // Ink!Sans Broomie brush flick & ink splat!
+      this._tone(460, 0.085, 'triangle', 0.16, this.sfxGain, 940);
+      this._tone(220, 0.07, 'sine', 0.14, this.sfxGain, 110);
+    } else if (name === 'magicShoot') {
+      // Sparkling star/magic projectile pew!
+      this._tone(740, 0.085, 'triangle', 0.14, this.sfxGain, 1260);
+      this._tone(520, 0.07, 'sine', 0.11, this.sfxGain, 880);
+    } else if (name === 'glitchAttack') {
+      // Error / Hacker digital 8-bit zap!
+      this._tone(1160, 0.055, 'square', 0.15, this.sfxGain, 210);
+      this._tone(340, 0.065, 'sawtooth', 0.12, this.sfxGain, 860);
+    } else if (name === 'heavyChop') {
+      // Heavy axe / trident / scythe / tentacle attack!
+      this._tone(148, 0.13, 'sawtooth', 0.22, this.sfxGain, 44);
+      this._tone(410, 0.09, 'square', 0.14, this.sfxGain, 155);
     } else if (name === 'slam') {
       this._tone(120, 0.2, 'square', 0.32, this.sfxGain, 38);
     } else if (name === 'glitch') {

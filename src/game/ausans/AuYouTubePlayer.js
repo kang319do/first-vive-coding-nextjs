@@ -80,19 +80,69 @@ export default function AuYouTubePlayer({
     }
 
     let cancelled = false;
+    let lastConfirmedPlaying = false;
+    let lastTime = -1;
+    let stallTicks = 0;
     triedFallbackRef.current = false;
     setStatus('loading');
+    callbacksRef.current.onPlayingChange?.(false);
+
+    const setVerifiedPlaying = (val) => {
+      if (lastConfirmedPlaying !== val) {
+        lastConfirmedPlaying = val;
+        callbacksRef.current.onPlayingChange?.(val);
+      }
+    };
+
+    // Heartbeat confirms YouTube is ACTUALLY outputting advancing unmuted audio — otherwise WebAudio synth stays on seamlessly!
+    const audioVerifyInterval = window.setInterval(() => {
+      if (cancelled) return;
+      const p = playerRef.current;
+      if (!p || typeof p.getPlayerState !== 'function') return;
+      try {
+        const st = p.getPlayerState();
+        const ct = typeof p.getCurrentTime === 'function' ? p.getCurrentTime() : 0;
+        const isUnmuted = mutedRef.current || (typeof p.isMuted === 'function' ? !p.isMuted() : true);
+        if (st === 1 && ct > 0.12 && isUnmuted) {
+          if (Math.abs(ct - lastTime) > 0.02) {
+            stallTicks = 0;
+            lastTime = ct;
+            setStatus('playing');
+            setVerifiedPlaying(true);
+          } else {
+            stallTicks += 1;
+            if (stallTicks >= 5) {
+              setVerifiedPlaying(false);
+              callbacksRef.current.onFallbackToSynth?.(trackMetaRef.current.trackKey, 'stalled');
+            }
+          }
+        } else if (st !== 1 && lastConfirmedPlaying) {
+          setVerifiedPlaying(false);
+          callbacksRef.current.onFallbackToSynth?.(trackMetaRef.current.trackKey, 'paused_or_stopped');
+        }
+      } catch { /* ignore */ }
+    }, 450);
+
+    // Unlock YouTube playback on user gesture if browser autoplay blocked the initial iframe playVideo()!
+    const onUserGestureUnlock = () => {
+      if (cancelled || lastConfirmedPlaying) return;
+      const p = playerRef.current;
+      if (!p) return;
+      try {
+        if (!mutedRef.current && typeof p.unMute === 'function') p.unMute();
+        if (typeof p.setVolume === 'function') p.setVolume(76);
+        if (typeof p.playVideo === 'function') p.playVideo();
+      } catch { /* ignore */ }
+    };
+    window.addEventListener('pointerdown', onUserGestureUnlock, { passive: true });
+    window.addEventListener('keydown', onUserGestureUnlock, { passive: true });
 
     const fallbackTimer = window.setTimeout(() => {
       if (cancelled) return;
-      const p = playerRef.current;
-      let st = -1;
-      try { st = p && typeof p.getPlayerState === 'function' ? p.getPlayerState() : -1; } catch { /* ignore */ }
-      if (st !== 1) {
-        // Still not playing (e.g. autoplay blocked or slow network) -> let synth cover seamlessly until YT plays!
+      if (!lastConfirmedPlaying) {
         callbacksRef.current.onFallbackToSynth?.(trackMetaRef.current.trackKey, 'timeout');
       }
-    }, 3200);
+    }, 2200);
 
     loadYouTubeIframeApi()
       .then((YT) => {
@@ -132,9 +182,8 @@ export default function AuYouTubePlayer({
               if (cancelled) return;
               const st = e.data;
               if (st === 1) {
-                // PLAYING — real original OST is streaming!
+                // Verify via heartbeat that currentTime actually advances before muting synth!
                 setStatus('playing');
-                callbacksRef.current.onPlayingChange?.(true);
               } else if (st === 0) {
                 // ENDED — loop seamlessly!
                 try {
@@ -143,6 +192,7 @@ export default function AuYouTubePlayer({
                 } catch { /* ignore */ }
               } else if (st === 2) {
                 setStatus('paused');
+                setVerifiedPlaying(false);
               }
             },
             onError: () => {
@@ -173,6 +223,9 @@ export default function AuYouTubePlayer({
     return () => {
       cancelled = true;
       window.clearTimeout(fallbackTimer);
+      window.clearInterval(audioVerifyInterval);
+      window.removeEventListener('pointerdown', onUserGestureUnlock);
+      window.removeEventListener('keydown', onUserGestureUnlock);
       if (playerRef.current) {
         try { playerRef.current.destroy(); } catch { /* ignore */ }
         playerRef.current = null;
@@ -182,7 +235,7 @@ export default function AuYouTubePlayer({
     };
   }, [active]);
 
-  // Switch track seamlessly when boss or phase changes while active (e.g. Last Breath P1 -> P2 -> P3!)
+  // Switch track seamlessly when boss or phase changes while active (e.g. Last Breath P1->P2->P3 & Disbelief P1->P2->P3->P4!)
   useEffect(() => {
     if (!active || !primaryVid || !playerRef.current) return;
     if (loadedVidRef.current === primaryVid) return;
@@ -191,9 +244,18 @@ export default function AuYouTubePlayer({
     setStatus('loading');
     try {
       if (typeof playerRef.current.loadVideoById === 'function') {
-        playerRef.current.loadVideoById(primaryVid);
+        playerRef.current.loadVideoById({ videoId: primaryVid, startSeconds: 0 });
       }
     } catch { /* ignore */ }
+    const swTimer = window.setTimeout(() => {
+      const p = playerRef.current;
+      let st = -1;
+      try { st = p && typeof p.getPlayerState === 'function' ? p.getPlayerState() : -1; } catch { /* ignore */ }
+      if (st !== 1) {
+        callbacksRef.current.onFallbackToSynth?.(trackMetaRef.current.trackKey, 'phase_switch_timeout');
+      }
+    }, 2800);
+    return () => window.clearTimeout(swTimer);
   }, [active, primaryVid]);
 
   // Sync mute state
@@ -209,6 +271,31 @@ export default function AuYouTubePlayer({
   if (!active || !track) return null;
 
   const isLobby = placement === 'lobby';
+
+  // Completely hidden off-screen audio-only bridge during battle so ZERO YouTube box covers the play screen!
+  if (!isLobby) {
+    return (
+      <div
+        data-testid="ausans-youtube-ost-hidden"
+        aria-hidden="true"
+        tabIndex={-1}
+        inert=""
+        style={{
+          position: 'fixed',
+          left: -9999,
+          top: -9999,
+          width: 200,
+          height: 120,
+          opacity: 0.001,
+          pointerEvents: 'none',
+          overflow: 'hidden',
+          zIndex: -1,
+        }}
+      >
+        <div ref={hostRef} style={{ width: '100%', height: '100%' }} />
+      </div>
+    );
+  }
 
   return (
     <div

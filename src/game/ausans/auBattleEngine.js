@@ -44,24 +44,65 @@ export const ALL_BUTTON_DELETE_IDS = new Set([
   'roaring_knight',
 ]);
 
+// Real YouTube Clear-Video / Official Animation Duration & Pacing Profiles!
+const AU_VIDEO_PACING = {
+  disbelief: { turnBase: 11.5, turnPerPhase: 1.2, introDur: 14.5, phaseCineDur: 7.0, dodges: [4, 4, 5, 2], hpScale: 1.35, videoRef: '20:00' },
+  last_breath: { turnBase: 11.0, turnPerPhase: 1.2, introDur: 10.5, phaseCineDur: 6.5, dodges: [4, 4, 5], hpScale: 1.3, videoRef: '14:00' },
+  bad_time_trio: { turnBase: 10.5, turnPerPhase: 1.5, introDur: 10.0, phaseCineDur: 5.5, surviveTarget: 14, hpScale: 1.2, videoRef: '04:00' },
+  hacker: { turnBase: 11.0, turnPerPhase: 1.2, introDur: 10.0, phaseCineDur: 6.0, dodges: [3, 4, 5], hpScale: 1.35, videoRef: '16:00' },
+  ink: { turnBase: 10.5, turnPerPhase: 1.2, introDur: 9.5, phaseCineDur: 5.5, dodges: [3, 4, 5], hpScale: 1.3, videoRef: '13:00' },
+};
+
+function getVideoPacing(bossId) {
+  return AU_VIDEO_PACING[bossId] || { turnBase: 9.2, turnPerPhase: 1.0, introScale: 1.45, phaseCineDur: 4.5, hpScale: 1.15, videoRef: '05:00' };
+}
+
+function getPhaseDodges(boss, phaseIdx) {
+  const vp = getVideoPacing(boss.id);
+  if (vp.dodges && typeof vp.dodges[phaseIdx] === 'number') return vp.dodges[phaseIdx];
+  return Math.max(0, boss.dodgesPerPhase?.[phaseIdx] ?? 2);
+}
+
+function getPhaseHp(boss, phaseIdx) {
+  const vp = getVideoPacing(boss.id);
+  const raw = boss.hpPerPhase?.[phaseIdx] || 360;
+  return Math.max(240, Math.round(raw * (vp.hpScale || 1.15)));
+}
+
+function getVideoTurnDuration(b) {
+  const vp = getVideoPacing(b.boss.id);
+  return +(vp.turnBase + Math.min(3, b.phase) * vp.turnPerPhase).toFixed(2);
+}
+
 export function createAuBattle(boss) {
-  const items = AU_ITEMS.map((it) => ({ ...it }));
+  // Double healing item stock so full video-length multi-phase fights stay super fair & clearable!
+  const items = AU_ITEMS.map((it) => ({ ...it, count: Math.max(2, (it.count || 1) * 2) }));
   const scene = AU_ENTRANCE_SCENES[boss.id] || {
     stage: 'judgement_hall',
     tag: boss.enName,
     lines: boss.phaseDialog[0] || '',
     dur: 3.4,
   };
+  const vp = getVideoPacing(boss.id);
+  const rawDur = scene.dur || 4.0;
+  const targetIntroDur = vp.introDur || +(rawDur * (vp.introScale || 1.45)).toFixed(2);
+  const beatRatio = targetIntroDur / Math.max(1, rawDur);
+  const scaledBeats = (scene.beats || [{ at: 0, text: scene.lines }]).map((bt) => ({
+    ...bt,
+    at: +(bt.at * beatRatio).toFixed(2),
+  }));
+  const initHp = getPhaseHp(boss, 0);
+  const initDodges = getPhaseDodges(boss, 0);
   return {
     boss,
     phase: 0,
     totalPhases: boss.hpPerPhase.length,
-    bossHp: boss.hpPerPhase[0],
-    bossMaxHp: boss.hpPerPhase[0],
-    dodgesLeft: boss.dodgesPerPhase[0],
-    dodgesMax: boss.dodgesPerPhase[0],
-    playerHp: 92,
-    playerMaxHp: 92,
+    bossHp: initHp,
+    bossMaxHp: initHp,
+    dodgesLeft: initDodges,
+    dodgesMax: initDodges,
+    playerHp: 120,
+    playerMaxHp: 120,
     karma: 0,
     atkBuff: false,
     weakenNext: false,
@@ -73,17 +114,17 @@ export function createAuBattle(boss) {
     speechShown: 0,
     speechVoiceTick: 0,
     nextStateAfterMsg: 'menu',
-    // Authentic Undertale dramatic entrance & phase cinematics!
+    // Authentic Undertale dramatic entrance & phase cinematics (calibrated to real video durations — skippable anytime!)
     blackoutTimer: 0.12,
     flashTimer: 0,
     introCinematic: {
       stage: scene.stage,
       tag: scene.tag,
-      beats: scene.beats || [{ at: 0, text: scene.lines }],
+      beats: scaledBeats,
       beatIdx: 0,
-      lines: (scene.beats && scene.beats[0]?.text) || scene.lines,
+      lines: (scaledBeats[0]?.text) || scene.lines,
       t: 0,
-      dur: scene.dur,
+      dur: targetIntroDur,
       cuePlayed: false,
       impactPlayed: false,
       shownChars: 0,
@@ -94,7 +135,9 @@ export function createAuBattle(boss) {
     buttonBreakCinematic: null, // { t, dur, hitPlayed, shards, mode: 'partial' | 'delete_all' }
     brokenButtons: { fight: false, act: false, item: false, mercy: false },
     buttonsBrokenOnce: false,
-    eCreateLeft: 4,
+    eCreateLeft: boss.id === 'bad_time_trio' ? 14 : 10,
+    bttSurviveTarget: vp.surviveTarget || 14,
+    videoRefLabel: vp.videoRef || '05:00',
     eSparkleTimer: 0,
     // Attack timing bar & authentic Undertale MISS / Guard motion
     barX: 0,
@@ -117,6 +160,15 @@ export function createAuBattle(boss) {
     // Bullet box & Soul
     box: { x: 240, y: 260, w: 320, h: 190 },
     targetBox: null, // { w, h } dynamic smooth lerp target box!
+    boxOffsetX: 0,
+    boxOffsetY: 0,
+    targetBoxOffsetX: 0,
+    targetBoxOffsetY: 0,
+    liveSpeech: '',
+    liveSpeechTimer: 0,
+    liveSpeechShown: 0,
+    weaponSweeps: [], // [{ kind: 'knife'|'broomie'|'cleaver'|'scythe', x1, y1, x2, y2, t, dur, color }]
+    bhSummons: [], // BossHim BH! Ink!Sans live AU Sans portals & sprites rising mid-pattern!
     soul: {
       x: 400,
       y: 355,
@@ -141,6 +193,7 @@ export function createAuBattle(boss) {
     turnTimer: 0,
     turnDuration: 7.5,
     spawnTimer: 0,
+    lastAtkSfxTime: 0,
     patternStep: 0,
     projectiles: [],
     spears: [], // Green-soul 4-direction blue(straight) & yellow(180° reverse) spears!
@@ -234,12 +287,43 @@ export function syncAuBox(b, vw, vh) {
     b.box.h = destH;
   }
 
-  b.box.x = Math.round((vw - b.box.w) / 2) + shiftX;
-  b.box.y = Math.round(Math.max(252, Math.min(vh - b.box.h - 122, vh * 0.47)));
+  const prevBoxX = b.box.x;
+  const prevBoxY = b.box.y;
+
+  if (isCombat) {
+    const destOx = b.targetBoxOffsetX || 0;
+    const destOy = b.targetBoxOffsetY || 0;
+    b.boxOffsetX = Math.abs(destOx - (b.boxOffsetX || 0)) < 0.5 ? destOx : (b.boxOffsetX || 0) + (destOx - (b.boxOffsetX || 0)) * 0.14;
+    b.boxOffsetY = Math.abs(destOy - (b.boxOffsetY || 0)) < 0.5 ? destOy : (b.boxOffsetY || 0) + (destOy - (b.boxOffsetY || 0)) * 0.14;
+  } else {
+    b.boxOffsetX = 0;
+    b.boxOffsetY = 0;
+    b.targetBoxOffsetX = 0;
+    b.targetBoxOffsetY = 0;
+  }
+
+  const maxShiftX = Math.max(0, Math.floor((vw - b.box.w) / 2) - 12);
+  const clampedOx = Math.max(-maxShiftX, Math.min(maxShiftX, Math.round(b.boxOffsetX || 0)));
+  const clampedOy = Math.max(-24, Math.min(24, Math.round(b.boxOffsetY || 0)));
+  b.box.x = Math.round((vw - b.box.w) / 2) + shiftX + clampedOx;
+  b.box.y = Math.round(Math.max(252, Math.min(vh - b.box.h - 122, vh * 0.47))) + clampedOy;
+
+  // Carry the soul smoothly with a physically moving battle box (Disbelief P2 / Bad Time Trio / Ink!)
+  if (isCombat && (b.targetBoxOffsetX || b.targetBoxOffsetY)) {
+    const dxBox = b.box.x - prevBoxX;
+    const dyBox = b.box.y - prevBoxY;
+    if (Math.abs(dxBox) < 28 && Math.abs(dyBox) < 28) {
+      b.soul.x += dxBox;
+      b.soul.y += dyBox;
+    }
+  }
 
   if (isCombat && b.soul.mode === 'green') {
-    b.soul.x = b.box.x + b.box.w / 2;
-    b.soul.y = b.box.y + b.box.h / 2;
+    // Smoothly glide soul toward box center when shifting into Green Shield mode (NO jarring teleport!)
+    const gx = b.box.x + b.box.w / 2;
+    const gy = b.box.y + b.box.h / 2;
+    b.soul.x = Math.abs(gx - b.soul.x) < 0.8 ? gx : b.soul.x + (gx - b.soul.x) * 0.22;
+    b.soul.y = Math.abs(gy - b.soul.y) < 0.8 ? gy : b.soul.y + (gy - b.soul.y) * 0.22;
   } else {
     b.soul.x = Math.max(b.box.x + 11, Math.min(b.box.x + b.box.w - 11, b.soul.x));
     b.soul.y = Math.max(b.box.y + 11, Math.min(b.box.y + b.box.h - 11, b.soul.y));
@@ -256,12 +340,22 @@ export function startAuAttackBar(b) {
 export function createAuEmergencyAttack(b) {
   if (!b || b.state !== 'menu') return false;
   if (!b.brokenButtons?.fight) return false;
+  // Bad Time Trio: player CANNOT attack at all — pure dodge + [E] heal survival until Trio drops their guard!
+  if (b.boss.id === 'bad_time_trio') return false;
   auAudio.sfx('createItem');
   b.eSparkleTimer = 0.72;
   b.flashTimer = 0.14;
   b.speech = '뭐?! 삭제한 [FIGHT] 버튼을\n결의의 힘으로 다시 만들어냈다고?!';
   b.speechShown = 0;
   startAuAttackBar(b);
+  return true;
+}
+
+export function continueAuSurvivalTurn(b) {
+  if (!b || b.state !== 'menu') return false;
+  if (b.boss.id !== 'bad_time_trio') return false;
+  auAudio.sfx('menuSelect');
+  startAuEnemyTurn(b);
   return true;
 }
 
@@ -348,7 +442,7 @@ export function triggerAuAttackHit(b) {
       disbelief: b.dodgesLeft === 0 ? '크윽... 정말 강해졌구나...\n그래도 난 물러서지 않아!' : '그 정도 공격은\n뼈 창으로 막아낼 수 있어!',
       last_breath: b.dodgesLeft === 0 ? '후우... 뼈에 금이 갔네...\n하지만 아직 안 끝났어.' : '어라? 그냥 가만히 서서\n맞아 줄 거라고 생각했어?',
       bad_time_trio: b.dodgesLeft === 0 ? '셋을 상대로 여기까지 버티다니...\n꽤 대단한 녀석이군.' : '헤헤, 느려! 셋의 눈을\n피할 순 없을걸?',
-      ink: b.dodgesLeft === 0 ? '우와, 붓이 조금 밀렸어!\n진짜 실력자인걸?!' : '오호! 내 브루미는\n그렇게 쉽게 안 뚫린다고!!',
+      ink: '',
       fresh: b.dodgesLeft === 0 ? 'Whoa 브로! 꽤 날카로운데?!' : 'Yo 브로! 완전 느렸다고!\n좀 더 RADICAL하게 와봐!',
       dusttrust: b.dodgesLeft === 0 ? '크윽... 꽤 끈질기군...\n이 쌍검은 안 부러진다!!' : '하하하! 내 보라빛 쌍검을\n뚫을 수 있을 것 같아?!',
       dustdust: b.dodgesLeft === 0 ? '...좀 더 많은 LV가 필요해.' : '헛수고야... 네 움직임은\n전부 읽고 있으니까.',
@@ -370,11 +464,13 @@ export function triggerAuAttackHit(b) {
       satsujinki: b.dodgesLeft === 0 ? '크하학... 피가 끓어오른다!! 더 와라!!' : '도끼·단검·낫 네 팔을\n뚫을 수 있을 것 같아?!',
       transcend: b.dodgesLeft === 0 ? '...불안정한 코어에 충격이 감지됐다.' : '[TRANSCEND]\n하위 차원의 참격 따윈 닿지 않는다.',
     };
-    b.speech = canonicalDodgeMap[b.boss.id] || (isGuard
-      ? '그 정도 공격은\n가볍게 막아내지!!'
-      : '어라? 그냥 가만히 서서\n맞아 줄 거라고 생각했어?');
+    b.speech = Object.prototype.hasOwnProperty.call(canonicalDodgeMap, b.boss.id)
+      ? canonicalDodgeMap[b.boss.id]
+      : '';
     b.speechShown = 0;
-    b.message = isGuard
+    b.message = b.boss.id === 'ink'
+      ? '* 공격이 허공에서 조용히 빗나갔다. 다음 움직임의 틈을 지켜봐야 할 것 같다.'
+      : isGuard
       ? `* GUARD! ${b.boss.name}이(가) 무기로 공격을 막아냈다! (남은 가드: ${b.dodgesLeft}회)`
       : `* MISS! ${b.boss.name}이(가) 공격을 가볍게 회피했다! (남은 회피: ${b.dodgesLeft}회)`;
     b.state = 'message';
@@ -382,7 +478,7 @@ export function triggerAuAttackHit(b) {
     return;
   }
 
-  const baseDmg = Math.round((185 + accuracy * 205) * (b.atkBuff ? 1.45 : 1.0));
+  const baseDmg = Math.round((155 + accuracy * 165) * (b.atkBuff ? 1.45 : 1.0));
   b.atkBuff = false;
   b.bossHp = Math.max(0, b.bossHp - baseDmg);
   b.hurtFlash = 0.45;
@@ -393,12 +489,12 @@ export function triggerAuAttackHit(b) {
   if (b.bossHp <= 0) {
     if (b.phase + 1 < b.totalPhases) {
       b.phase += 1;
-      b.bossMaxHp = b.boss.hpPerPhase[b.phase];
+      b.bossMaxHp = getPhaseHp(b.boss, b.phase);
       b.bossHp = b.bossMaxHp;
-      b.dodgesMax = b.boss.dodgesPerPhase[b.phase];
+      b.dodgesMax = getPhaseDodges(b.boss, b.phase);
       b.dodgesLeft = b.dodgesMax;
-      // Phase-clear breather: restore +25 HP & cleanse Karma so multi-phase fights stay fair!
-      b.playerHp = Math.min(b.playerMaxHp, b.playerHp + 25);
+      // Phase-clear breather: generous +55 HP & full Karma cleanse so full video-length multi-phase fights stay fun & clearable!
+      b.playerHp = Math.min(b.playerMaxHp, b.playerHp + 55);
       b.karma = 0;
       b.screenShake = 20;
       b.flashTimer = 0.25;
@@ -412,12 +508,14 @@ export function triggerAuAttackHit(b) {
         cineMode = 'ulb_p25_gaster_block';
         b.pendingPhase3ButtonBreak = !b.buttonsBrokenOnce;
       }
-      b.phaseCinematic = { text: cineText, timer: cineMode ? 3.5 : 2.8, maxTimer: cineMode ? 3.5 : 2.8, stage, mode: cineMode };
+      const vp = getVideoPacing(b.boss.id);
+      const cineDur = cineMode ? (vp.phaseCineDur || 6.2) : Math.max(4.5, (vp.phaseCineDur || 4.8) - 0.8);
+      b.phaseCinematic = { text: cineText, timer: cineDur, maxTimer: cineDur, stage, mode: cineMode };
       auAudio.sfx('phase');
       auAudio.playTheme(b.boss.id, b.phase);
       b.speech = b.boss.phaseDialog[b.phase] || '아직 끝나지 않았어!!';
       b.speechShown = 0;
-      b.message = `* ⚡ PHASE ${b.phase + 1} 각성!! (결의가 타올라 HP +25 회복 & 업보 정화!)`;
+      b.message = `* ⚡ PHASE ${b.phase + 1} 각성!! (결의가 타올라 HP +45 회복 & 업보 정화!)`;
       b.state = 'message';
       b.nextStateAfterMsg = 'enemyTurn';
       return;
@@ -445,8 +543,10 @@ export function triggerAuAttackHit(b) {
     return;
   }
 
-  b.message = `* 명중!! ${b.boss.name}에게 ${baseDmg} 데미지!!`;
-  b.speech = b.boss.quips[b.turnCount % b.boss.quips.length];
+  b.message = b.boss.id === 'ink'
+    ? b.boss.quips[b.turnCount % b.boss.quips.length]
+    : `* 명중!! ${b.boss.name}에게 ${baseDmg} 데미지!!`;
+  b.speech = '';
   b.speechShown = 0;
   b.state = 'message';
   b.nextStateAfterMsg = 'enemyTurn';
@@ -490,15 +590,21 @@ export function createAuEmergencyItem(b) {
   if (!b.brokenButtons?.item && !b.brokenButtons?.act) return false;
   if (b.eCreateLeft <= 0) return false;
   b.eCreateLeft -= 1;
-  const heal = 38;
+  const heal = 52;
   b.playerHp = Math.min(b.playerMaxHp, b.playerHp + heal);
   b.karma = 0;
   b.eSparkleTimer = 0.85;
   b.flashTimer = 0.10;
   auAudio.sfx('createItem');
-  b.speech = '뭐?! 버튼이 부서졌는데\n직접 아이템을 만들어낸다고?!';
-  b.speechShown = 0;
-  b.message = `* ✨ [E] 결의의 힘으로 [결의의 조각]을 만들어 먹었다! HP가 ${heal} 회복되었다! (남은 생성: ${b.eCreateLeft}회)`;
+  if (b.boss.id === 'bad_time_trio') {
+    b.speech = '파피루스: "후우~ 버튼도 없는데\n회복까지 하면서 버티네? 꽤 질겨."';
+    b.speechShown = 0;
+    b.message = `* ✨ [E] 피하면서 결의의 힘으로 체력을 +${heal} 회복했다! (생존 ${b.turnCount}/${b.bttSurviveTarget || 6}턴 · 남은 회복 ${b.eCreateLeft}회)`;
+  } else {
+    b.speech = '뭐?! 버튼이 부서졌는데\n직접 아이템을 만들어낸다고?!';
+    b.speechShown = 0;
+    b.message = `* ✨ [E] 결의의 힘으로 [결의의 조각]을 만들어 먹었다! HP가 ${heal} 회복되었다! (남은 생성: ${b.eCreateLeft}회)`;
+  }
   b.state = 'message';
   b.nextStateAfterMsg = 'enemyTurn';
   return true;
@@ -555,6 +661,15 @@ export function startAuEnemyTurn(b) {
   b.screenAngle = 0;
   b.targetScreenAngle = 0;
   b.targetBox = null;
+  b.boxOffsetX = 0;
+  b.boxOffsetY = 0;
+  b.targetBoxOffsetX = 0;
+  b.targetBoxOffsetY = 0;
+  b.liveSpeech = '';
+  b.liveSpeechTimer = 0;
+  b.liveSpeechShown = 0;
+  b.weaponSweeps = [];
+  b.bhSummons = [];
   b.patternTimer = 0;
   b.timeline = null;
   b.timelineIdx = 0;
@@ -579,6 +694,7 @@ export function startAuEnemyTurn(b) {
   b.trioFocus = null;
   b.trioFocusTimer = 0;
   b.spawnTimer = 0.2;
+  b.lastAtkSfxTime = 0;
   b.patternStep = 0;
 
   const list =
@@ -591,13 +707,10 @@ export function startAuEnemyTurn(b) {
       : b.boss.patternsP1;
   const pat = list[(b.turnCount - 1) % list.length];
   b.patternId = pat;
-  const isInkExtreme = b.boss.id === 'ink';
-  b.turnDuration = isInkExtreme
-    ? (b.phase >= 2 ? 10.2 : b.phase >= 1 ? 9.2 : 8.2)
-    : (b.phase >= 2 ? 7.4 : b.phase >= 1 ? 6.6 : 5.8);
+  b.turnDuration = getVideoTurnDuration(b);
   b.turnTimer = b.turnDuration;
 
-  // Timeline-driven pattern initializer (Disbelief Phase 1~4 & Last Breath Phase 1~3!)
+  // Timeline-driven pattern initializer (Disbelief Phase 1~4, Last Breath Phase 1~3, Bad Time Trio, BH Ink, Hacker VHS, etc.!)
   if (initTimelinePattern(b, pat)) {
     return;
   }
@@ -618,20 +731,20 @@ export function startAuEnemyTurn(b) {
     pat === 'agem_dual_voltage' ||
     pat === 'disbelief_spin_spear' ||
     pat === 'asgore_trident_fire';
-  b.soul.mode = isBluePattern ? 'blue' : isOrangePattern ? 'orange' : 'red';
+  const prevSoulMode = b.soul.mode;
+  const nextSoulMode = isBluePattern ? 'blue' : isOrangePattern ? 'orange' : 'red';
+  b.soul.mode = nextSoulMode;
   b.soul.gravDir = 'down';
   b.soul.orangeDirX = 1;
   b.soul.orangeDirY = 0;
   b.soul.orangeTrail = [];
+  // Keep soul centered smoothly without snapping straight to floor — let gravity pull naturally!
   b.soul.x = b.box.x + b.box.w / 2;
-  b.soul.y = (pat === 'platform_bone_zone' || pat === 'btt_bidirectional_platforms')
-    ? b.box.y + b.box.h - 68
-    : isBluePattern
-    ? b.box.y + b.box.h - 18
-    : b.box.y + b.box.h / 2;
+  b.soul.y = b.box.y + b.box.h / 2;
   b.soul.vx = 0;
-  b.soul.vy = 0;
-  b.soul.onGround = isBluePattern && pat !== 'platform_bone_zone' && pat !== 'btt_bidirectional_platforms';
+  b.soul.vy = (pat === 'platform_bone_zone' || pat === 'btt_bidirectional_platforms') ? -140 : 0;
+  b.soul.onGround = false;
+  if (prevSoulMode !== nextSoulMode) auAudio.sfx('soulShift');
 
   if (pat === 'platform_bone_zone' || pat === 'btt_bidirectional_platforms') {
     const { x, y, w, h } = b.box;
@@ -720,11 +833,21 @@ export function startAuEnemyTurn(b) {
   }
 }
 
-function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', width = 34, charge = 0.5, rule = 'normal') {
+function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', width = 34, charge = 0.5, rule = 'normal', hesitate = false) {
   auAudio.sfx('blasterCharge');
   b.attackPulse = Math.max(b.attackPulse || 0, 0.22);
-  // Blistering fast Undertale Gaster Blaster swoop-in spin + rapid charge + high-speed recoil kickback!
-  const fastCharge = Math.max(0.32, Math.min(0.46, charge * 0.72));
+  // Universal Anti-Undodgeable Gaster Blaster Guardrail:
+  // Always >= 0.80s readable charge (>= 1.05s for Ink), capped beam width, and auto-stagger if simultaneous overlapping beams would trap the soul!
+  const isInk = b.boss.id === 'ink';
+  let fastCharge = hesitate
+    ? Math.max(0.95, charge)
+    : isInk
+    ? Math.max(1.05, Math.min(1.40, charge * 1.9))
+    : Math.max(0.80, Math.min(1.08, charge * 1.48));
+  if (!hesitate && b.blasters.length >= 2) {
+    const nearCount = b.blasters.filter((ob) => !ob.fired && Math.abs(ob.charge - fastCharge) < 0.24).length;
+    if (nearCount >= 2) fastCharge += 0.28;
+  }
   const spinDir = (b.blasters.length % 2 === 0 ? 1 : -1);
   b.blasters.push({
     x,
@@ -737,22 +860,68 @@ function addBlaster(b, x, y, angle, color = '#ffffff', beamColor = '#38bdf8', wi
     targetAngle: angle,
     startAngle: angle + spinDir * 1.45,
     enterT: 0,
-    enterDur: 0.16,
+    enterDur: isInk ? 0.30 : 0.18,
     recoil: 0,
+    recoilSpd: isInk ? 300 : 480,
     color,
     beamColor,
     rule,
-    width: Math.max(24, Math.round(width * 0.92)),
+    hesitate,
+    cancelFade: 0,
+    width: Math.min(32, Math.max(22, Math.round(width * 0.86))),
     charge: fastCharge,
     maxCharge: fastCharge,
-    fire: 0.26,
-    maxFire: 0.26,
+    fire: hesitate ? 0 : 0.24,
+    maxFire: 0.24,
     fired: false,
   });
 }
 
+const BOSS_ATK_SFX_MAP = {
+  ink: 'brushSplash',
+  error: 'glitchAttack',
+  fatal_error: 'glitchAttack',
+  hacker: 'glitchAttack',
+  error404: 'glitchAttack',
+  dusttrust: 'knifeSwing',
+  cross: 'knifeSwing',
+  killer: 'knifeSwing',
+  satsujinki: 'knifeSwing',
+  roaring_knight: 'knifeSwing',
+  jevil: 'knifeSwing',
+  horror: 'heavyChop',
+  asgore: 'heavyChop',
+  undyne_undying: 'heavyChop',
+  reaper: 'heavyChop',
+  nightmare: 'heavyChop',
+  dream: 'magicShoot',
+  asriel: 'magicShoot',
+  swap: 'magicShoot',
+  fresh: 'magicShoot',
+  mettaton_ex: 'magicShoot',
+  transcend: 'magicShoot',
+  omni: 'magicShoot',
+  alpha: 'magicShoot',
+  spamton_neo: 'magicShoot',
+  green_sans: 'magicShoot',
+  geno: 'glitchAttack',
+  dustbelief: 'heavyChop',
+  king_multiverse: 'magicShoot',
+  seraphim: 'magicShoot',
+};
+
+function playBossAttackSfx(b, overrideKind = null) {
+  const now = b.time || 0;
+  if (now - (b.lastAtkSfxTime || 0) < 0.095) return;
+  b.lastAtkSfxTime = now;
+  const kind = overrideKind || BOSS_ATK_SFX_MAP[b.boss?.id] || 'boneCast';
+  auAudio.sfx(kind);
+}
+
 function addSlashBeam(b, x1, y1, x2, y2, color = '#ef4444', width = 16) {
-  auAudio.sfx('glitch');
+  const bid = b.boss?.id;
+  const isGlitch = bid === 'error' || bid === 'fatal_error' || bid === 'hacker' || bid === 'error404';
+  playBossAttackSfx(b, isGlitch ? 'glitchAttack' : 'knifeSwing');
   b.attackPulse = Math.max(b.attackPulse || 0, 0.22);
   b.slashes.push({
     x1,
@@ -760,13 +929,14 @@ function addSlashBeam(b, x1, y1, x2, y2, color = '#ef4444', width = 16) {
     x2,
     y2,
     color,
-    width: Math.max(10, Math.round(width * 0.85)),
-    warn: 0.58,
-    active: 0.22,
+    width: Math.min(14, Math.max(9, Math.round(width * 0.8))),
+    warn: 0.78,
+    active: 0.20,
   });
 }
 
 function addGreenSpear(b, dir, speed = 155, reverse = false) {
+  playBossAttackSfx(b, 'magicShoot');
   b.spears.push({
     dir,
     activeDir: dir,
@@ -779,8 +949,10 @@ function addGreenSpear(b, dir, speed = 155, reverse = false) {
   });
 }
 
-function triggerGravitySlam(b, side, warnDur = 0.54, thickRatio = 0.26) {
+function triggerGravitySlam(b, side, warnDur = 0.78, thickRatio = 0.22) {
   const { w, h } = b.box;
+  const safeWarn = Math.max(0.78, warnDur);
+  const safeThick = Math.min(0.22, thickRatio);
   b.soul.mode = 'blue';
   b.soul.gravDir = side;
   b.soul.onGround = false;
@@ -795,9 +967,9 @@ function triggerGravitySlam(b, side, warnDur = 0.54, thickRatio = 0.26) {
   auAudio.sfx('slam');
   b.wallWarnings.push({
     side,
-    warn: warnDur,
-    active: 0.30,
-    thickness: side === 'down' || side === 'up' ? Math.round(h * thickRatio) : Math.round(w * thickRatio),
+    warn: safeWarn,
+    active: 0.28,
+    thickness: side === 'down' || side === 'up' ? Math.round(h * safeThick) : Math.round(w * safeThick),
   });
 }
 
@@ -809,14 +981,22 @@ function initTimelinePattern(b, pat) {
   const q = [];
   const add = (at, fn) => q.push({ at, fn });
   const setSoul = (mode, grav = 'down') => {
+    const modeChanged = b.soul.mode !== mode;
     b.soul.mode = mode;
     b.soul.gravDir = grav;
-    b.soul.vx = 0;
-    b.soul.vy = 0;
-    b.soul.x = b.box.x + b.box.w / 2;
-    b.soul.y = mode === 'blue' ? b.box.y + b.box.h - 18 : b.box.y + b.box.h / 2;
-    b.soul.onGround = mode === 'blue';
+    // NEVER teleport soul position when switching soul color/mode — keep smooth continuous motion!
+    b.soul.x = Math.max(b.box.x + 11, Math.min(b.box.x + b.box.w - 11, b.soul.x));
+    b.soul.y = Math.max(b.box.y + 11, Math.min(b.box.y + b.box.h - 11, b.soul.y));
+    if (mode === 'blue') {
+      const floorY = b.box.y + b.box.h - 11;
+      b.soul.onGround = grav === 'down' && b.soul.y >= floorY - 2;
+    } else {
+      b.soul.vx = 0;
+      b.soul.vy = 0;
+      b.soul.onGround = false;
+    }
     if (mode === 'green') b.soul.shieldDir = 'up';
+    if (modeChanged) auAudio.sfx('soulShift');
   };
   const spawnTallBone = (fromLeft, rule, speed = 225) => {
     const { x, y, w, h } = b.box;
@@ -832,14 +1012,15 @@ function initTimelinePattern(b, pat) {
       rule,
     });
   };
-  const spawnFloorBone = (fromLeft, bh = 40, speed = 240, col = '#ffffff', rule = 'normal') => {
+  const spawnFloorBone = (fromLeft, bh = 38, speed = 230, col = '#ffffff', rule = 'normal') => {
     const { x, y, w, h } = b.box;
+    const safeBh = Math.min(40, bh);
     b.projectiles.push({
       kind: 'bone',
       x: fromLeft ? x - 14 : x + w + 14,
-      y: y + h - bh,
+      y: y + h - safeBh,
       w: 14,
-      h: bh,
+      h: safeBh,
       vx: (fromLeft ? 1 : -1) * speed,
       vy: 0,
       color: col,
@@ -868,74 +1049,104 @@ function initTimelinePattern(b, pat) {
     b.phantomActive = who;
     b.phantomTimer = dur;
   };
+  const sayLive = (text, dur = 2.1) => {
+    b.liveSpeech = text;
+    b.liveSpeechTimer = dur;
+    b.liveSpeechShown = 0;
+  };
+  const addSweep = (kind, x1, y1, x2, y2, color = '#ef4444', dur = 0.42) => {
+    b.weaponSweeps.push({ kind, x1, y1, x2, y2, color, t: 0, dur });
+  };
+  const summonBH = (id, name, side = 1, accent = '#eab308', dur = 2.2, phase = 0) => {
+    auAudio.sfx('slam');
+    b.bhSummons.push({ id, name, side, accent, t: 0, dur, phase });
+  };
+  const spawnSineBonePair = (fromLeft, gapCenterFrac, gapH = 84, speed = 235, col = '#ffffff') => {
+    const { x, y, w, h } = b.box;
+    const safeGap = Math.max(84, gapH);
+    const gapY = y + Math.max(18, Math.min(h - safeGap - 18, Math.round(h * gapCenterFrac - safeGap / 2)));
+    const topH = Math.max(10, gapY - y);
+    const botY = gapY + safeGap;
+    const botH = Math.max(10, y + h - botY);
+    const ox = fromLeft ? x - 14 : x + w + 14;
+    const vx = (fromLeft ? 1 : -1) * speed;
+    b.projectiles.push({ kind: 'bone', x: ox, y, w: 13, h: topH, vx, vy: 0, color: col, rule: 'normal' });
+    b.projectiles.push({ kind: 'bone', x: ox, y: botY, w: 13, h: botH, vx, vy: 0, color: col, rule: 'normal' });
+  };
 
   if (pat === 'disbelief_p1_block_opener') {
-    // FlamesAtGames Disbelief Phase 1 Authentic Opener:
-    // Blue Soul Slam -> Rising White Bone Staircase -> Sweeping Blue/Orange Walls -> Hesitant Blaster Cancel ("이건 너무 과해!") -> Rotating Bone Cross + Spinning Bones!
-    b.targetBox = { w: 400, h: 175 };
-    b.turnDuration = 6.8;
-    b.turnTimer = 6.8;
+    // FlamesAtGames Disbelief Phase 1 Authentic Opener (두델파 한글번역 고증!):
+    // Blue Soul Slam -> Sine-Wave Bone Corridor -> Orange/Blue Wall Checks -> REAL Hesitant Gaster Blaster trembles & cancels ("...아니! 블래스터는 너무 과해!") -> Rotating Bone Cross!
+    b.targetBox = { w: 410, h: 175 };
+    b.turnDuration = 7.2;
+    b.turnTimer = 7.2;
     setSoul('blue', 'down');
     add(0.08, () => {
+      sayLive('정말 미안해...\n난 널 다치게 하고 싶지 않아...', 2.4);
       b.staffSwing = 0.36;
       triggerGravitySlam(b, 'down', 0.56, 0.24);
     });
-    // Classic upgraded Papyrus bone staircase hurdles (short -> tall -> short) + Blue/Orange wall checks!
-    const heights = [30, 44, 58, 44, 30];
-    heights.forEach((bh, i) => {
-      add(0.95 + i * 0.38, () => {
-        b.staffSwing = 0.24;
-        spawnFloorBone(false, bh, 245, '#ffffff', 'normal');
+    // Authentic Undertale rising & falling paired sine-wave bone corridor!
+    for (let i = 0; i < 6; i++) {
+      add(0.88 + i * 0.32, () => {
+        b.staffSwing = 0.2;
+        const frac = 0.52 + Math.sin(i * 0.95) * 0.22;
+        spawnSineBonePair(false, frac, 76, 245, '#ffffff');
       });
+    }
+    add(2.85, () => {
+      setSoul('red');
+      sayLive('주황 뼈는 움직이고,\n파란 뼈에선 멈춰, 인간!', 1.8);
+      spawnTallBone(true, 'orange', 235);
+      b.staffSwing = 0.3;
     });
-    add(2.85, () => { setSoul('red'); spawnTallBone(true, 'orange', 235); b.staffSwing = 0.3; });
     add(3.45, () => { spawnTallBone(false, 'blue', 235); b.staffSwing = 0.3; });
-    // Iconic FlamesAtGames P1 Hesitant Gaster Blaster ("...아니, 이건 너무 과해!") -> switches to Spinning Bone Cross!
-    add(4.0, () => {
+    // ICONIC FlamesAtGames P1 REAL HESITANT GASTER BLASTER -> swoops in, trembles, cancels & dissolves WITHOUT firing!
+    add(4.05, () => {
       const { x, y, w } = b.box;
-      b.activeVial = { id: 'HESITATE', color: '#fb923c', label: '🦴 파피루스: "...아니, 블래스터는 너무 과해! 뼈로 승부하겠다!"' };
+      addBlaster(b, x + w * 0.5, y - 42, Math.PI / 2, '#ffffff', '#fb923c', 40, 1.05, 'normal', true);
+      sayLive('...아니! 블래스터는 너무 과해!\n내 방식대로 승부하겠다!', 2.6);
+      b.activeVial = { id: 'HESITATE', color: '#fb923c', label: '🦴 파피루스가 가스터 블래스터를 주저하며 취소했다!!' };
+    });
+    add(5.05, () => {
+      const { x, y, w } = b.box;
       b.spinWheel = { angle: 0, speed: 1.65, radius: Math.min(b.box.w, b.box.h) * 0.42 };
-      // 4 real spinning bones from top corners!
       for (let k = -1; k <= 1; k++) {
         const a = Math.PI / 2 + k * 0.42;
         spawnRotBone(x + w * 0.25, y - 12, Math.cos(a) * 185, Math.sin(a) * 185, 32, '#fb923c', 'orange', 9);
         spawnRotBone(x + w * 0.75, y - 12, Math.cos(a) * 185, Math.sin(a) * 185, 32, '#38bdf8', 'blue', -9);
       }
     });
-    add(5.2, () => {
-      spawnTallBone(true, 'orange', 240);
-      spawnTallBone(false, 'blue', 240);
-    });
   } else if (pat === 'disbelief_p1_color_corridor') {
-    // Undulating Sine-Wave White Bone Hurdles + Tall Blue/Orange Checks + Horizontal Bone-Staff Thrusts!
-    b.targetBox = { w: 430, h: 165 };
-    b.turnDuration = 6.4;
-    b.turnTimer = 6.4;
+    // Undulating Paired Sine-Wave Bone Corridor + Tall Blue/Orange Checks + Live Speech!
+    b.targetBox = { w: 430, h: 170 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
     setSoul('blue', 'down');
+    add(0.08, () => sayLive('난 이게 네 마지막 퍼즐이\n되길 원하지 않았어...', 2.6));
     for (let i = 0; i < 12; i++) {
-      add(0.2 + i * 0.44, () => {
+      add(0.25 + i * 0.44, () => {
         b.staffSwing = 0.22;
         if (i % 4 === 3) {
           const isOrange = i % 8 === 3;
           spawnTallBone(false, isOrange ? 'orange' : 'blue', 245);
         } else {
-          const bh = 28 + Math.round((Math.sin(i * 0.9) + 1) * 17);
-          spawnFloorBone(false, bh, 255, '#ffffff', 'normal');
+          const frac = 0.56 + Math.sin(i * 0.85) * 0.22;
+          spawnSineBonePair(false, frac, 74, 250, '#ffffff');
         }
-        if (i === 4 || i === 9) {
-          // Horizontal Bone-Staff Spear slicing upper corridor!
-          const { x, y, w } = b.box;
-          addSlashBeam(b, x - 6, y + 36, x + w + 6, y + 36, '#fb923c', 14);
+        if (i === 5) {
+          sayLive('모두에게는 두 번째 기회가\n주어져야 해... 샌즈에게도.', 2.4);
         }
       });
     }
   } else if (pat === 'disbelief_p1_cross_blaster') {
-    // Rotating Bone Cross + Real Spinning Pixel Bones (NO orbs!) + Orange/Blue Sweeping Blasters!
-    b.targetBox = { w: 250, h: 220 };
-    b.turnDuration = 6.4;
-    b.turnTimer = 6.4;
+    // Rotating Bone Cross + Real Spinning Pixel Bones + Hesitant Blaster -> Orange/Blue Follow-Up!
+    b.targetBox = { w: 260, h: 220 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
     setSoul('red');
-    add(0.15, () => {
+    add(0.1, () => {
+      sayLive('샌즈가 여기에 있었다면\n뭐라고 했을까...', 2.5);
       b.spinWheel = { angle: 0, speed: 1.5, radius: Math.min(b.box.w, b.box.h) * 0.36 };
     });
     const fireCornerBones = (offset) => {
@@ -946,57 +1157,62 @@ function initTimelinePattern(b, pat) {
         spawnRotBone(ox, oy, Math.cos(ang) * 205, Math.sin(ang) * 205, 34, idx % 2 === 0 ? '#fb923c' : '#ffffff', 'normal', idx % 2 === 0 ? 10 : -10);
       });
     };
-    add(0.4, () => {
+    add(0.6, () => {
       const { x, y, w, h } = b.box;
-      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.56);
-      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#fb923c', 28, 0.56);
+      addBlaster(b, x - 34, y - 34, Math.atan2(h, w), '#ffffff', '#fb923c', 30, 0.95, 'normal', true);
+      addBlaster(b, x + w + 34, y - 34, Math.atan2(h, -w), '#ffffff', '#fb923c', 30, 0.95, 'normal', true);
     });
-    add(1.4, () => fireCornerBones(0));
-    add(2.4, () => {
+    add(1.6, () => fireCornerBones(0));
+    add(2.5, () => {
+      sayLive('그래도... 멈출 순 없어!!', 2.2);
       const { x, y, w, h } = b.box;
-      addBlaster(b, x + w / 2, y - 36, Math.PI / 2, '#ffffff', '#38bdf8', 28, 0.56);
-      addBlaster(b, x - 36, y + h / 2, 0, '#ffffff', '#38bdf8', 28, 0.56);
+      addBlaster(b, x + w / 2, y - 36, Math.PI / 2, '#ffffff', '#38bdf8', 28, 0.56, 'blue');
+      addBlaster(b, x - 36, y + h / 2, 0, '#ffffff', '#fb923c', 28, 0.56, 'orange');
     });
-    add(3.4, () => fireCornerBones(0.12));
-    add(4.5, () => {
+    add(3.5, () => fireCornerBones(0.12));
+    add(4.6, () => {
       const { x, y, w, h } = b.box;
-      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.52);
-      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#38bdf8', 28, 0.52);
+      addBlaster(b, x - 32, y - 32, Math.atan2(h, w), '#ffffff', '#fb923c', 28, 0.52, 'orange');
+      addBlaster(b, x + w + 32, y - 32, Math.atan2(h, -w), '#ffffff', '#38bdf8', 28, 0.52, 'blue');
     });
   } else if (pat === 'disbelief_p2_broken_barrage') {
-    // Phase 2 (Megalo Strike Back): Broken Twin Spinning Bones hurled from all 4 sides + Shrinking Box + Orange/Blue Slashes!
-    b.targetBox = { w: 235, h: 220 };
+    // Phase 2 (Megalo Strike Back): Box physically shifts Left <-> Right + Real Unhesitating Orange/White Blasters + Broken Spinning Bones!
+    b.targetBox = { w: 245, h: 215 };
     b.turnDuration = 6.8;
     b.turnTimer = 6.8;
     setSoul('red');
-    b.activeVial = { id: 'BROKEN_BONES', color: '#fb923c', label: '⚔️ [PHASE 2] 부러진 쌍뼈 폭풍 & 박스 축소!!' };
-    for (let i = 0; i < 18; i++) {
-      add(0.2 + i * 0.30, () => {
-        if (i === 6) b.targetBox = { w: 205, h: 200 };
-        if (i === 12) b.targetBox = { w: 186, h: 186 };
+    add(0.08, () => sayLive('이제 끝이야.\n더 이상의 게임도,\n퍼즐도 없어!!', 2.6));
+    b.activeVial = { id: 'BROKEN_BONES', color: '#fb923c', label: '⚔️ [PHASE 2: MEGALO STRIKE BACK] 박스 이동 & 부러진 쌍뼈 폭풍!!' };
+    add(1.2, () => { b.targetBoxOffsetX = -62; b.targetBox = { w: 215, h: 200 }; });
+    add(2.8, () => { b.targetBoxOffsetX = 62; b.targetBox = { w: 200, h: 195 }; });
+    add(4.4, () => { b.targetBoxOffsetX = 0; b.targetBox = { w: 235, h: 205 }; });
+    for (let i = 0; i < 16; i++) {
+      add(0.2 + i * 0.34, () => {
         const { x, y, w, h } = b.box;
         const side = i % 4;
         const ox = side === 0 ? x - 14 : side === 1 ? x + w + 14 : x + 16 + ((i * 53) % Math.max(20, w - 32));
         const oy = side === 2 ? y - 14 : side === 3 ? y + h + 14 : y + 16 + ((i * 41) % Math.max(20, h - 32));
         const ang = Math.atan2(b.soul.y - oy, b.soul.x - ox);
-        spawnRotBone(ox, oy, Math.cos(ang) * 240, Math.sin(ang) * 240, 30, i % 2 === 0 ? '#fb923c' : '#ffffff', 'normal', i % 2 === 0 ? 12 : -12);
+        spawnRotBone(ox, oy, Math.cos(ang) * 245, Math.sin(ang) * 245, 30, i % 2 === 0 ? '#fb923c' : '#ffffff', 'normal', i % 2 === 0 ? 12 : -12);
       });
     }
     for (let k = 0; k < 4; k++) {
-      add(1.15 + k * 1.25, () => {
+      add(1.1 + k * 1.3, () => {
         const { x, y, w, h } = b.box;
-        if (k % 2 === 0) addSlashBeam(b, x - 6, b.soul.y, x + w + 6, b.soul.y, '#fb923c', 16);
-        else addSlashBeam(b, b.soul.x, y - 6, b.soul.x, y + h + 6, '#38bdf8', 16);
+        // Phase 2 NO MORE HESITATION: real Gaster Blasters fire!
+        if (k % 2 === 0) addBlaster(b, x - 38, b.soul.y, 0, '#ffffff', '#fb923c', 30, 0.52);
+        else addBlaster(b, b.soul.x, y - 38, Math.PI / 2, '#ffffff', '#ffffff', 30, 0.52);
       });
     }
   } else if (pat === 'disbelief_p2_platform_inferno') {
-    // 3 Moving Platforms + Floor Spikes + Authentic Color-Coded ORANGE (move!) / BLUE (stop!) Gaster Blasters!
+    // 3 Moving Platforms + Floor Spikes + Shifting Box + Authentic Color-Coded ORANGE (move!) / BLUE (stop!) Gaster Blasters!
     b.targetBox = { w: 430, h: 195 };
     b.turnDuration = 7.0;
     b.turnTimer = 7.0;
     setSoul('blue', 'down');
-    b.soul.y = b.box.y + b.box.h - 76;
+    if (b.soul.y > b.box.y + b.box.h - 68) b.soul.vy = -210;
     b.soul.onGround = false;
+    add(0.08, () => sayLive('1페이즈에서 날 믿는 걸\n멈추지 말았어야 했어!!', 2.6));
     b.activeVial = { id: 'COLOR_BLASTERS', color: '#fb923c', label: '🔥 [PHASE 2] 주황(이동)·파랑(정지) 컬러 블래스터!!' };
     add(0.05, () => {
       const { x, y, w, h } = b.box;
@@ -1012,6 +1228,7 @@ function initTimelinePattern(b, pat) {
     for (let i = 0; i < 6; i++) {
       add(1.3 + i * 0.85, () => {
         b.staffSwing = 0.28;
+        b.targetBoxOffsetX = i % 2 === 0 ? -24 : 24;
         const { x, y, w } = b.box;
         const fromL = i % 2 === 0;
         const isOrange = i % 2 === 0;
@@ -1025,10 +1242,13 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.8;
     b.turnTimer = 6.8;
     setSoul('blue', 'down');
+    add(0.08, () => sayLive('내 부러진 뼈의 분노를\n온몸으로 받아라!!', 2.4));
     const dirs = ['down', 'right', 'up', 'left', 'down', 'up'];
     dirs.forEach((dir, idx) => {
       add(0.2 + idx * 1.0, () => {
         b.staffSwing = 0.34;
+        b.targetBoxOffsetX = dir === 'right' ? 32 : dir === 'left' ? -32 : 0;
+        b.targetBoxOffsetY = dir === 'down' ? 14 : dir === 'up' ? -14 : 0;
         triggerGravitySlam(b, dir, 0.54, 0.25);
         spawnTallBone(idx % 2 === 0, idx % 3 === 0 ? 'orange' : 'blue', 245);
         if (idx % 2 === 1) {
@@ -1341,7 +1561,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 7.2;
     b.turnTimer = 7.2;
     setSoul('blue', 'down');
-    b.soul.y = b.box.y + b.box.h - 72;
+    if (b.soul.y > b.box.y + b.box.h - 68) b.soul.vy = -210;
     b.soul.onGround = false;
     add(0.05, () => {
       const { x, y, w, h } = b.box;
@@ -1369,16 +1589,18 @@ function initTimelinePattern(b, pat) {
     add(6.6, () => {
       b.blackoutTimer = 0.24;
     });
-  // ==================== 03. BAD TIME TRIO (TRIPLE THE THREAT ANIMATION — 5 TIMELINES) ====================
+  // ==================== 03. BAD TIME TRIO (UNDERTALE ANIMATION — 5 CHOREOGRAPHED TIMELINES) ====================
   } else if (pat === 'btt_p1_triple_opener') {
     b.targetBox = { w: 380, h: 180 };
-    b.turnDuration = 6.2;
-    b.turnTimer = 6.2;
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
     setSoul('blue', 'down');
     const setTrio = (who, dur = 1.1) => { b.trioFocus = who; b.trioFocusTimer = dur; };
     add(0.05, () => {
       setTrio('sans', 1.05);
-      b.activeVial = { id: 'BTT_SANS', color: '#38bdf8', label: '💀 [클래식 샌즈] 중력 슬램 & 바닥 뼈!!' };
+      sayLive('샌즈: "헤헤~ 먼저 내가\n가볍게 몸 좀 풀어줄게!"', 1.15);
+      b.targetBoxOffsetY = 12;
+      b.activeVial = { id: 'BTT_SANS', color: '#38bdf8', label: '💀 [클래식 샌즈] 장난스러운 중력 슬램 & 바닥 뼈!!' };
       triggerGravitySlam(b, 'down', 0.52, 0.22);
     });
     for (let i = 0; i < 3; i++) {
@@ -1386,32 +1608,39 @@ function initTimelinePattern(b, pat) {
     }
     add(1.15, () => {
       setSoul('red');
+      b.targetBoxOffsetY = 0;
       setTrio('papyrus', 1.1);
-      b.activeVial = { id: 'BTT_PAPS', color: '#fb923c', label: '🚬 [스왑 파피루스] 주황(이동)·파랑(정지) 교차 뼈!!' };
+      sayLive('파피루스: "후우~ 담배 한 대 물고\n주황·파랑 뼈 던져줄게, 헤."', 1.15);
+      b.activeVial = { id: 'BTT_PAPS', color: '#fb923c', label: '🚬 [스왑 파피루스] 담배 연기 & 주황·파랑 교차 뼈!!' };
       spawnTallBone(true, 'orange', 250);
     });
     add(1.65, () => spawnTallBone(false, 'blue', 250));
     add(2.25, () => {
-      setTrio('chara', 1.15);
-      b.activeVial = { id: 'BTT_CHARA', color: '#ef4444', label: '🔪 [스토리시프트 차라] 붉은 X자 참격 2연타!!' };
+      setTrio('chara', 1.25);
+      sayLive('차라: "어디 얼마나 잘 피하나\n구경 좀 해볼까~ =)"', 1.25);
+      b.activeVial = { id: 'BTT_CHARA', color: '#ef4444', label: '🔪 [스토리시프트 차라] 붉은 거대 나이프 X자 참격!!' };
       const { x, y, w, h } = b.box;
+      addSweep('knife', x - 26, y - 22, x + w + 26, y + h + 22, '#ef4444', 0.42);
+      addSweep('knife', x + w + 26, y - 22, x - 26, y + h + 22, '#f43f5e', 0.42);
       addSlashBeam(b, x - 16, y - 16, x + w + 16, y + h + 16, '#ef4444', 18);
       addSlashBeam(b, x + w + 16, y - 16, x - 16, y + h + 16, '#ef4444', 18);
     });
-    add(2.85, () => {
+    add(2.9, () => {
       const { x, y, w, h } = b.box;
+      addSweep('knife', x - 24, y + h / 2, x + w + 24, y + h / 2, '#f43f5e', 0.38);
       addSlashBeam(b, x - 16, y + h / 2, x + w + 16, y + h / 2, '#f43f5e', 18);
       addSlashBeam(b, x + w / 2, y - 16, x + w / 2, y + h + 16, '#f43f5e', 18);
     });
-    add(3.55, () => {
-      setTrio('all', 2.2);
+    add(3.6, () => {
+      setTrio('all', 2.4);
+      sayLive('트리오: "세 배의 위협이다!!\n[TRIPLE THE THREAT!!]"', 2.2);
       b.activeVial = { id: 'BTT_ALL', color: '#f43f5e', label: '🔥 [TRIPLE THE THREAT!!] 3인 동시 합동 블래스터!!' };
       const { x, y, w, h } = b.box;
       addBlaster(b, x - 44, y + h * 0.25, 0, '#ffffff', '#fb923c', 32, 0.56);
       addBlaster(b, x + w / 2, y - 44, Math.PI / 2, '#ffffff', '#38bdf8', 34, 0.56);
       addBlaster(b, x + w + 44, y + h * 0.75, Math.PI, '#ffffff', '#ef4444', 32, 0.56);
     });
-    add(4.7, () => {
+    add(4.8, () => {
       const { x, y, w, h } = b.box;
       addBlaster(b, x + w * 0.25, y - 42, Math.PI / 2, '#ffffff', '#fb923c', 30, 0.5);
       addBlaster(b, x + w * 0.75, y - 42, Math.PI / 2, '#ffffff', '#ef4444', 30, 0.5);
@@ -1422,11 +1651,12 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('blue', 'down');
-    b.soul.y = b.box.y + b.box.h - 70;
+    if (b.soul.y > b.box.y + b.box.h - 68) b.soul.vy = -210;
     b.soul.onGround = false;
     b.trioFocus = 'all';
     b.trioFocusTimer = 5.8;
-    b.activeVial = { id: 'BTT_PLAT', color: '#fb923c', label: '🔥 [TRIPLE PLATFORMS] 교차 발판 & 차라 수평 참격!!' };
+    add(0.08, () => sayLive('파피루스: "발판 위에서\n차라의 칼날을 피해 보라고!"', 2.3));
+    b.activeVial = { id: 'BTT_PLAT', color: '#fb923c', label: '🔥 [TRIPLE PLATFORMS] 교차 발판 & 차라 수평 나이프 참격!!' };
     add(0.05, () => {
       const { x, y, w, h } = b.box;
       b.platforms = [
@@ -1444,6 +1674,7 @@ function initTimelinePattern(b, pat) {
           b.trioFocusTimer = 0.7;
           const { x, y, w, h } = b.box;
           const sy = i % 4 === 1 ? y + h - 68 : y + h - 118;
+          addSweep('knife', x - 24, sy, x + w + 24, sy, '#ef4444', 0.36);
           addSlashBeam(b, x - 14, sy, x + w + 14, sy, '#ef4444', 16);
         }
       });
@@ -1453,6 +1684,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('red');
+    add(0.1, () => sayLive('샌즈: "시계방향으로 간다."', 2.4));
     b.activeVial = { id: 'BTT_SANDWICH', color: '#38bdf8', label: '⚡ [BLASTER SANDWICH] 시계(샌즈) × 반시계(파피루스) 이중 나선!!' };
     for (let i = 0; i < 8; i++) {
       add(0.25 + i * 0.34, () => {
@@ -1465,6 +1697,7 @@ function initTimelinePattern(b, pat) {
         addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', '#38bdf8', 26, 0.48);
       });
     }
+    add(2.95, () => sayLive('파피루스: "그럼 난 반시계지. 헤."', 2.6));
     for (let i = 0; i < 8; i++) {
       add(3.05 + i * 0.34, () => {
         b.trioFocus = 'papyrus';
@@ -1481,18 +1714,22 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.4;
     b.turnTimer = 6.4;
     setSoul('red');
+    add(0.1, () => sayLive('차라: "눈 깜짝할 사이에\n끝내줄게. =)"', 2.4));
     b.activeVial = { id: 'BTT_FLASH', color: '#f43f5e', label: '💥 [PHASE 2: TRIPLE OVERDRIVE] 암전 박자 합동 폭발!!' };
     for (let beat = 0; beat < 5; beat++) {
       add(0.2 + beat * 1.15, () => {
         b.blackoutTimer = 0.14;
+        b.targetBoxOffsetX = beat % 2 === 0 ? -36 : 36;
         b.trioFocus = beat % 3 === 0 ? 'chara' : beat % 3 === 1 ? 'sans' : 'papyrus';
         b.trioFocusTimer = 0.9;
         const { x, y, w, h } = b.box;
         if (beat % 2 === 0) {
+          addSweep('knife', x - 22, y - 22, x + w + 22, y + h + 22, '#ef4444', 0.36);
           addSlashBeam(b, x - 16, y - 16, x + w + 16, y + h + 16, '#ef4444', 18);
           addBlaster(b, x + w + 42, y - 42, Math.PI * 0.75, '#ffffff', '#38bdf8', 32, 0.52);
           spawnRotBone(x - 10, y + h * 0.5, 210, 0, 38, '#fb923c', 'orange', 10);
         } else {
+          addSweep('knife', x + w + 22, y - 22, x - 22, y + h + 22, '#ef4444', 0.36);
           addSlashBeam(b, x + w + 16, y - 16, x - 16, y + h + 16, '#ef4444', 18);
           addBlaster(b, x - 42, y - 42, Math.PI * 0.25, '#ffffff', '#fb923c', 32, 0.52);
           spawnRotBone(x + w + 10, y + h * 0.5, -210, 0, 38, '#38bdf8', 'blue', -10);
@@ -1506,6 +1743,7 @@ function initTimelinePattern(b, pat) {
     setSoul('orange');
     b.trioFocus = 'papyrus';
     b.trioFocusTimer = 2.2;
+    add(0.08, () => sayLive('파피루스: "주황 영혼이다!\n절대 멈추지 마!!"', 2.0));
     b.activeVial = { id: 'BTT_OVERLOAD', color: '#fb923c', label: '🔥 [TRIO OVERLOAD] 주황 영혼 → 4방향 슬램 → 차라 칼날 비!!' };
     for (let i = 0; i < 6; i++) {
       add(0.35 + i * 0.3, () => {
@@ -1516,17 +1754,24 @@ function initTimelinePattern(b, pat) {
     const dirs = ['down', 'right', 'up', 'left'];
     dirs.forEach((d, idx) => {
       add(2.35 + idx * 0.65, () => {
+        if (idx === 0) sayLive('샌즈: "이제 4방향으로\n내동댕이쳐 주지."', 2.2);
         setSoul('blue', d);
         b.trioFocus = 'sans';
         b.trioFocusTimer = 0.6;
+        b.targetBoxOffsetX = d === 'right' ? 28 : d === 'left' ? -28 : 0;
+        b.targetBoxOffsetY = d === 'down' ? 12 : d === 'up' ? -12 : 0;
         triggerGravitySlam(b, d, 0.44, 0.2);
       });
     });
     add(5.0, () => {
       setSoul('red');
+      b.targetBoxOffsetX = 0;
+      b.targetBoxOffsetY = 0;
       b.trioFocus = 'chara';
       b.trioFocusTimer = 1.6;
+      sayLive('차라: "피날레야. =)"', 1.6);
       const { x, y, w, h } = b.box;
+      addSweep('knife', x - 20, y - 20, x + w + 20, y + h + 20, '#ef4444', 0.4);
       for (let k = 0; k < 5; k++) {
         b.projectiles.push({
           kind: 'star',
@@ -1542,21 +1787,28 @@ function initTimelinePattern(b, pat) {
       addBlaster(b, x + w / 2, y - 44, Math.PI / 2, '#ffffff', '#ef4444', 38, 0.55);
     });
 
-  // ==================== 04. BH! INK!SANS (TOKYOVANIA -> OVERDRIVE -> SHANGHAIVANIA) ====================
+  // ==================== 04. BOSSHIM BH! INK!SANS (TOKYOVANIA -> OVERDRIVE -> SHANGHAIVANIA — SILENT CANONICAL FOCUS!) ====================
   } else if (pat === 'ink_p1_broomie_splash') {
     b.targetBox = { w: 340, h: 195 };
-    b.turnDuration = 6.4;
-    b.turnTimer = 6.4;
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
     setSoul('red');
-    b.activeVial = { id: 'INK_BROOMIE', color: '#eab308', label: '🖌️ [BH! INK] 브루미 붓질 잉크 궤적 폭발!!' };
+    add(0.08, () => {
+      summonBH('hardmode', 'HARD MODE SANS', -1, '#38bdf8', 3.0);
+    });
+    add(3.2, () => {
+      summonBH('dustdust', 'BH! DUSTDUST', 1, '#ef4444', 3.0);
+    });
+    b.activeVial = { id: 'INK_BROOMIE', color: '#eab308', label: '🖌️ 색채의 붓질이 허공을 가른다...' };
     const cols = ['#ef4444', '#38bdf8', '#fb923c', '#a855f7', '#22c55e'];
     for (let i = 0; i < 6; i++) {
-      add(0.25 + i * 0.85, () => {
+      add(0.28 + i * 0.92, () => {
         b.staffSwing = 0.36;
         const { x, y, w, h } = b.box;
         const col = cols[i % cols.length];
         const y1 = y + 24 + ((i * 43) % Math.max(40, h - 48));
         const y2 = y + h - 24 - ((i * 37) % Math.max(40, h - 48));
+        addSweep('broomie', x - 34, y1, x + w + 34, y2, col, 0.42);
         addSlashBeam(b, x - 14, y1, x + w + 14, y2, col, 14);
         for (let k = 0; k < 4; k++) {
           const t = (k + 0.5) / 4;
@@ -1572,12 +1824,16 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.6;
     b.turnTimer = 6.6;
     setSoul('red');
+    add(0.08, () => {
+      summonBH('killer', 'KILLER!SANS', -1, '#ef4444', 3.1);
+      summonBH('swap', 'UNDERSWAP!SANS', 1, '#22d3ee', 3.1);
+    });
     const vials = [
-      { id: 'RED', col: '#ef4444', rule: 'normal', label: '🔴 [분노 물감] 고속 붉은 탄막!!' },
-      { id: 'BLUE', col: '#38bdf8', rule: 'blue', label: '🔵 [정직 물감] 파랑(정지) 뼈 웨이브!!' },
-      { id: 'ORANGE', col: '#fb923c', rule: 'orange', label: '🟠 [용기 물감] 주황(이동) 뼈 돌진!!' },
-      { id: 'PURPLE', col: '#a855f7', rule: 'normal', homing: true, label: '🟣 [집념 물감] 보라 추적 물방울!!' },
-      { id: 'YELLOW', col: '#facc15', rule: 'normal', label: '🟡 [정의 물감] 황금 사선 블래스터!!' },
+      { id: 'RED', col: '#ef4444', rule: 'normal', label: '🔴 붉은 빛이 번진다...' },
+      { id: 'BLUE', col: '#38bdf8', rule: 'blue', label: '🔵 푸른 빛이 스친다...' },
+      { id: 'ORANGE', col: '#fb923c', rule: 'orange', label: '🟠 주황 빛이 흐른다...' },
+      { id: 'PURPLE', col: '#a855f7', rule: 'normal', homing: true, label: '🟣 보랏빛이 따라온다...' },
+      { id: 'YELLOW', col: '#facc15', rule: 'normal', label: '🟡 노란 빛이 교차한다...' },
     ];
     vials.forEach((v, idx) => {
       add(0.15 + idx * 1.18, () => {
@@ -1610,32 +1866,33 @@ function initTimelinePattern(b, pat) {
     });
   } else if (pat === 'ink_p1_summon_trio_au') {
     b.targetBox = { w: 380, h: 180 };
-    b.turnDuration = 6.6;
-    b.turnTimer = 6.6;
+    b.turnDuration = 6.8;
+    b.turnTimer = 6.8;
     setSoul('blue', 'down');
     add(0.1, () => {
       b.staffSwing = 0.36;
-      b.activeVial = { id: 'INK_AU_1', color: '#38bdf8', label: '🎨 [잉크 소환 1/3] 클래식 샌즈 — 가스터 블래스터 릴레이!!' };
+      summonBH('hardmode', 'HARD MODE SANS', -1, '#38bdf8', 2.0);
+      b.activeVial = { id: 'INK_AU_1', color: '#38bdf8', label: '🎨 웅덩이에서 첫 번째 그림자가 솟아오른다...' };
       const { x, y, w } = b.box;
       addBlaster(b, x + w * 0.22, y - 40, Math.PI / 2, '#ffffff', '#38bdf8', 30, 0.5);
       addBlaster(b, x + w * 0.78, y - 40, Math.PI / 2, '#ffffff', '#38bdf8', 30, 0.5);
-      spawnFloorBone(false, 36, 250, '#ffffff', 'normal');
+      spawnSineBonePair(false, 0.55, 76, 250, '#ffffff');
     });
-    add(2.0, () => {
+    add(2.1, () => {
       setSoul('red');
       b.staffSwing = 0.34;
-      b.activeVial = { id: 'INK_AU_2', color: '#38bdf8', label: '🎨 [잉크 소환 2/3] 언더스왑 샌즈 — 파랑 뼈 & 별빛 탄막!!' };
-      spawnTallBone(true, 'blue', 240);
-      spawnTallBone(false, 'orange', 240);
-      const { x, y, w } = b.box;
-      for (let k = 0; k < 5; k++) {
-        b.projectiles.push({ kind: 'star', x: x + 28 + k * ((w - 56) / 4), y: y - 10, r: 7, vx: 0, vy: 215, color: '#38bdf8', rule: 'normal' });
+      summonBH('killer', 'KILLER!SANS', 1, '#ef4444', 2.0);
+      b.activeVial = { id: 'INK_AU_2', color: '#ef4444', label: '🎨 두 번째 그림자가 나타난다...' };
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        spawnRotBone(b.soul.x + Math.cos(ang) * 110, b.soul.y + Math.sin(ang) * 110, -Math.cos(ang) * 230, -Math.sin(ang) * 230, 28, '#ef4444', 'normal', 12);
       }
     });
-    add(4.0, () => {
+    add(4.2, () => {
       setSoul('blue', 'down');
       b.staffSwing = 0.38;
-      b.activeVial = { id: 'INK_AU_3', color: '#ef4444', label: '🎨 [잉크 소환 3/3] 언더펠 샌즈 — 진홍 슬램 & 붉은 블래스터!!' };
+      summonBH('dustdust', 'BH! DUSTDUST', -1, '#dc2626', 2.3);
+      b.activeVial = { id: 'INK_AU_3', color: '#dc2626', label: '🎨 세 번째 그림자가 바닥을 내리친다...' };
       triggerGravitySlam(b, 'down', 0.48, 0.22);
       const { x, y, w, h } = b.box;
       addBlaster(b, x - 42, y + h * 0.36, 0, '#ffffff', '#ef4444', 34, 0.54);
@@ -1645,12 +1902,20 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.8;
     b.turnTimer = 6.8;
     setSoul('red');
-    b.activeVial = { id: 'INK_PUDDLE', color: '#eab308', label: '🖤 [BH! PHASE 2] 잉크 웅덩이 기습 & 추적 블래스터!!' };
-    const pCols = ['#eab308', '#ec4899', '#38bdf8', '#a855f7'];
+    add(0.1, () => {
+      summonBH('error', 'ERROR!SANS', -1, '#3b82f6', 3.4);
+      summonBH('nightmare', 'NIGHTMARE!SANS', 1, '#06b6d4', 3.4);
+    });
+    add(3.6, () => {
+      summonBH('dusttrust', 'DUSTTRUST!SANS', -1, '#a855f7', 3.0);
+    });
+    b.activeVial = { id: 'INK_PUDDLE', color: '#eab308', label: '🖤 바닥의 잉크 웅덩이가 요동친다...' };
+    const pCols = ['#eab308', '#3b82f6', '#06b6d4', '#a855f7'];
     for (let wave = 0; wave < 4; wave++) {
       add(0.2 + wave * 1.45, () => {
         b.staffSwing = 0.34;
         const { x, y, w, h } = b.box;
+        addSweep('broomie', x - 28, y + h * (wave % 2 === 0 ? 0.3 : 0.7), x + w + 28, y + h * (wave % 2 === 0 ? 0.7 : 0.3), pCols[wave % 4], 0.38);
         for (let k = 0; k < 3; k++) {
           b.inkPuddles.push({
             x: x + 42 + Math.random() * Math.max(40, w - 84),
@@ -1667,22 +1932,33 @@ function initTimelinePattern(b, pat) {
       });
     }
   } else if (pat === 'ink_p3_shanghaivania_finale') {
-    b.targetBox = { w: 230, h: 230 };
+    b.targetBox = { w: 235, h: 235 };
     b.turnDuration = 7.6;
     b.turnTimer = 7.6;
     setSoul('red');
-    b.activeVial = { id: 'SHANGHAIVANIA', color: '#facc15', label: '🔥 [PHASE 3: SHANGHAIVANIA!!] 8방향 무지개 폭풍 & 브루미 참격!!' };
+    // Authentic BH! Ink P3 Shanghaivania: Silent & emotionless focus!
+    add(0.1, () => {
+      sayLive('...', 1.4);
+      summonBH('last_breath', 'LAST BREATH P3', -1, '#38bdf8', 3.6, 2);
+      summonBH('error404', 'ERROR 404', 1, '#2563eb', 3.6);
+    });
+    add(3.8, () => {
+      summonBH('fatal_error', 'FATAL_ERROR', -1, '#ef4444', 3.5);
+      summonBH('satsujinki', 'SATSUJINKI', 1, '#dc2626', 3.5);
+    });
+    b.activeVial = { id: 'SHANGHAIVANIA', color: '#facc15', label: '🔥 [PHASE 3: SHANGHAIVANIA]' };
     const rainbow = ['#ef4444', '#fb923c', '#facc15', '#22c55e', '#38bdf8', '#6366f1', '#a855f7', '#ec4899'];
-    for (let i = 0; i < 12; i++) {
-      add(0.2 + i * 0.52, () => {
+    for (let i = 0; i < 9; i++) {
+      add(0.25 + i * 0.78, () => {
         b.staffSwing = 0.32;
         const { x, y, w, h } = b.box;
         const cx = x + w / 2;
         const cy = y + h / 2;
         const ang = (i * Math.PI) / 4;
         const col = rainbow[i % rainbow.length];
-        addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', col, 28, 0.44);
+        addBlaster(b, cx + Math.cos(ang) * (w * 0.72), cy + Math.sin(ang) * (h * 0.72), ang + Math.PI, '#ffffff', col, 28, 0.72);
         if (i % 3 === 1) {
+          addSweep('broomie', x - 26, y - 22, x + w + 26, y + h + 22, col, 0.34);
           addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, col, 16);
           addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, rainbow[(i + 4) % 8], 16);
         }
@@ -1698,6 +1974,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('red');
+    add(0.08, () => sayLive('좁아지는 공간 속에서\n도망쳐 보시지!! 크하하!!', 2.4));
     b.activeVial = { id: 'DT_CRUSH', color: '#a855f7', label: '⚔️ [DUSTTRUST] 전투 박스 극한 압착!!' };
     add(1.2, () => { b.targetBox = { w: 190, h: 175 }; });
     add(2.6, () => { b.targetBox = { w: 152, h: 152 }; b.screenShake = 8; });
@@ -1733,6 +2010,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.6;
     b.turnTimer = 6.6;
     setSoul('red');
+    add(0.08, () => sayLive('보라색은 피하고,\n파랑·주황 구역을 맞춰라!!', 2.6));
     b.activeVial = { id: 'DT_JUDGE', color: '#c084fc', label: '⚖️ [심판의 참격] 보라(피해!) vs 파랑(정지)/주황(이동) 구역 판단!!' };
     for (let wave = 0; wave < 4; wave++) {
       add(0.3 + wave * 1.5, () => {
@@ -1868,6 +2146,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('red');
+    add(0.08, () => sayLive('내 파란 꼭두각시 실에서\n빠져나가 보시지!! [ERROR]', 2.5));
     for (let i = 0; i < 4; i++) {
       add(0.25 + i * 1.4, () => {
         const { x, y, w, h } = b.box;
@@ -1959,6 +2238,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('red');
+    add(0.08, () => sayLive('[TIME_PAUSE.exe]\n시간을 멈춰주지.', 2.2));
     for (let i = 0; i < 6; i++) {
       add(0.2 + i * 0.32, () => {
         const { x, y, w, h } = b.box;
@@ -1979,6 +2259,7 @@ function initTimelinePattern(b, pat) {
     b.turnTimer = 6.2;
     setSoul('red');
     add(0.1, () => {
+      sayLive('[INPUT_INVERT]\n방향키가 거꾸로일걸?', 2.6);
       b.invertInputTimer = 5.4;
       auAudio.sfx('glitch');
     });
@@ -1994,12 +2275,18 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.0;
     b.turnTimer = 6.0;
     setSoul('red');
+    add(0.08, () => sayLive('[OVERWRITE]\n거대 핵 나이프로 베어주마!!', 2.4));
     b.activeVial = { id: 'CROSS_X', color: '#e879f9', label: '⚔️ [CROSS!SANS] X-블레이드 참격 & 2차 칼날 파편!!' };
     for (let i = 0; i < 5; i++) {
       add(0.25 + i * 1.05, () => {
         const { x, y, w, h } = b.box;
-        if (i % 2 === 0) addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, '#e879f9', 18);
-        else addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, '#ef4444', 18);
+        if (i % 2 === 0) {
+          addSweep('knife', x - 24, y - 24, x + w + 24, y + h + 24, '#e879f9', 0.38);
+          addSlashBeam(b, x - 14, y - 14, x + w + 14, y + h + 14, '#e879f9', 18);
+        } else {
+          addSweep('knife', x + w + 24, y - 24, x - 24, y + h + 24, '#ef4444', 0.38);
+          addSlashBeam(b, x + w + 14, y - 14, x - 14, y + h + 14, '#ef4444', 18);
+        }
       });
       add(0.72 + i * 1.05, () => {
         const { x, y, w, h } = b.box;
@@ -2081,11 +2368,13 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.0;
     b.turnTimer = 6.0;
     setSoul('red');
+    add(0.08, () => sayLive('신선한 헤드독 재료가\n여기 있었네... 🪓', 2.4));
     b.activeVial = { id: 'HORROR_CHOP', color: '#dc2626', label: '🪓 [HORRORTALE] 거대 피묻은 도끼 내려찍기!!' };
     for (let i = 0; i < 4; i++) {
       add(0.25 + i * 1.35, () => {
         const { x, y, w, h } = b.box;
         const zx = x + 16 + ((i * 78) % Math.max(40, w - 108));
+        addSweep('cleaver', zx + 46, y - 34, zx + 46, y + h + 20, '#dc2626', 0.44);
         b.zoneWarnings.push({
           x: zx,
           y: y + 4,
@@ -2203,17 +2492,18 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.4;
     b.turnTimer = 6.4;
     setSoul('red');
+    add(0.08, () => sayLive('[GOD RAY]\n피할 곳은 단 한 군데뿐이다.', 2.6));
     b.activeVial = { id: 'E404_GODRAY', color: '#60a5fa', label: '⚡ [ERROR 404: GOD RAY!!] 유일한 안전 구역으로 피신하라!!' };
     for (let wave = 0; wave < 4; wave++) {
       add(0.3 + wave * 1.45, () => {
         const { x, y, w, h } = b.box;
-        const safeW = 78;
+        const safeW = 96;
         const safeX = x + 16 + ((wave * 89) % Math.max(40, w - safeW - 32));
         if (safeX > x + 6) {
-          b.zoneWarnings.push({ x: x + 4, y: y + 4, w: safeX - x - 6, h: h - 8, warn: 0.78, active: 0.34, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
+          b.zoneWarnings.push({ x: x + 4, y: y + 4, w: safeX - x - 6, h: h - 8, warn: 0.96, active: 0.30, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
         }
         if (safeX + safeW < x + w - 6) {
-          b.zoneWarnings.push({ x: safeX + safeW + 2, y: y + 4, w: x + w - (safeX + safeW) - 6, h: h - 8, warn: 0.78, active: 0.34, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
+          b.zoneWarnings.push({ x: safeX + safeW + 2, y: y + 4, w: x + w - (safeX + safeW) - 6, h: h - 8, warn: 0.96, active: 0.30, color: '#3b82f6', rule: 'normal', label: 'GOD RAY' });
         }
       });
     }
@@ -2222,6 +2512,7 @@ function initTimelinePattern(b, pat) {
     b.turnDuration = 6.2;
     b.turnTimer = 6.2;
     setSoul('red');
+    add(0.08, () => sayLive('모래시계가 다 됐어.\n내 낫을 피해 봐, 꼬마야.', 2.5));
     b.activeVial = { id: 'REAPER_SCYTHE', color: '#c084fc', label: '🌙 [REAPER!SANS] 사신의 거대 낫 부메랑!!' };
     for (let i = 0; i < 6; i++) {
       add(0.25 + i * 0.92, () => {
@@ -2276,11 +2567,225 @@ function initTimelinePattern(b, pat) {
         });
       });
     }
+  } else if (pat === 'hacker_vhs_p1_opener') {
+    // 두델파 해커(VHS) 샌즈 Phase 1 "Now You'll Never Leave": Blue Slam -> Corrupted VHS Bone Wave -> Irregular Glitch Blasters!
+    b.targetBox = { w: 340, h: 195 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('blue', 'down');
+    add(0.06, () => sayLive('게임을 해킹한 대가야.\n이제 넌 여기서 절대 못 나가.', 2.6));
+    b.activeVial = { id: 'VHS_P1', color: '#22c55e', label: '📼 [VHS HACKER P1] NOW YOU\'LL NEVER LEAVE!!' };
+    add(0.18, () => triggerGravitySlam(b, 'down', 0.62, 0.25));
+    add(1.05, () => setSoul('red'));
+    for (let i = 0; i < 8; i++) {
+      add(1.25 + i * 0.36, () => {
+        const { x, y, w, h } = b.box;
+        const gapY = y + 26 + ((Math.sin(i * 1.15) + 1) * 0.5) * (h - 110);
+        const gapH = 68;
+        const col = i % 3 === 0 ? '#ef4444' : '#22c55e';
+        b.projectiles.push({ kind: 'bone', x: x + w + 10, y, w: 13, h: Math.max(10, gapY - y), vx: -205, vy: 0, color: col, rule: 'normal' });
+        b.projectiles.push({ kind: 'bone', x: x + w + 10, y: gapY + gapH, w: 13, h: Math.max(10, y + h - (gapY + gapH)), vx: -205, vy: 0, color: col, rule: 'normal' });
+      });
+    }
+    for (let k = 0; k < 4; k++) {
+      add(4.2 + k * 0.48, () => {
+        const { x, y, w, h } = b.box;
+        const bx = k % 2 === 0 ? x - 40 : x + w + 40;
+        const by = y + 34 + (k % 3) * (h * 0.3);
+        addBlaster(b, bx, by, Math.atan2(b.soul.y - by, b.soul.x - bx), '#09090b', k % 2 === 0 ? '#22c55e' : '#ef4444', 30, 0.62);
+      });
+    }
+  } else if (pat === 'hacker_vhs_p2_popups_spiral') {
+    // 두델파 해커(VHS) 샌즈 Phase 2/2.5 "Better Start Running": Windows Error Popups + Spiral VHS Blasters + Time Freeze!
+    b.targetBox = { w: 320, h: 215 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    add(0.06, () => sayLive('저항을 포기해야 해.\n아무것도 해결할 수 없어.', 2.8));
+    b.activeVial = { id: 'VHS_P2', color: '#ef4444', label: '⚠ [VHS HACKER P2] SYSTEM ERROR POPUPS & SPIRAL BLASTERS!!' };
+    const msgs = ['[ERR: YOUR_FAULT.exe]', '[ACCESS_DENIED // 0xDEAD]', '[GIVE_UP_NOW.dll]', '[VHS_CORRUPTED]'];
+    for (let p = 0; p < 4; p++) {
+      add(0.3 + p * 1.15, () => {
+        const { x, y, w, h } = b.box;
+        b.errorPopups.push({
+          x: x + 12 + ((p * 87) % Math.max(40, w - 132)),
+          y: y + 10 + ((p * 53) % Math.max(30, h - 68)),
+          w: 122,
+          h: 50,
+          title: msgs[p],
+          ttl: 1.9,
+          color: p % 2 === 0 ? '#ef4444' : '#22c55e',
+        });
+        auAudio.sfx('glitchAttack');
+      });
+    }
+    for (let i = 0; i < 7; i++) {
+      add(0.55 + i * 0.78, () => {
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        const ang = i * 0.85;
+        const bx = cx + Math.cos(ang) * (w * 0.66);
+        const by = cy + Math.sin(ang) * (h * 0.66);
+        addBlaster(b, bx, by, ang + Math.PI, '#09090b', i % 2 === 0 ? '#ef4444' : '#22c55e', 28, 0.65);
+      });
+    }
+  } else if (pat === 'hacker_vhs_p3_bsod_torment') {
+    // 두델파 해커(VHS) 샌즈 Phase 3 "Inner Torment": Shifting Box + BSOD Zone Warnings + Cascading Glitch Spears!
+    b.targetBox = { w: 300, h: 195 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('red');
+    add(0.06, () => sayLive('헤헤헤.. 이제 흥미로울 거야.\n그건 네 잘못일 거니까!!', 3.0));
+    b.activeVial = { id: 'VHS_BSOD', color: '#3b82f6', label: '💻 [VHS P3: INNER TORMENT] BSOD 박스 왜곡 & 코드 폭풍!!' };
+    add(0.8, () => { b.targetBoxOffsetX = -52; b.targetBox = { w: 250, h: 190 }; });
+    add(2.4, () => { b.targetBoxOffsetX = 52; b.targetBox = { w: 340, h: 175 }; });
+    add(4.2, () => { b.targetBoxOffsetX = 0; b.targetBox = { w: 290, h: 210 }; });
+    for (let wv = 0; wv < 3; wv++) {
+      add(0.65 + wv * 1.8, () => {
+        const { x, y, w, h } = b.box;
+        const half = wv % 2 === 0;
+        b.zoneWarnings.push({
+          x: half ? x + 4 : x + w * 0.52,
+          y: y + 4,
+          w: w * 0.44,
+          h: h - 8,
+          warn: 0.82,
+          active: 0.34,
+          color: '#2563eb',
+          rule: 'normal',
+          label: ':( BSOD',
+        });
+      });
+    }
+    for (let i = 0; i < 8; i++) {
+      add(0.4 + i * 0.72, () => {
+        const { x, y, w, h } = b.box;
+        const fromL = i % 2 === 0;
+        b.projectiles.push({
+          kind: 'bone',
+          x: fromL ? x - 14 : x + w + 14,
+          y: y + 18 + ((i * 47) % Math.max(30, h - 54)),
+          w: 28,
+          h: 12,
+          vx: fromL ? 210 : -210,
+          vy: 0,
+          color: i % 2 === 0 ? '#ef4444' : '#4ade80',
+          rule: 'normal',
+        });
+      });
+    }
+  } else if (pat === 'geno_save_screen') {
+    // Aftertale Geno!Sans: Golden [SAVE] Star Radial Beams + Crimson Slash + Glitch Bones!
+    b.targetBox = { w: 320, h: 210 };
+    b.turnDuration = 6.2;
+    b.turnTimer = 6.2;
+    setSoul('red');
+    add(0.06, () => sayLive('세이브 스크린에 갇힌 채로...\n네 리셋을 끝내주지.', 2.6));
+    b.activeVial = { id: 'SAVE_STAR', color: '#ef4444', label: '★ [AFTERTALE GENO] 세이브 별 광선 & 붉은 참격!!' };
+    for (let k = 0; k < 6; k++) {
+      add(0.35 + k * 0.9, () => {
+        const { x, y, w, h } = b.box;
+        const cx = x + w / 2;
+        const cy = y + h / 2;
+        for (let d = 0; d < 6; d++) {
+          const a = k * 0.45 + (d * Math.PI) / 3;
+          b.projectiles.push({
+            kind: 'orb',
+            x: cx,
+            y: cy,
+            vx: Math.cos(a) * 145,
+            vy: Math.sin(a) * 145,
+            r: 7,
+            color: d % 2 === 0 ? '#fde047' : '#ef4444',
+            rule: 'normal',
+          });
+        }
+        if (k % 2 === 1) {
+          addSlashBeam(b, x, y + h * 0.25, x + w, y + h * 0.75, '#ef4444', 15);
+        }
+      });
+    }
+  } else if (pat === 'dustbelief_spear_storm') {
+    // Dustbelief Papyrus: Giant Sweeping Orange Bone-Spears + Alternating Orange/Blue Tall Bones + Fiery Blasters!
+    b.targetBox = { w: 360, h: 195 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    add(0.06, () => sayLive('형의 먼지와 함께...\n주황빛 뼈 창을 받아라!!', 2.6));
+    b.activeVial = { id: 'DUSTBELIEF', color: '#f97316', label: '🔥 [DUSTBELIEF PAPYRUS] 주황 뼈 창 & 먼지 폭풍!!' };
+    for (let i = 0; i < 6; i++) {
+      add(0.35 + i * 0.92, () => {
+        const { x, y, w, h } = b.box;
+        const isOr = i % 2 === 0;
+        spawnTallBone(isOr, isOr ? 'orange' : 'blue', 195);
+        if (i % 2 === 1) {
+          addBlaster(b, x + w / 2, y - 40, Math.atan2(b.soul.y - (y - 40), b.soul.x - (x + w / 2)), '#ffffff', '#f97316', 32, 0.62);
+        }
+      });
+    }
+  } else if (pat === 'king_golden_chains') {
+    // King Multiverse!Sans: Golden Chains tightening the Battle Box + Royal Gold Blasters!
+    b.targetBox = { w: 350, h: 205 };
+    b.turnDuration = 6.4;
+    b.turnTimer = 6.4;
+    setSoul('red');
+    add(0.06, () => sayLive('무릎 꿇어라.\n황금 사슬이 네 공간을 조인다.', 2.6));
+    b.activeVial = { id: 'KING_MV', color: '#facc15', label: '👑 [KING MULTIVERSE] 황금 사슬 봉쇄 & 제왕의 심판!!' };
+    add(1.4, () => { b.targetBox = { w: 250, h: 180 }; });
+    add(3.8, () => { b.targetBox = { w: 340, h: 200 }; });
+    for (let i = 0; i < 6; i++) {
+      add(0.45 + i * 0.92, () => {
+        const { x, y, w, h } = b.box;
+        if (i % 2 === 0) {
+          addSlashBeam(b, x, y + ((i * 49) % Math.max(30, h - 20)), x + w, y + h - ((i * 49) % Math.max(30, h - 20)), '#facc15', 14);
+        } else {
+          const bx = i % 4 === 1 ? x - 42 : x + w + 42;
+          addBlaster(b, bx, b.soul.y, bx < x ? 0 : Math.PI, '#ffffff', '#facc15', 32, 0.62);
+        }
+      });
+    }
+  } else if (pat === 'seraphim_seven_souls') {
+    // Seraphim!Sans: 7-Colored Human Soul Ring Volleys + Feathered Angelic Wing Sweeps!
+    b.targetBox = { w: 340, h: 215 };
+    b.turnDuration = 6.6;
+    b.turnTimer = 6.6;
+    setSoul('red');
+    add(0.06, () => sayLive('일곱 영혼의 의지가\n지금 너를 심판한다!!', 2.6));
+    b.activeVial = { id: 'SERAPHIM', color: '#38bdf8', label: '🪽 [SERAPHIM!SANS] 7색 인간 영혼 후광 심판!!' };
+    const soulCols = ['#22d3ee', '#fb923c', '#3b82f6', '#a855f7', '#22c55e', '#facc15', '#ef4444'];
+    for (let s = 0; s < 7; s++) {
+      add(0.35 + s * 0.82, () => {
+        const { x, y, w, h } = b.box;
+        const col = soulCols[s];
+        const sx = x + ((s + 0.5) / 7) * w;
+        const ang = Math.atan2(b.soul.y - (y - 24), b.soul.x - sx);
+        for (let spread = -1; spread <= 1; spread++) {
+          const a = ang + spread * 0.24;
+          b.projectiles.push({
+            kind: 'orb',
+            x: sx,
+            y: y - 16,
+            vx: Math.cos(a) * 165,
+            vy: Math.sin(a) * 165,
+            r: 8,
+            color: col,
+            rule: s === 1 ? 'orange' : s === 0 ? 'blue' : 'normal',
+          });
+        }
+      });
+    }
   } else {
     return false;
   }
 
   q.sort((a, c) => a.at - c.at);
+  // Extend every timeline turn to authentic real-video Undertale duration (9.2s~15.1s) with seamless wave looping!
+  const lastCueAt = q.length > 0 ? q[q.length - 1].at : 5.0;
+  b.patternLoopDur = Math.max(4.8, lastCueAt + 0.95);
+  const videoTurnDur = getVideoTurnDuration(b);
+  b.turnDuration = Math.max(b.turnDuration || 0, videoTurnDur);
+  b.turnTimer = b.turnDuration;
   b.timeline = q;
   b.timelineIdx = 0;
   b.patternTimer = 0;
@@ -2292,9 +2797,9 @@ function spawnPatternTick(b) {
   const cx = x + w / 2;
   const cy = y + h / 2;
   const step = b.patternStep++;
-  const inkBoost = b.boss.id === 'ink' ? 1.48 : 1.0;
-  const spdMul = (b.phase >= 2 ? 1.18 : b.phase >= 1 ? 1.06 : 0.94) * (b.weakenNext ? 0.82 : 1.0) * inkBoost;
-  const boneSpd = spdMul * (b.boss.id === 'ink' ? 1.92 : 1.68); // Blistering fast authentic Sans bone velocity (5× EXTREME for Ink!)
+  const inkBoost = b.boss.id === 'ink' ? 1.12 : 1.0;
+  const spdMul = (b.phase >= 2 ? 0.90 : b.phase >= 1 ? 0.82 : 0.74) * (b.weakenNext ? 0.78 : 1.0) * inkBoost;
+  const boneSpd = spdMul * (b.boss.id === 'ink' ? 1.15 : 1.05); // Fun, readable Sans bone speed!
   const pat = b.patternId;
 
   if (pat === 'sans_opening_combo') {
@@ -2313,7 +2818,13 @@ function spawnPatternTick(b) {
       return;
     }
     if (step >= 1 && step <= 4) {
-      b.soul.mode = 'red';
+      if (b.soul.mode !== 'red') {
+        b.soul.mode = 'red';
+        b.soul.vx = 0;
+        b.soul.vy = 0;
+        b.soul.onGround = false;
+        auAudio.sfx('soulShift');
+      }
       const gapY = y + 28 + Math.sin(step * 0.9) * (h * 0.22) + (h - 90) * 0.25;
       const gapH = 66;
       b.projectiles.push({ kind: 'bone', x: x + w + 10, y, w: 14, h: Math.max(12, gapY - y), vx: -250 * boneSpd, vy: 0, color: '#ffffff', rule: 'normal' });
@@ -2347,10 +2858,20 @@ function spawnPatternTick(b) {
       b.wallWarnings.push({ side: 'down', warn: 0.56, active: 0.30, thickness: Math.round(h * 0.26) });
       b.spawnTimer = 0.85;
     } else if (sub === 1) {
-      b.soul.mode = 'red';
-      b.projectiles.push({ kind: 'bone', x: x - 14, y: y + 6, w: 14, h: h - 12, vx: 235 * boneSpd, vy: 0, color: '#fb923c', rule: 'orange' });
-      b.projectiles.push({ kind: 'bone', x: x + w + 14, y: y + 6, w: 14, h: h - 12, vx: -235 * boneSpd, vy: 0, color: '#38bdf8', rule: 'blue' });
-      b.spawnTimer = 0.55;
+      if (b.soul.mode !== 'red') {
+        b.soul.mode = 'red';
+        b.soul.vx = 0;
+        b.soul.vy = 0;
+        b.soul.onGround = false;
+        auAudio.sfx('soulShift');
+      }
+      // Alternate orange (move!) and blue (stop!) cleanly — NEVER spawn opposing full-height orange+blue overlapping at the same time!
+      if (Math.floor(step / 4) % 2 === 0) {
+        b.projectiles.push({ kind: 'bone', x: x - 14, y: y + 6, w: 14, h: h - 12, vx: 225 * boneSpd, vy: 0, color: '#fb923c', rule: 'orange' });
+      } else {
+        b.projectiles.push({ kind: 'bone', x: x + w + 14, y: y + 6, w: 14, h: h - 12, vx: -225 * boneSpd, vy: 0, color: '#38bdf8', rule: 'blue' });
+      }
+      b.spawnTimer = 0.65;
     } else if (sub === 2) {
       addSlashBeam(b, x, y, x + w, y + h, '#ef4444', 16);
       addSlashBeam(b, x + w, y, x, y + h, '#ef4444', 16);
@@ -3982,14 +4503,14 @@ function spawnPatternTick(b) {
 
 function damageSoul(b, dmg) {
   if (b.soul.invuln > 0) return;
-  const actual = Math.max(4, Math.round(dmg * 0.65 * (b.weakenNext ? 0.72 : 1.0)));
+  // Much friendlier, forgiving damage & generous invulnerability frames so every boss is fun and clearable!
+  const actual = Math.max(2, Math.round(dmg * 0.34 * (b.weakenNext ? 0.65 : 1.0)));
   b.playerHp = Math.max(0, b.playerHp - actual);
   if (b.boss.usesKarma) {
-    b.karma = Math.min(Math.max(0, b.playerHp - 1), b.karma + 4);
+    b.karma = Math.min(Math.max(0, b.playerHp - 1), b.karma + 2);
   }
-  // Fair, clearable invulnerability frames (prevents single blaster/bone multi-hit melting!)
-  b.soul.invuln = b.boss.usesKarma ? 0.64 : 0.78;
-  b.screenShake = 9;
+  b.soul.invuln = b.boss.usesKarma ? 1.15 : 1.25;
+  b.screenShake = 7;
   auAudio.sfx('hurt');
   if (b.playerHp <= 0) {
     b.state = 'defeat';
@@ -4007,12 +4528,18 @@ function distToSegment(px, py, x1, y1, x2, y2) {
 }
 
 function maybeTriggerInstantButtonDelete(b) {
-  // Bad Time Trio immediately shatters ALL 4 buttons right at the start of battle!
+  // Bad Time Trio: ZERO preparation time!! Shatter ALL 4 buttons immediately at opening climax & launch Turn 1 right away!
   if (b.boss.id === 'bad_time_trio' && !b.buttonsBrokenOnce) {
     b.buttonsBrokenOnce = true;
-    b.buttonBreakCinematic = { t: 0, dur: 2.9, hitPlayed: false, shards: [], mode: 'delete_all' };
+    b.brokenButtons = { fight: true, act: true, item: true, mercy: true };
+    b.buttonBreakCinematic = null;
+    b.flashTimer = 0.24;
+    b.screenShake = 18;
+    auAudio.sfx('shatter');
     auAudio.sfx('slash');
-    auAudio.sfx('glitch');
+    b.speech = '파피루스: "준비할 시간 따윈 없지~"\n클래식: "바로 시작하자고!"\n차라: "피해 봐! =)"';
+    b.speechShown = 0;
+    startAuEnemyTurn(b);
     return true;
   }
   // Asgore canonically smashes ONLY the MERCY button with his crimson trident at battle start!
@@ -4142,7 +4669,9 @@ export function updateAuBattle(b, keys, justPressed, dt) {
         : '상호작용 버튼 따윈 부숴버렸어!\n이제 도망칠 곳은 없어!!';
       b.speechShown = 0;
       b.message = isAll
-        ? '* 💀 적이 모든 버튼(FIGHT · ACT · ITEM · MERCY)을 완전히 삭제해버렸다!!\n* 🔥 [R] 키로 결의의 공격을, ✨ [E] 키로 결의의 회복 아이템을 만들어 반격하라!!'
+        ? (b.boss.id === 'bad_time_trio'
+          ? '* 💀 배드 타임 트리오가 모든 버튼(FIGHT · ACT · ITEM · MERCY)을 부숴버렸다!! 아무것도 할 수 없다!\n* 🏃 [Enter/Space]로 공격을 계속 피하고, ✨ [E] 키로 체력을 회복하며 4턴을 버텨내라!!'
+          : '* 💀 적이 모든 버튼(FIGHT · ACT · ITEM · MERCY)을 완전히 삭제해버렸다!!\n* 🔥 [R] 키로 결의의 공격을, ✨ [E] 키로 결의의 회복 아이템을 만들어 반격하라!!')
         : isMercyOnly
         ? '* 🔱 아스고어의 붉은 삼지창이 [MERCY] 버튼을 산산조각 냈다!! 정면 승부뿐이다!'
         : '* 💥 적이 [ACT / ITEM] 상호작용 버튼을 산산조각 냈다!\n* ✨ 이제 [E] 키를 눌러 결의의 회복 아이템을 직접 만들어라!!';
@@ -4302,7 +4831,7 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     if (b.slashFx.t <= 0) b.slashFx = null;
   }
 
-  // Authentic Undertale typewriter speech + per-boss voice blips!
+  // Authentic Undertale typewriter speech + per-boss voice blips (Menu/Message AND Live Mid-Attack EnemyTurn!)
   const fullSpeech = String(b.speech || '');
   if ((b.state === 'menu' || b.state === 'message') && b.speechShown < fullSpeech.length) {
     const prevInt = Math.floor(b.speechShown);
@@ -4316,10 +4845,35 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       }
     }
   }
+  if (b.liveSpeechTimer > 0) {
+    b.liveSpeechTimer = Math.max(0, b.liveSpeechTimer - dt);
+    const fullLive = String(b.liveSpeech || '');
+    if (b.liveSpeechShown < fullLive.length) {
+      const prevInt = Math.floor(b.liveSpeechShown);
+      b.liveSpeechShown = Math.min(fullLive.length, b.liveSpeechShown + dt * 42);
+      const nextInt = Math.floor(b.liveSpeechShown);
+      if (nextInt > prevInt) {
+        b.speechVoiceTick += 1;
+        const ch = fullLive[nextInt - 1];
+        if (ch && ch.trim() && b.speechVoiceTick % 3 === 1) {
+          auAudio.playVoice(b.boss.voice);
+        }
+      }
+    }
+    if (b.liveSpeechTimer <= 0) b.liveSpeech = '';
+  }
+  if (b.weaponSweeps?.length) {
+    for (const ws of b.weaponSweeps) ws.t += dt;
+    b.weaponSweeps = b.weaponSweeps.filter((ws) => ws.t < (ws.dur || 0.45));
+  }
+  if (b.bhSummons?.length) {
+    for (const bs of b.bhSummons) bs.t += dt;
+    b.bhSummons = b.bhSummons.filter((bs) => bs.t < (bs.dur || 2.1));
+  }
 
-  // Karma poison drain on Sans-types (balanced KR, never drops below 1 HP!)
+  // Gentle Karma poison drain on Sans-types (never drops below 1 HP!)
   if (b.karma > 0 && b.state === 'enemyTurn') {
-    const drain = Math.min(b.karma, dt * 2.6);
+    const drain = Math.min(b.karma, dt * 1.1);
     b.karma -= drain;
     b.playerHp = Math.max(1, b.playerHp - drain);
   }
@@ -4387,9 +4941,11 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   const prevY = s.y;
 
   if (s.mode === 'green') {
-    // 💚 GREEN SOUL (4-Direction Shield): locked at exact center of box; Arrow/WASD/Joystick rotates shield direction!
-    s.x = b.box.x + b.box.w / 2;
-    s.y = b.box.y + b.box.h / 2;
+    // 💚 GREEN SOUL (4-Direction Shield): smoothly glides to center of box (NO instant teleport!); Arrow/WASD/Joystick rotates shield!
+    const gx = b.box.x + b.box.w / 2;
+    const gy = b.box.y + b.box.h / 2;
+    s.x = Math.abs(gx - s.x) < 0.8 ? gx : s.x + (gx - s.x) * Math.min(1, dt * 14);
+    s.y = Math.abs(gy - s.y) < 0.8 ? gy : s.y + (gy - s.y) * Math.min(1, dt * 14);
     if (Math.abs(rawMx) > Math.abs(rawMy)) {
       if (rawMx > 0) s.shieldDir = 'right';
       else if (rawMx < 0) s.shieldDir = 'left';
@@ -4567,6 +5123,9 @@ export function updateAuBattle(b, keys, justPressed, dt) {
 
   // Timeline Sequence Runner (for Disbelief Phase 1~4 & Last Breath Phase 1~3!) vs Legacy Spawner (other 36 bosses untouched!)
   b.patternTimer = (b.patternTimer || 0) + dt;
+  const prevProjLen = b.projectiles.length;
+  const prevZoneLen = (b.boneZones || []).length;
+  const prevSweepLen = (b.weaponSweeps || []).length;
   if (b.timeline) {
     while (b.timelineIdx < b.timeline.length && b.timeline[b.timelineIdx].at <= b.patternTimer) {
       const cue = b.timeline[b.timelineIdx];
@@ -4577,11 +5136,25 @@ export function updateAuBattle(b, keys, justPressed, dt) {
         // ignore isolated cue error
       }
     }
+    // Seamless timeline wave loop for full video-length turns (skips t < 0.20 one-shot intro cues on repeat!)
+    if (b.timelineIdx >= b.timeline.length && b.patternTimer >= (b.patternLoopDur || 6.0) && b.turnTimer > 1.35) {
+      b.patternTimer = 0.22;
+      let nextIdx = 0;
+      while (nextIdx < b.timeline.length && b.timeline[nextIdx].at < 0.22) nextIdx += 1;
+      b.timelineIdx = nextIdx;
+    }
   } else {
     b.spawnTimer -= dt;
     if (b.spawnTimer <= 0 && b.turnTimer > 0.55) {
       spawnPatternTick(b);
     }
+  }
+  if (
+    b.projectiles.length > prevProjLen ||
+    (b.boneZones || []).length > prevZoneLen ||
+    (b.weaponSweeps || []).length > prevSweepLen
+  ) {
+    playBossAttackSfx(b);
   }
 
   // Update Green-Soul 4-Direction Spears (Blue = straight, Yellow = 180° reverse arc around soul at dist <= 55px!)
@@ -4633,6 +5206,35 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   }
   b.shieldSparks = (b.shieldSparks || []).filter((sk) => sk.life > 0);
 
+  // Universal Anti-Undodgeable Fairness Floor on all spawned telegraphs (wallWarnings, zoneWarnings, reticles, inkPuddles, boneZones)
+  for (const ww of b.wallWarnings || []) {
+    if (!ww._fair) {
+      ww._fair = true;
+      ww.warn = Math.max(0.76, ww.warn || 0.76);
+      const dim = ww.side === 'down' || ww.side === 'up' ? b.box.h : b.box.w;
+      ww.thickness = Math.min(Math.round(dim * 0.23), ww.thickness || Math.round(dim * 0.22));
+    }
+  }
+  for (const zw of b.zoneWarnings || []) {
+    if (!zw._fair) {
+      zw._fair = true;
+      zw.warn = Math.max(0.88, zw.warn || 0.88);
+    }
+  }
+  for (const rt of b.reticles || []) {
+    if (!rt._fair) {
+      rt._fair = true;
+      rt.warn = Math.max(0.76, rt.warn || 0.76);
+    }
+  }
+  for (const ip of b.inkPuddles || []) {
+    if (!ip._fair) {
+      ip._fair = true;
+      ip.warn = Math.max(0.76, ip.warn || 0.76);
+      ip.r = Math.min(28, ip.r || 25);
+    }
+  }
+
   // Update Bone Zones (Red warning rect -> erupting bones!)
   const keepZones = [];
   for (const bz of b.boneZones || []) {
@@ -4668,7 +5270,7 @@ export function updateAuBattle(b, keys, justPressed, dt) {
   if (b.slowTimer > 0) b.slowTimer = Math.max(0, b.slowTimer - dt);
   const keepProj = [];
   const extraProj = [];
-  const projDt = b.timeFreeze > 0 ? 0 : dt * (b.projSpeedScale ?? 1);
+  const projDt = b.timeFreeze > 0 ? 0 : dt * (b.projSpeedScale ?? 1) * 0.68;
   for (const p of b.projectiles) {
     if (p.homing && projDt > 0) {
       const ang = Math.atan2(s.y - p.y, s.x - p.x);
@@ -4734,7 +5336,20 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       hit = Math.hypot(s.x - p.x, s.y - p.y) < (p.r || 7) + 4;
     }
     if (hit) {
-      const blockedByRule = (p.rule === 'blue' && !s.moving) || (p.rule === 'orange' && s.moving);
+      // Universal Paradox Prevention: if both a 'blue' (stop) and 'orange' (move) projectile overlap the soul simultaneously, NEVER inflict unavoidable paradox damage!
+      let hasParadox = false;
+      if (p.rule === 'blue' || p.rule === 'orange') {
+        const oppRule = p.rule === 'blue' ? 'orange' : 'blue';
+        hasParadox = b.projectiles.some(
+          (op) =>
+            op !== p &&
+            op.rule === oppRule &&
+            (op.kind === 'bone'
+              ? s.x + 14 > op.x && s.x - 14 < op.x + op.w && s.y + 14 > op.y && s.y - 14 < op.y + op.h
+              : Math.hypot(s.x - op.x, s.y - op.y) < 34)
+        );
+      }
+      const blockedByRule = hasParadox || (p.rule === 'blue' && !s.moving) || (p.rule === 'orange' && s.moving);
       if (!blockedByRule) {
         if (p.inflictsSlow) b.slowTimer = 1.6;
         damageSoul(b, b.boss.atk);
@@ -4779,7 +5394,7 @@ export function updateAuBattle(b, keys, justPressed, dt) {
         color: '#fde047',
         rule: 'normal',
       });
-      if (Math.hypot(s.x - rt.x, s.y - rt.y) < 18) damageSoul(b, b.boss.atk);
+      if (Math.hypot(s.x - rt.x, s.y - rt.y) < 13) damageSoul(b, b.boss.atk);
     } else if (rt.warn > 0) {
       keepRet.push(rt);
     }
@@ -4828,16 +5443,30 @@ export function updateAuBattle(b, keys, justPressed, dt) {
 
     if (bl.charge > 0) {
       bl.charge -= dt;
+      if (bl.hesitate && bl.charge < 0.55) {
+        // FlamesAtGames Disbelief P1 iconic trembling Gaster Blaster before Papyrus cancels it!
+        bl.x = bl.targetX + (Math.random() - 0.5) * 9;
+        bl.y = bl.targetY + (Math.random() - 0.5) * 9;
+      }
       if (bl.charge <= 0 && !bl.fired) {
         bl.fired = true;
-        b.screenShake = Math.max(b.screenShake, 10);
-        auAudio.sfx('blasterFire');
+        if (bl.hesitate) {
+          bl.cancelFade = 0.5;
+          auAudio.sfx('menuMove');
+        } else {
+          b.screenShake = Math.max(b.screenShake, 10);
+          auAudio.sfx('blasterFire');
+        }
       }
+      keepBlasters.push(bl);
+    } else if (bl.cancelFade > 0) {
+      bl.cancelFade -= dt;
+      bl.y -= 18 * dt;
       keepBlasters.push(bl);
     } else if (bl.fire > 0) {
       bl.fire -= dt;
-      // High-velocity Undertale recoil slide backward while firing!
-      bl.recoil = (bl.recoil || 0) + 520 * dt;
+      // High-velocity Undertale recoil slide backward while firing (gentler for Ink!Sans)!
+      bl.recoil = (bl.recoil || 0) + (bl.recoilSpd || 480) * dt;
       bl.x = bl.targetX - Math.cos(bl.targetAngle) * bl.recoil;
       bl.y = bl.targetY - Math.sin(bl.targetAngle) * bl.recoil;
       const ex = bl.x + Math.cos(bl.targetAngle) * 960;
@@ -4941,6 +5570,15 @@ export function updateAuBattle(b, keys, justPressed, dt) {
     b.screenAngle = 0;
     b.targetScreenAngle = 0;
     b.targetBox = null;
+    b.boxOffsetX = 0;
+    b.boxOffsetY = 0;
+    b.targetBoxOffsetX = 0;
+    b.targetBoxOffsetY = 0;
+    b.liveSpeech = '';
+    b.liveSpeechTimer = 0;
+    b.liveSpeechShown = 0;
+    b.weaponSweeps = [];
+    b.bhSummons = [];
     b.timeline = null;
     b.timelineIdx = 0;
     b.patternTimer = 0;
@@ -4974,6 +5612,48 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       b.speech = '...이제... 그만 싸우자...\n난 아직도... 네가 변할 수 있다고\n믿어...';
       b.speechShown = 0;
       b.message = '* 💛 파피루스가 공격을 멈추고 손을 내밀었다! 황금빛 [MERCY] 버튼으로 화해할 수 있다!!';
+    } else if (b.boss.id === 'bad_time_trio') {
+      // Bad Time Trio: Full Triple The Threat video-length survival (14 turns ~4min)! Turn 7 -> Phase 2 Overdrive, Turn 14 -> Off-Guard Finale Victory!
+      const targetTurns = b.bttSurviveTarget || 14;
+      const p2Turn = Math.max(4, Math.floor(targetTurns / 2));
+      if (b.turnCount >= targetTurns) {
+        b.screenShake = 24;
+        b.flashTimer = 0.28;
+        b.blackoutTimer = 0.16;
+        b.phaseCinematic = {
+          text: '"후우... 시작부터 버튼도 다 부숴놨으니 아무것도 못하겠지~"\n(배드 타임 트리오가 승리를 확신하며 방심한 바로 그 순간!!)\n[ ⚡ 결의의 기습 2연격 — 9999999!! ]\n"크윽... 마지막에... 방심해버렸군..."',
+          timer: 6.0,
+          maxTimer: 6.0,
+          stage: 'judgement_hall',
+          mode: 'btt_offguard_death',
+        };
+        auAudio.sfx('slash');
+        auAudio.sfx('phase');
+        b.state = 'victory';
+        b.message = b.boss.victoryText;
+        b.speech = '크윽... 마지막에... 방심해버렸군...';
+        b.speechShown = 0;
+      } else if (b.turnCount === p2Turn && b.phase === 0) {
+        b.phase = 1;
+        b.playerHp = Math.min(b.playerMaxHp, b.playerHp + 55);
+        b.karma = 0;
+        b.flashTimer = 0.24;
+        b.screenShake = 14;
+        auAudio.sfx('phase');
+        b.phaseCinematic = {
+          text: b.boss.phaseCinematicText?.[1] || '"진짜 최악의 시간은 지금부터야!!"\n[PHASE 2: TRIPLE THE THREAT OVERDRIVE]',
+          timer: 5.5,
+          maxTimer: 5.5,
+          stage: 'judgement_hall',
+        };
+        b.speech = b.boss.phaseDialog?.[1] || '하나보다 둘, 둘보다 셋이지!';
+        b.speechShown = 0;
+        b.message = `* ⚡ PHASE 2: TRIPLE OVERDRIVE!! (HP +40 회복 · 생존 ${b.turnCount}/${targetTurns}턴 — 끝까지 피하며 버텨라!)`;
+      } else {
+        b.speech = b.boss.quips[b.turnCount % b.boss.quips.length];
+        b.speechShown = 0;
+        b.message = `* 💀 아무것도 할 수 없다!! [Enter/Space]로 계속 피하면서 [E]로 체력을 회복하라! (생존 ${b.turnCount}/${targetTurns}턴)`;
+      }
     } else if (
       !b.buttonsBrokenOnce &&
       b.turnCount >= 2 &&
@@ -4993,9 +5673,14 @@ export function updateAuBattle(b, keys, justPressed, dt) {
       };
       auAudio.sfx(deleteAll ? 'glitch' : 'slash');
     } else {
-      b.speech = b.boss.quips[b.turnCount % b.boss.quips.length];
+      // NEVER put narrator descriptions into the boss's spoken speech bubble!
+      // Keep speech silent unless the boss has an actual canonical line; show subtle indirect hints in the menu selection box!
+      const rawHint = b.boss.quips[b.turnCount % b.boss.quips.length] || '';
+      b.speech = '';
       b.speechShown = 0;
-      b.message = `* ${b.boss.name}의 다음 움직임을 주시하고 있다... (턴 ${b.turnCount})`;
+      b.message = rawHint
+        ? (rawHint.startsWith('*') ? rawHint : `* ${rawHint}`)
+        : `* ${b.boss.name}의 다음 움직임을 주시하고 있다... (턴 ${b.turnCount})`;
     }
   }
 }
@@ -5781,7 +6466,242 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     ctx.restore();
   };
 
-  if (['last_breath', 'disbelief', 'bad_time_trio', 'killer', 'fell', 'epic', 'sudden_changes', 'hardmode', 'asgore'].includes(bossId)) {
+  if (bossId === 'disbelief' && phase >= 1 && !isCard) {
+    // Disbelief Papyrus Phase 2+ GRAND THEATER / BATTLE STAGE (무대 전환!!):
+    // Deep crimson theater backdrop, overhead lighting rig + 3 blazing golden-orange spotlights, draped velvet red curtains, wooden stage floor & glowing footlights!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, phase >= 2 ? '#1a0612' : '#210704');
+    bg.addColorStop(0.65, '#0d0303');
+    bg.addColorStop(1, '#050202');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+
+    // Overhead Stage Light Truss Bar
+    ctx.fillStyle = '#18181b';
+    ctx.fillRect(framePadX, frameTop, frameW, 12);
+    ctx.strokeStyle = '#78350f';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(framePadX, frameTop, frameW, 12);
+
+    // 3 Sweeping Blazing Stage Spotlights focused on Papyrus center-stage!
+    const centerX = framePadX + frameW / 2;
+    const swayL = Math.sin(t * 1.4) * 32;
+    const swayR = Math.cos(t * 1.3) * 32;
+    const spots = [
+      { sx: framePadX + frameW * 0.24, tx: centerX - 36 + swayL, col: 'rgba(251, 146, 60, 0.22)' },
+      { sx: centerX, tx: centerX, col: 'rgba(254, 240, 138, 0.28)' },
+      { sx: framePadX + frameW * 0.76, tx: centerX + 36 + swayR, col: 'rgba(239, 68, 68, 0.20)' },
+    ];
+    for (const sp of spots) {
+      ctx.fillStyle = sp.col;
+      ctx.beginPath();
+      ctx.moveTo(sp.sx - 10, frameTop + 10);
+      ctx.lineTo(sp.sx + 10, frameTop + 10);
+      ctx.lineTo(sp.tx + 92, frameTop + frameH);
+      ctx.lineTo(sp.tx - 92, frameTop + frameH);
+      ctx.closePath();
+      ctx.fill();
+      // Spotlight lamp head on truss
+      ctx.fillStyle = '#fde047';
+      ctx.fillRect(Math.round(sp.sx - 6), frameTop + 8, 12, 6);
+    }
+
+    // Perspective Wooden / Checkered Theater Stage Floor + Front Apron Edge
+    const stageFloorY = Math.round(frameTop + frameH * 0.68);
+    const floorH = frameTop + frameH - stageFloorY;
+    const floorGrad = ctx.createLinearGradient(0, stageFloorY, 0, frameTop + frameH);
+    floorGrad.addColorStop(0, '#3b1808');
+    floorGrad.addColorStop(0.55, '#240d04');
+    floorGrad.addColorStop(1, '#090302');
+    ctx.fillStyle = floorGrad;
+    ctx.fillRect(framePadX, stageFloorY, frameW, floorH);
+
+    // Perspective plank lines radiating across the stage floor
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.26)';
+    ctx.lineWidth = 1.5;
+    for (let p = -5; p <= 5; p++) {
+      ctx.beginPath();
+      ctx.moveTo(centerX + p * (frameW * 0.08), stageFloorY);
+      ctx.lineTo(centerX + p * (frameW * 0.14), frameTop + frameH);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#f59e0b';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(framePadX, stageFloorY);
+    ctx.lineTo(framePadX + frameW, stageFloorY);
+    ctx.stroke();
+
+    // Glowing Golden Theater Footlights along stage front edge!
+    const bulbCount = 9;
+    for (let b0 = 0; b0 < bulbCount; b0++) {
+      const bx = framePadX + ((b0 + 0.5) / bulbCount) * frameW;
+      const by = stageFloorY + 6;
+      const glow = 0.55 + Math.sin(t * 5 + b0 * 0.9) * 0.35;
+      ctx.fillStyle = `rgba(254, 240, 138, ${glow})`;
+      ctx.fillRect(Math.round(bx - 5), by - 2, 10, 5);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(Math.round(bx - 2), by - 1, 4, 3);
+    }
+
+    // Grand Draped Crimson Velvet Stage Curtains on Left & Right Sides + Gold Tiebacks!
+    const curtW = Math.round(frameW * 0.15);
+    for (const side of [-1, 1]) {
+      const x0 = side < 0 ? framePadX : framePadX + frameW - curtW;
+      const cGrad = ctx.createLinearGradient(x0, 0, x0 + curtW, 0);
+      if (side < 0) {
+        cGrad.addColorStop(0, '#450a0a');
+        cGrad.addColorStop(0.55, '#991b1b');
+        cGrad.addColorStop(1, '#7f1d1d');
+      } else {
+        cGrad.addColorStop(0, '#7f1d1d');
+        cGrad.addColorStop(0.45, '#991b1b');
+        cGrad.addColorStop(1, '#450a0a');
+      }
+      ctx.fillStyle = cGrad;
+      ctx.beginPath();
+      if (side < 0) {
+        ctx.moveTo(framePadX, frameTop);
+        ctx.lineTo(framePadX + curtW, frameTop);
+        ctx.quadraticCurveTo(framePadX + curtW * 0.58, frameTop + frameH * 0.48, framePadX + curtW * 0.92, frameTop + frameH);
+        ctx.lineTo(framePadX, frameTop + frameH);
+      } else {
+        ctx.moveTo(framePadX + frameW, frameTop);
+        ctx.lineTo(framePadX + frameW - curtW, frameTop);
+        ctx.quadraticCurveTo(framePadX + frameW - curtW * 0.58, frameTop + frameH * 0.48, framePadX + frameW - curtW * 0.92, frameTop + frameH);
+        ctx.lineTo(framePadX + frameW, frameTop + frameH);
+      }
+      ctx.closePath();
+      ctx.fill();
+      // Vertical curtain pleats
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.45)';
+      ctx.lineWidth = 2;
+      for (let f = 1; f <= 3; f++) {
+        const fx = x0 + (f / 4) * curtW;
+        ctx.beginPath();
+        ctx.moveTo(fx, frameTop);
+        ctx.lineTo(fx + (side < 0 ? -4 : 4), frameTop + frameH);
+        ctx.stroke();
+      }
+      // Gold velvet tieback sash
+      ctx.fillStyle = '#facc15';
+      const tieY = Math.round(frameTop + frameH * 0.52);
+      ctx.fillRect(side < 0 ? framePadX : framePadX + frameW - Math.round(curtW * 0.72), tieY, Math.round(curtW * 0.72), 5);
+    }
+
+    // Upper Crimson Proscenium Valance Arch
+    ctx.fillStyle = '#7f1d1d';
+    ctx.fillRect(framePadX, frameTop + 12, frameW, 14);
+    ctx.fillStyle = '#facc15';
+    ctx.fillRect(framePadX, frameTop + 25, frameW, 3);
+
+    // Rising Golden-Orange Stage Embers & Spotlight Motes
+    for (let e = 0; e < 18; e++) {
+      const ex = framePadX + ((e * 67 + Math.floor(Math.sin(t * 2 + e) * 18)) % Math.max(12, frameW));
+      const ey = frameTop + frameH - (((Math.floor(t * 32) + e * 29) % Math.max(12, frameH)));
+      ctx.fillStyle = e % 2 === 0 ? '#fb923c' : '#fde047';
+      ctx.globalAlpha = 0.45 + (e % 3) * 0.16;
+      ctx.fillRect(ex, ey, 3, 3);
+    }
+    ctx.globalAlpha = 1;
+  } else if (bossId === 'bad_time_trio') {
+    // Bad Time Trio Unique Sunset Judgement Hall with 3-Color Spotlight Beams (Orange US Papyrus / Cyan Sans / Crimson SS Chara)!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, '#3b1c06');
+    bg.addColorStop(0.6, '#1c0c04');
+    bg.addColorStop(1, '#080302');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    const beams = [
+      { cx: framePadX + frameW * 0.22, col: 'rgba(251, 146, 60, 0.22)' },
+      { cx: framePadX + frameW * 0.50, col: 'rgba(56, 189, 248, 0.22)' },
+      { cx: framePadX + frameW * 0.78, col: 'rgba(239, 68, 68, 0.22)' },
+    ];
+    for (const bm of beams) {
+      ctx.fillStyle = bm.col;
+      ctx.beginPath();
+      ctx.moveTo(bm.cx - (isCard ? 10 : 28), frameTop);
+      ctx.lineTo(bm.cx + (isCard ? 10 : 28), frameTop);
+      ctx.lineTo(bm.cx + (isCard ? 24 : 74), frameTop + frameH);
+      ctx.lineTo(bm.cx - (isCard ? 24 : 74), frameTop + frameH);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.fillStyle = '#000000';
+    const pw = isCard ? 12 : 34;
+    ctx.fillRect(framePadX + Math.round(frameW * 0.03), frameTop, pw, frameH);
+    ctx.fillRect(framePadX + frameW - Math.round(frameW * 0.03) - pw, frameTop, pw, frameH);
+    drawUtGrid('#f59e0b', 0.20);
+  } else if (bossId === 'geno') {
+    // Aftertale Geno!Sans Unique Stark Monochrome [SAVE SCREEN] with Flickering Golden Save Star!
+    ctx.fillStyle = '#060609';
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    drawUtGrid('#ffffff', 0.20);
+    const sx = framePadX + frameW / 2;
+    const sy = frameTop + frameH * 0.34;
+    const pulse = 1 + Math.sin(t * 6) * 0.16;
+    const sz = Math.round((isCard ? 9 : 18) * pulse);
+    ctx.fillStyle = '#fde047';
+    ctx.fillRect(Math.round(sx - sz), Math.round(sy - 2), sz * 2, 4);
+    ctx.fillRect(Math.round(sx - 2), Math.round(sy - sz), 4, sz * 2);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(Math.round(sx - 3), Math.round(sy - 3), 6, 6);
+    ctx.font = `bold ${isCard ? 8 : 11}px monospace`;
+    ctx.fillStyle = 'rgba(239, 68, 68, 0.45)';
+    ctx.textAlign = 'left';
+    ctx.fillText('SAVE_SCREEN // FILE_0', framePadX + 10, frameTop + 18);
+  } else if (bossId === 'king_multiverse') {
+    // King Multiverse!Sans Unique Obsidian & Gold Sovereign Throne Hall with Hanging Golden Chains!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, '#291e04');
+    bg.addColorStop(1, '#090702');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    ctx.strokeStyle = 'rgba(250, 204, 21, 0.35)';
+    ctx.lineWidth = isCard ? 1.5 : 2.5;
+    ctx.beginPath();
+    ctx.arc(framePadX + frameW / 2, frameTop + frameH * 0.44, Math.min(frameW, frameH) * 0.38, 0, Math.PI * 2);
+    ctx.stroke();
+    const chCnt = isCard ? 4 : 8;
+    for (let c = 0; c < chCnt; c++) {
+      const cx0 = framePadX + ((c + 0.5) / chCnt) * frameW;
+      ctx.beginPath();
+      ctx.moveTo(cx0, frameTop);
+      ctx.lineTo(cx0 + Math.sin(t * 2 + c) * 6, frameTop + frameH * (0.45 + (c % 2) * 0.22));
+      ctx.stroke();
+    }
+    drawUtGrid('#eab308', 0.22);
+  } else if (bossId === 'seraphim') {
+    // Seraphim!Sans Unique Celestial 7-Soul Stained-Glass Cathedral & Drifting White Feathers!
+    const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
+    bg.addColorStop(0, '#07142b');
+    bg.addColorStop(1, '#03050c');
+    ctx.fillStyle = bg;
+    ctx.fillRect(framePadX, frameTop, frameW, frameH);
+    const cols = ['#22d3ee', '#fb923c', '#3b82f6', '#a855f7', '#22c55e', '#facc15', '#ef4444'];
+    const cx0 = framePadX + frameW / 2;
+    const cy0 = frameTop + frameH * 0.42;
+    const rad0 = Math.min(frameW, frameH) * 0.40;
+    for (let s = 0; s < 7; s++) {
+      const a = t * 0.45 + (s * Math.PI * 2) / 7;
+      ctx.strokeStyle = cols[s];
+      ctx.globalAlpha = 0.32;
+      ctx.lineWidth = isCard ? 1.5 : 2.5;
+      ctx.beginPath();
+      ctx.moveTo(cx0, cy0);
+      ctx.lineTo(cx0 + Math.cos(a) * rad0, cy0 + Math.sin(a) * rad0);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 0.5;
+    ctx.fillStyle = '#ffffff';
+    for (let f = 0; f < (isCard ? 6 : 14); f++) {
+      const fx = framePadX + ((f * 73 + Math.floor(Math.sin(t + f) * 18)) % Math.max(12, frameW));
+      const fy = frameTop + ((f * 41 + Math.floor(t * 18)) % Math.max(12, frameH));
+      ctx.fillRect(fx, fy, 4, 2);
+    }
+    ctx.globalAlpha = 1;
+    drawUtGrid('#38bdf8', 0.18);
+  } else if (['last_breath', 'disbelief', 'killer', 'fell', 'epic', 'sudden_changes', 'hardmode', 'asgore'].includes(bossId)) {
     // Iconic Undertale Judgement Hall (Last Corridor) Arched Stained-Glass Windows + Pillars + Checkered Floor!
     const isCrimson = bossId === 'fell' || bossId === 'killer';
     const isPurple = bossId === 'epic';
@@ -5919,17 +6839,24 @@ export function drawAuBattleBackdrop(ctx, bossId, vw, vh, t = 0, phase = 0, isCa
     ctx.textAlign = 'right';
     ctx.fillText(isFatal ? '0xDEAD' : is404 ? 'GOD_RAY' : 'ANTI-VOID', framePadX + frameW - 10, frameTop + 20);
     ctx.globalAlpha = 1;
-  } else if (['dust', 'dusttrust', 'dustdust', 'horror'].includes(bossId)) {
-    // Snowdin Dark Pine Forest + Falling Dust/Snow + Crimson Eclipse Moon (Dustdust / Horror)!
+  } else if (['dust', 'dusttrust', 'dustdust', 'dustbelief', 'horror'].includes(bossId)) {
+    // Snowdin Dark Pine Forest / Dustbelief Fiery Ash Hall / Dusttrust Burning Ruin + Falling Dust!
     const isCrim = bossId === 'dustdust' || bossId === 'horror';
     const isPurple = bossId === 'dusttrust';
+    const isOrangeAsh = bossId === 'dustbelief';
     const bg = ctx.createLinearGradient(0, frameTop, 0, frameTop + frameH);
-    bg.addColorStop(0, isCrim ? '#220508' : isPurple ? '#1a0928' : '#0d111a');
+    bg.addColorStop(0, isOrangeAsh ? '#2e1103' : isCrim ? '#220508' : isPurple ? '#1e0826' : '#0d111a');
     bg.addColorStop(1, '#040408');
     ctx.fillStyle = bg;
     ctx.fillRect(framePadX, frameTop, frameW, frameH);
     // Moon / Eclipse behind boss
-    ctx.fillStyle = isCrim ? 'rgba(220, 38, 38, 0.26)' : isPurple ? 'rgba(168, 85, 247, 0.22)' : 'rgba(226, 232, 240, 0.16)';
+    ctx.fillStyle = isOrangeAsh
+      ? 'rgba(249, 115, 22, 0.24)'
+      : isCrim
+      ? 'rgba(220, 38, 38, 0.26)'
+      : isPurple
+      ? 'rgba(251, 146, 60, 0.20)'
+      : 'rgba(226, 232, 240, 0.16)';
     ctx.beginPath();
     ctx.arc(framePadX + frameW * 0.5, frameTop + frameH * 0.36, Math.min(frameW, frameH) * 0.28, 0, Math.PI * 2);
     ctx.fill();
@@ -6118,7 +7045,7 @@ export function renderAuBattle(ctx, b, vw, vh) {
     ctx.translate(Math.round((Math.random() - 0.5) * b.screenShake), Math.round((Math.random() - 0.5) * b.screenShake));
   }
 
-  // Authentic Undertale / Per-AU Battle Stage Backdrop (fades smoothly to pure #000000 around Battle Box!)
+  // Render Each Boss's Own Distinct Unique Stage Background (fades cleanly to pure #000000 around Battle Box for 100% bullet contrast!)
   drawAuBattleBackdrop(ctx, b.boss.id, vw, vh, b.time, b.phase, false);
 
   // Authentic Undertale Blackout Cut-In Blink! (Instant pitch-black snap!)
@@ -6182,7 +7109,63 @@ export function renderAuBattle(ctx, b, vw, vh) {
       drawAlpha = t < 0.88 ? 0 : Math.min(1, (t - 0.88) / 0.45);
     }
 
-    if (drawAlpha > 0.02) {
+    if (b.boss.id === 'bad_time_trio') {
+      // ===== BESPOKE "UNDERTALE - Bad Time Trio - animation" 4-BEAT PLAYFUL & SMOKING CHOREOGRAPHED ENTRANCE! =====
+      const spacing = Math.round((vw < 500 ? 78 : 114) * scale);
+      const bIdx = ic.beatIdx || 0;
+      const bEl = Math.max(0, t - (activeBeat.at || 0));
+      if (bIdx < 2) {
+        // Beat 0: Playful Classic Sans alone -> Beat 1: Dimensional flash + Playful Smoking Underswap Papyrus slides in left!
+        ctx.save();
+        if (bIdx === 0 && t < 0.65) ctx.filter = 'brightness(0)';
+        drawAuBossSprite(ctx, 'btt_sans', bossCx, drawY, scale * 0.96, b.time, 0, false, 0, null);
+        ctx.restore();
+        if (bIdx >= 1) {
+          const slideP = Math.min(1, bEl / 0.45);
+          const papOff = Math.round((1 - (1 - Math.pow(1 - slideP, 3))) * -175);
+          if (bEl < 0.16) {
+            ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
+            ctx.fillRect(0, 0, vw, vh);
+          }
+          drawAuBossSprite(ctx, 'us_papyrus', bossCx - spacing + papOff, drawY - 12, scale * 1.18, b.time, 0, false, 0, null);
+        }
+      } else {
+        // Beat 2: Crimson knife flash + Storyshift Chara steps in right -> Beat 3: All 3 playful judges + 3 Gaster Blasters!
+        if (bIdx === 2 && bEl < 0.45) {
+          const sp = Math.min(1, bEl / 0.22);
+          ctx.save();
+          ctx.strokeStyle = '#ef4444';
+          ctx.lineWidth = 14;
+          ctx.beginPath();
+          ctx.moveTo(vw * 0.15, vh * 0.12);
+          ctx.lineTo(vw * 0.15 + vw * 0.7 * sp, vh * 0.12 + vh * 0.48 * sp);
+          ctx.stroke();
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 5;
+          ctx.stroke();
+          ctx.restore();
+        }
+        drawAuBossSprite(ctx, 'bad_time_trio', bossCx, drawY, scale * (bIdx >= 3 ? 1.06 : 1.0), b.time, 0, false, 0, {
+          trioFocus: bIdx === 2 ? 'chara' : 'all',
+        });
+      }
+      if (bIdx >= 3) {
+        drawPixelBlaster(ctx, bossCx - spacing - 42, drawY - 56, 0.35, bEl > 0.45, '#fb923c', Math.min(1, bEl * 2.2));
+        drawPixelBlaster(ctx, bossCx, drawY - 96, Math.PI / 2, bEl > 0.45, '#38bdf8', Math.min(1, bEl * 2.2));
+        drawPixelBlaster(ctx, bossCx + spacing + 42, drawY - 56, Math.PI - 0.35, bEl > 0.45, '#ef4444', Math.min(1, bEl * 2.2));
+        // Shattering UI buttons mid-opening so ZERO prep time flows straight into Turn 1!
+        const shP = Math.min(1, bEl / 0.9);
+        const btnCols = ['#fb923c', '#38bdf8', '#facc15', '#ef4444'];
+        for (let k = 0; k < 16; k++) {
+          const ang = (k / 16) * Math.PI * 2;
+          const dist = shP * 110;
+          ctx.fillStyle = btnCols[k % 4];
+          ctx.globalAlpha = Math.max(0, 1 - shP);
+          ctx.fillRect(Math.round(bossCx + Math.cos(ang) * dist), Math.round(vh * 0.54 + Math.sin(ang) * dist * 0.5), 7, 7);
+        }
+        ctx.globalAlpha = 1;
+      }
+    } else if (drawAlpha > 0.02) {
       ctx.save();
       ctx.globalAlpha = drawAlpha;
       // In Beat 1 of Golden Judgement Hall, render the boss as an AUTHENTIC UNDERTALE PITCH-BLACK SILHOUETTE against the golden sunlight!
@@ -6366,6 +7349,9 @@ export function renderAuBattle(ctx, b, vw, vh) {
     if (isLastBreath) {
       ctx.fillStyle = '#000000';
       ctx.fillRect(0, 0, vw, vh);
+    } else if (b.boss.id === 'disbelief' && b.phase >= 1) {
+      // Phase 2+ Stage Transformation Reveal!
+      drawAuBattleBackdrop(ctx, 'disbelief', vw, vh, b.time, b.phase, false);
     } else {
       renderCutsceneBackdrop(ctx, pc.stage || 'judgement_hall', vw, vh, elapsed + 1.2, b.boss.accent);
     }
@@ -6423,7 +7409,20 @@ export function renderAuBattle(ctx, b, vw, vh) {
       renderYouTubeCutsceneFx(ctx, 'overwrite_press', b, vw, vh, bossCx, bossCy, sc, elapsed);
     } else if (b.boss.id === 'disbelief') {
       if (pc.mode === 'disbelief_bone_snap') {
-        // Phase 1 -> Phase 2 Iconic Bone Staff SNAPS in Two!
+        // Phase 1 -> Phase 2: Crimson Stage Curtains PART OPEN + Iconic Bone Staff SNAPS in Two!
+        const openP = Math.min(1, Math.max(0, elapsed / 0.85));
+        const easeOpen = 1 - Math.pow(1 - openP, 3);
+        const curHalfW = Math.round((vw / 2) * (1 - easeOpen * 0.86));
+        if (curHalfW > 4) {
+          ctx.save();
+          ctx.fillStyle = '#7f1d1d';
+          ctx.fillRect(0, 0, curHalfW, vh);
+          ctx.fillRect(vw - curHalfW, 0, curHalfW, vh);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(curHalfW - 4, 0, 4, vh);
+          ctx.fillRect(vw - curHalfW, 0, 4, vh);
+          ctx.restore();
+        }
         const snapP = Math.min(1, Math.max(0, (elapsed - 0.4) / 0.5));
         ctx.save();
         for (const dir of [-1, 1]) {
@@ -6438,14 +7437,14 @@ export function renderAuBattle(ctx, b, vw, vh) {
           ctx.fillRect(-2, -36, 4, 72);
           ctx.restore();
         }
-        if (elapsed >= 0.35 && elapsed < 1.35) {
+        if (elapsed >= 0.35 && elapsed < 1.5) {
           ctx.font = "900 30px 'Galmuri11', 'DungGeunMo', monospace";
           ctx.textAlign = 'center';
           ctx.lineWidth = 6;
           ctx.strokeStyle = '#000000';
-          ctx.strokeText('SNAP!!', bossCx, bossCy - 68);
+          ctx.strokeText('SNAP!! · STAGE PHASE 2!!', bossCx, bossCy - 72);
           ctx.fillStyle = '#fb923c';
-          ctx.fillText('SNAP!!', bossCx, bossCy - 68);
+          ctx.fillText('SNAP!! · STAGE PHASE 2!!', bossCx, bossCy - 72);
         }
         ctx.restore();
       } else {
@@ -6539,6 +7538,43 @@ export function renderAuBattle(ctx, b, vw, vh) {
       ctx.save();
       ctx.globalAlpha = af.alpha;
       drawAuBossSprite(ctx, b.boss.id, bossCx, bossCy, bossScale, b.time, b.phase, false, af.offset, null);
+      ctx.restore();
+    }
+  }
+
+  // ===== BOSSHIM BH! INK!SANS LIVE MULTI-AU INK PORTAL SUMMONS (Hard Mode, Dustdust, Last Breath, Error404, Killer, Nightmare!) =====
+  if (b.bhSummons?.length && b.state === 'enemyTurn') {
+    const spreadX = Math.round((vw < 540 ? 96 : 152) * bossScale);
+    const puddleY = bossCy + Math.round(74 * bossScale);
+    for (const bs of b.bhSummons) {
+      const sx = bossCx + (bs.side || 1) * spreadX;
+      const enterP = Math.min(1, bs.t / 0.28);
+      const exitP = bs.t > (bs.dur || 2.0) - 0.32 ? Math.max(0, ((bs.dur || 2.0) - bs.t) / 0.32) : 1;
+      const alpha = enterP * exitP;
+      if (alpha <= 0.02) continue;
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      // Bubbling black & theme-colored ink portal puddle at base
+      const pR = Math.round(36 * bossScale * enterP);
+      ctx.fillStyle = '#09090b';
+      ctx.beginPath();
+      ctx.ellipse(sx, puddleY, pR, Math.round(pR * 0.34), 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = bs.accent || '#eab308';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Rising AU Sans sprite straight out of the ink puddle!
+      const riseY = Math.round((1 - (1 - Math.pow(1 - enterP, 3))) * 52);
+      drawAuBossSprite(ctx, bs.id, sx, bossCy + riseY, bossScale * 0.84, b.time, bs.phase || 0, false, 0, null);
+      // Crisp AU nameplate above summoned boss
+      if (bs.name) {
+        ctx.font = "bold 10px 'Galmuri11', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#000000';
+        ctx.fillText(bs.name, sx + 1, bossCy - Math.round(76 * bossScale) + riseY + 1);
+        ctx.fillStyle = bs.accent || '#facc15';
+        ctx.fillText(bs.name, sx, bossCy - Math.round(76 * bossScale) + riseY);
+      }
       ctx.restore();
     }
   }
@@ -6835,7 +7871,10 @@ export function renderAuBattle(ctx, b, vw, vh) {
   ctx.fillStyle = '#ffffff';
   ctx.font = "bold 12px 'Galmuri11', 'DungGeunMo', monospace";
   ctx.textAlign = 'left';
-  ctx.fillText(`${b.boss.name} [PHASE ${b.phase + 1}/${b.totalPhases}]`, barX + 6, barY + 15);
+  const elSec = Math.max(0, Math.floor(b.time || 0));
+  const mm = String(Math.floor(elSec / 60)).padStart(2, '0');
+  const ss = String(elSec % 60).padStart(2, '0');
+  ctx.fillText(`${b.boss.name} [P${b.phase + 1}/${b.totalPhases}] ⏱ ${mm}:${ss}/${b.videoRefLabel || '05:00'}`, barX + 6, barY + 15);
   ctx.textAlign = 'right';
   ctx.fillStyle = '#ffff00';
   ctx.fillText(b.dodgesLeft > 0 ? `회피 ${b.dodgesLeft}회 남음` : `HP ${b.bossHp}/${b.bossMaxHp}`, barX + barW - 6, barY + 15);
@@ -6946,16 +7985,24 @@ export function renderAuBattle(ctx, b, vw, vh) {
     ctx.restore();
   }
 
-  // Authentic Crisp Undertale Pixel Speech Bubble (Auto-Sized, Pixel-Exact Wrapping, ZERO Clipping/Overflow!)
-  if ((b.state === 'menu' || b.state === 'message') && b.speech) {
+  // Authentic Crisp Undertale Pixel Speech Bubble (works in Menu/Message AND LIVE DURING ENEMY TURN mid-attack!)
+  const activeSpeech =
+    b.state === 'enemyTurn'
+      ? (b.liveSpeechTimer > 0 ? b.liveSpeech : '')
+      : (b.state === 'menu' || b.state === 'message')
+      ? b.speech
+      : '';
+  const activeTypedLen =
+    b.state === 'enemyTurn' ? Math.floor(b.liveSpeechShown || 0) : Math.floor(b.speechShown || 0);
+  if (activeSpeech && String(activeSpeech).trim().length > 0) {
     ctx.save();
     const fontSize = vw < 620 ? 10 : 11;
     const lineH = vw < 620 ? 14 : 16;
     ctx.font = `bold ${fontSize}px 'Galmuri11', 'DungGeunMo', monospace`;
     ctx.textAlign = 'left';
 
-    const fullText = String(b.speech);
-    const typedLen = Math.floor(b.speechShown || 0);
+    const fullText = String(activeSpeech);
+    const typedLen = activeTypedLen;
     const offsetRight = b.boss.id === 'bad_time_trio' ? 148 : 92;
     const rightAvail = vw - (bossCx + offsetRight) - 12;
 
@@ -7521,7 +8568,65 @@ export function renderAuBattle(ctx, b, vw, vh) {
         }
       }
       ctx.restore();
+      ctx.save();
+      if (bl.cancelFade > 0) {
+        ctx.globalAlpha = Math.max(0, bl.cancelFade / 0.5);
+      }
       drawPixelBlaster(ctx, bl.x, bl.y, bl.angle, bl.charge <= 0 && bl.fire > 0, bl.beamColor, chargeRatio);
+      ctx.restore();
+    }
+
+    // Giant Animated Physical Weapon Sweeps across the Battle Box (Chara Red Knife / Ink Broomie / Horror Cleaver!)
+    for (const ws of b.weaponSweeps || []) {
+      const prog = Math.min(1, ws.t / (ws.dur || 0.45));
+      const ease = 1 - Math.pow(1 - prog, 3);
+      const wx = ws.x1 + (ws.x2 - ws.x1) * ease;
+      const wy = ws.y1 + (ws.y2 - ws.y1) * ease;
+      const ang = Math.atan2(ws.y2 - ws.y1, ws.x2 - ws.x1);
+      ctx.save();
+      ctx.globalAlpha = prog > 0.72 ? Math.max(0, (1 - prog) / 0.28) : 0.96;
+      // Glowing kinetic slash trail behind weapon
+      ctx.strokeStyle = ws.color || '#ef4444';
+      ctx.lineWidth = ws.kind === 'broomie' ? 14 : 8;
+      ctx.beginPath();
+      ctx.moveTo(ws.x1, ws.y1);
+      ctx.lineTo(wx, wy);
+      ctx.stroke();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.translate(Math.round(wx), Math.round(wy));
+      ctx.rotate(ang);
+      if (ws.kind === 'knife') {
+        // Giant Storyshift Chara Red Pixel Knife!
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(-38, -7, 76, 14);
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-36, -4, 18, 8);
+        ctx.fillStyle = '#ef4444';
+        ctx.fillRect(-18, -5, 52, 10);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(-14, -2, 44, 4);
+      } else if (ws.kind === 'broomie') {
+        // Giant BH! Ink!Sans Broomie Paintbrush!
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-52, -5, 56, 10);
+        ctx.fillStyle = '#e5e7eb';
+        ctx.fillRect(4, -7, 12, 14);
+        ctx.fillStyle = '#09090b';
+        ctx.fillRect(16, -10, 24, 20);
+        ctx.fillStyle = ws.color || '#eab308';
+        ctx.fillRect(30, -8, 12, 16);
+      } else {
+        // Giant Horror Bloodied Cleaver!
+        ctx.fillStyle = '#78350f';
+        ctx.fillRect(-40, -4, 20, 8);
+        ctx.fillStyle = '#d4d4d8';
+        ctx.fillRect(-20, -14, 52, 28);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(18, -14, 14, 28);
+      }
+      ctx.restore();
     }
 
     // Error / Fatal Error Fake Crash Popup Windows obscuring part of box!

@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import styles from '@/styles/AuSans.module.css';
 import { AU_BOSSES, AU_BOSS_BY_ID } from '@/game/ausans/auBossData';
-import { auAudio } from '@/game/ausans/auAudio';
+import { AU_YOUTUBE_TRACKS, auAudio, getAuTrackKey } from '@/game/ausans/auAudio';
 import AuYouTubePlayer from '@/game/ausans/AuYouTubePlayer';
 import { drawAuBossSprite, preloadAllAuSprites } from '@/game/ausans/auSprites';
 import {
+  continueAuSurvivalTurn,
   createAuBattle,
   createAuEmergencyAttack,
   createAuEmergencyItem,
@@ -48,7 +49,8 @@ export default function AuSansPage({ playerName = '' }) {
   const [selectedBossId, setSelectedBossId] = useState(null);
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'au' | 'deltarune' | 'undertale'
   const [previewBgmId, setPreviewBgmId] = useState(null);
-  const [bgmMode, setBgmMode] = useState('youtube'); // 'youtube' (실제 원곡 OST) | 'synth' (내장 8비트 신스)
+  const [bgmMode, setBgmMode] = useState('youtube'); // 'youtube' (실제 원곡 OST + 즉시 신스 폴백) | 'synth' (내장 8비트 신스)
+  const [ytPlaying, setYtPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [clearedIds, setClearedIds] = useState([]);
   const [subMenu, setSubMenu] = useState(null); // null | 'act' | 'item'
@@ -130,6 +132,7 @@ export default function AuSansPage({ playerName = '' }) {
         mercy: Boolean(b.brokenButtons?.mercy),
       },
       eCreateLeft: b.eCreateLeft ?? 0,
+      bttSurviveTarget: b.bttSurviveTarget ?? 6,
       mercyHighlight: Boolean(b.mercyHighlight),
     });
     if (b.state === 'victory' || b.state === 'spare') {
@@ -142,20 +145,31 @@ export default function AuSansPage({ playerName = '' }) {
   const hasCustomTrack = Boolean(ytBossId && auAudio.hasCustomTrack(ytBossId));
   const ytActive = Boolean(ytBossId && bgmMode === 'youtube' && !hasCustomTrack);
 
+  // Only suppress built-in WebAudio OST when YouTube is CONFIRMED outputting live audio!
+  // Otherwise play rich WebAudio OST immediately so there is NEVER silence!
   useEffect(() => {
-    auAudio.setExternalBgmActive(ytActive);
-    if (!ytActive && ytBossId) {
+    const externalLive = Boolean(ytActive && ytPlaying);
+    auAudio.setExternalBgmActive(externalLive);
+    if (!externalLive && ytBossId) {
       auAudio.playTheme(ytBossId, ytPhase, { forceSynth: true });
     }
-  }, [ytActive, ytBossId, ytPhase]);
+  }, [ytActive, ytPlaying, ytBossId, ytPhase]);
 
   const handleYtPlayingChange = useCallback((isPlaying) => {
-    if (isPlaying) {
-      auAudio.setExternalBgmActive(true);
+    const live = Boolean(isPlaying);
+    setYtPlaying(live);
+    auAudio.setExternalBgmActive(live);
+    if (!live) {
+      const activeId = battleRef.current?.boss?.id || previewBgmId;
+      const ph = battleRef.current?.phase || 0;
+      if (activeId) {
+        auAudio.playTheme(activeId, ph, { forceSynth: true });
+      }
     }
-  }, []);
+  }, [previewBgmId]);
 
   const handleYtFallbackToSynth = useCallback(() => {
+    setYtPlaying(false);
     const activeId = battleRef.current?.boss?.id || previewBgmId;
     const ph = battleRef.current?.phase || 0;
     auAudio.setExternalBgmActive(false);
@@ -169,12 +183,15 @@ export default function AuSansPage({ playerName = '' }) {
     setBgmMode((prev) => {
       const next = prev === 'youtube' ? 'synth' : 'youtube';
       if (next === 'synth') {
+        setYtPlaying(false);
         auAudio.setExternalBgmActive(false);
         const activeId = battleRef.current?.boss?.id || previewBgmId;
         const ph = battleRef.current?.phase || 0;
         if (activeId) auAudio.playTheme(activeId, ph, { forceSynth: true });
       } else {
-        auAudio.setExternalBgmActive(true);
+        // Keep synth running seamlessly until hidden YouTube confirms real playback!
+        setYtPlaying(false);
+        auAudio.setExternalBgmActive(false);
       }
       return next;
     });
@@ -187,21 +204,21 @@ export default function AuSansPage({ playerName = '' }) {
       auAudio.ensureContext();
       setPreviewBgmId(null);
       setSubMenu(null);
+      setYtPlaying(false);
       const b = createAuBattle(boss);
       battleRef.current = b;
       setSelectedBossId(bossId);
-      const useYt = bgmMode === 'youtube' && !auAudio.hasCustomTrack(boss.id);
-      auAudio.setExternalBgmActive(useYt);
-      if (!useYt) {
-        auAudio.playTheme(boss.id, 0, { forceSynth: true });
-      }
+      // Start WebAudio OST immediately on user click (0ms silence!); hidden YouTube crossfades in once confirmed playing!
+      auAudio.setExternalBgmActive(false);
+      auAudio.playTheme(boss.id, 0, { forceSynth: true });
       auAudio.playVoice(boss.voice);
       syncUi();
     },
-    [bgmMode, syncUi]
+    [syncUi]
   );
 
   const exitToLobby = useCallback(() => {
+    setYtPlaying(false);
     auAudio.setExternalBgmActive(false);
     auAudio.stopBgm();
     battleRef.current = null;
@@ -240,9 +257,9 @@ export default function AuSansPage({ playerName = '' }) {
         }
         return;
       }
-      // [R] Key Emergency Determination FIGHT when boss deleted ALL buttons!
+      // [R] Key Emergency Determination FIGHT when boss deleted ALL buttons (DISABLED for Bad Time Trio — pure dodge + [E] heal survival!)
       if (b && b.state === 'menu' && (e.code === 'KeyR' || lower === 'r')) {
-        if (b.brokenButtons?.fight) {
+        if (b.brokenButtons?.fight && b.boss.id !== 'bad_time_trio') {
           if (createAuEmergencyAttack(b)) {
             setSubMenu(null);
             syncUi();
@@ -271,6 +288,11 @@ export default function AuSansPage({ playerName = '' }) {
           if (isLeft) { setCmdIdx((p) => (p + 3) % 4); auAudio.sfx('menuMove'); return; }
           if (isRight) { setCmdIdx((p) => (p + 1) % 4); auAudio.sfx('menuMove'); return; }
           if (isConfirm) {
+            if (b.boss.id === 'bad_time_trio' && b.brokenButtons?.fight) {
+              continueAuSurvivalTurn(b);
+              syncUi();
+              return;
+            }
             const idx = cmdIdxRef.current;
             if (idx === 0) {
               if (b.brokenButtons?.fight) {
@@ -484,7 +506,7 @@ export default function AuSansPage({ playerName = '' }) {
         <div className={styles.lobby}>
           <div className={styles.lobbyHeader}>
             <div>
-              <h1 className={styles.lobbyTitle}>💀 AU 샌즈 & 멀티버스 보스전 (38종)</h1>
+              <h1 className={styles.lobbyTitle}>💀 AU 샌즈 & 멀티버스 보스전 ({AU_BOSSES.length}종)</h1>
               <p className={styles.lobbySub}>
                 AU 샌즈 31종(잉크 5배 EXTREME · 아젬 · 사츠진키 · 트랜샌트 · 인새니티 · 서든체인지 · 그린 · 알파 · 옴니 · 하드모드 · 델타 등) + 델타룬 보스 3종(제빌 · 스팸톤 NEO · 포효하는 기사) + 언더테일 일반 보스 4종(언다인 · 아스고어 · 메타톤 EX · 아스리엘)! 실제 원곡 OST · 주황 영혼(멈출 수 없음!) · 비(非)MISS 특수 회피/방어 효과 · <strong>🙏 두델파님 감사합니다!</strong>
               </p>
@@ -789,7 +811,9 @@ export default function AuSansPage({ playerName = '' }) {
             </span>
           </div>
           <span style={{ fontSize: 11, color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-            <span>🎵 {activeBoss?.themeTitle}</span>
+            <span>
+              🎵 {(activeBoss && AU_YOUTUBE_TRACKS[getAuTrackKey(activeBoss.id, snap.phase || 0)]?.title) || activeBoss?.themeTitle}
+            </span>
             {activeBoss && (
               <a
                 href={`https://open.spotify.com/search/${encodeURIComponent(`Undertale ${activeBoss.enName} ${activeBoss.themeTitle.split('(')[0].trim()}`)}`}
@@ -868,7 +892,22 @@ export default function AuSansPage({ playerName = '' }) {
 
         {snap.state === 'menu' && (snap.brokenButtons?.fight || snap.brokenButtons?.act || snap.brokenButtons?.item || snap.brokenButtons?.mercy) && (
           <div className={snap.brokenButtons?.fight ? styles.determRow : undefined}>
-            {snap.brokenButtons?.fight && (
+            {snap.brokenButtons?.fight && activeBoss?.id === 'bad_time_trio' && (
+              <button
+                type="button"
+                className={styles.rAttackBtn}
+                onClick={() => {
+                  const b = battleRef.current;
+                  if (b && continueAuSurvivalTurn(b)) {
+                    setSubMenu(null);
+                    syncUi();
+                  }
+                }}
+              >
+                🏃 [Enter/Space] 계속 버티기 · 다음 공격 피하기 (생존 {snap.turnCount ?? 0}/{snap.bttSurviveTarget ?? 6}턴)
+              </button>
+            )}
+            {snap.brokenButtons?.fight && activeBoss?.id !== 'bad_time_trio' && (
               <button
                 type="button"
                 className={styles.rAttackBtn}
@@ -900,7 +939,7 @@ export default function AuSansPage({ playerName = '' }) {
                 }
               }}
             >
-              ✨ [E] 결의의 회복 아이템 생성 (+38HP · 남은 {snap.eCreateLeft ?? 0}회)
+              ✨ [E] {activeBoss?.id === 'bad_time_trio' ? '체력 회복' : '결의의 회복 아이템 생성'} (+52HP · 남은 {snap.eCreateLeft ?? 0}회)
             </button>
           </div>
         )}
@@ -942,7 +981,9 @@ export default function AuSansPage({ playerName = '' }) {
                       auAudio.sfx('glitch');
                       if (b) {
                         b.message = allDeleted
-                          ? `* [${btn.id.toUpperCase()}] 버튼이 완전 삭제되었다!! [R] 키로 공격, [E] 키로 회복 아이템을 만들어라!`
+                          ? (activeBoss?.id === 'bad_time_trio'
+                            ? `* [${btn.id.toUpperCase()}] 버튼이 삭제되어 아무것도 할 수 없다!! [Enter/Space]로 피하며 [E]로 체력을 회복하라!`
+                            : `* [${btn.id.toUpperCase()}] 버튼이 완전 삭제되었다!! [R] 키로 공격, [E] 키로 회복 아이템을 만들어라!`)
                           : `* [${btn.id.toUpperCase()}] 버튼이 적에게 파괴되었다! [E] 키로 결의의 회복 아이템을 만들어라!`;
                         syncUi();
                       }
